@@ -1,0 +1,5 @@
+interface:
+  display_name: "Areas"
+  short_description: "What an area is and how work/ is laid out"
+policy:
+  allow_implicit_invocation: false

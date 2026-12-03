@@ -9,11 +9,11 @@ disable-model-invocation: true
 
 Every TypeScript repo here is a pnpm workspace of TypeScript packages that run from source, with Vite+ as the toolchain. A repo's own documented conventions take precedence over this skill.
 
-Apply **principle-type-system-discipline** and **principle-boundary-discipline** first. The rules below are how they're written in TypeScript.
+Apply [[principle-type-system-discipline]] and [[principle-boundary-discipline]] first. The rules below are how they're written in TypeScript.
 
 ## Effect
 
-A module that imports from `effect`, or new code going into one → read **typescript-effect** after this skill. Where the two conflict, **typescript-effect** wins. A new module matches the modules around it in its package; when the package mixes both, ask the operator.
+A module that imports from `effect`, or new code going into one → read [[typescript-effect]] after this skill. Where the two conflict, [[typescript-effect]] wins. A new module matches the modules around it in its package; when the package mixes both, ask the operator.
 
 ## Rules
 
@@ -34,7 +34,7 @@ A module that imports from `effect`, or new code going into one → read **types
 | Schema-derived types | Reach for `Pick`/`Omit`/`Parameters`/`ReturnType`/`Awaited`/`typeof` before declaring a new interface. |
 | No cycles | Modules never import each other in a cycle, inside a package or across packages. The lint enforces it (`references/TOOLCHAIN.md`). |
 | Object args | Pass objects, not positional arguments, so argument order is self-documenting. Skip on hot paths (per-frame render, tokenizers, parsers). |
-| Tests | Read **tdd**. A test imports a package by its name and public modules, never its internals or a relative path into `src/` (`references/TSCONFIG.md`). The lint enforces it (`references/TOOLCHAIN.md`). |
+| Tests | Read [[tdd]]. A test imports a package by its name and public modules, never its internals or a relative path into `src/` (`references/TSCONFIG.md`). The lint enforces it (`references/TOOLCHAIN.md`). |
 | Structured telemetry | Structured logger diagnostics with enough context to debug from an id. No `console.log` in shipped code. |
 
 ## Verifying

@@ -10,11 +10,9 @@ A router is a folder's entry point. Its job is navigation: an agent reads it on 
 {Optional: a line or two orienting an agent inside this folder.}
 
 - [GLOSSARY.md](./GLOSSARY.md): terms specific to finance. Read before naming a concept here.
-- [_adrs/](./_adrs/): decisions specific to finance. Read those touching your area.
+- [_adrs/](./_adrs/): decisions specific to finance. Read those touching your work.
 - [bookkeeping/](./bookkeeping/ROUTER.md): ledgers and reconciliations. Open for anything about recording transactions.
 ```
-
-The root router keeps its domains under a `## Domains` heading.
 
 ## Rules
 
@@ -25,5 +23,5 @@ The root router keeps its domains under a `## Domains` heading.
 
 ## Which folders have one
 
-- `ai-docs/` and every domain: always.
-- A subfolder inside a domain: once it contains subfolders of its own, unless the domain's mode documents a fixed layout for it. The domain's top router then points at that layout.
+- The top of every docs folder: always.
+- A subfolder inside one: once it contains subfolders of its own, unless a mode documents a fixed layout for it. The docs folder's top router then points at that layout.

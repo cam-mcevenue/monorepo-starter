@@ -1,8 +1,12 @@
 ---
 name: pr
-description: Write a PR body.
+description: Write a PR's title and body, and open it.
 disable-model-invocation: true
 ---
+
+Write the title and body, then open the PR with `gh pr create`, or update an open one with `gh pr edit`. The title says what the change does, in the operator's domain language.
+
+If `gh` refuses for lack of permission on the target repo, don't retry. Tell the operator, then write the PR to `pr-<branch>.md` in your outbox, with any `/` in the branch name as `-`: `# <title>` on the first line, then the body. Give the operator its path.
 
 Use this template for writing the PR body:
 
@@ -29,7 +33,7 @@ Use this template for writing the PR body:
 
 ## Sections
 
-Skip all preambles and keep prose brief. Use the operator's domain language from the glossaries in `ai-docs/`.
+Skip all preambles and keep prose brief. Use the operator's domain language from the glossary in your docs folder.
 
 ### Summary
 

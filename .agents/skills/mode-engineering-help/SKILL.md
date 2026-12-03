@@ -12,11 +12,11 @@ Before stating what a skill does or recommending a step be skipped, read that sk
 
 ## Start a session
 
-Type **`/mode-engineering`** at the start of a session on code. It reads **core-skills**, then matches each task to a playbook below. To take full control of a session instead, type a skill's command yourself. Keep to one mode per session; to switch, **`/handoff`** to a fresh one. A stack skill that isn't installed is named once, with the choice to install it or carry on.
+Type **`/mode-engineering`** at the start of a session on code. It reads [[mode-base]], then matches each task to a playbook below. To take full control of a session instead, type a skill's command yourself. Keep to one mode per session; to switch, **`/handoff`** to a fresh one. A stack skill that isn't installed is named once, with the choice to install it or carry on.
 
 ## Playbooks
 
-Most work runs through a **playbook**: steps the mode follows, reading each skill as it needs it, so the operator describes the task instead of typing commands. Each one lives in the **mode-engineering** skill's `playbooks/` folder; read it before describing it.
+Most work runs through a **playbook**: steps the mode follows, reading each skill as it needs it, so the operator describes the task instead of typing commands. Each one lives in [[mode-engineering]]'s `playbooks/` folder; read it before describing it.
 
 - **Spec a feature**: grill the idea with `/grill-with-docs`, then publish a spec or a single ticket, or go straight on to building something small. Try: "spec out bulk export for invoices".
 - **Build a feature**: from a spec, a ticket or a grilling in this session, through `/implement` or `/implement-spec` to a PR. Try: "build #42".
@@ -73,6 +73,6 @@ Off the playbooks entirely.
 - **`/unslop`**: cut AI tells from a piece of writing.
 - **`/writing-for-agents`** is the reference for writing documents agents consume: skills, AGENTS.md, pointed-at docs.
 
-## Precondition
+## Setup
 
-**`/ai-docs-setup`**: run once per repo to scaffold `ai-docs/`, the glossary, routers and ADRs the other skills read and write. Add domains with **`/domain-create`**. Issues go to GitHub through `use-issue-tracker`, with nothing to configure.
+Nothing to run first. The mode creates `ai-docs/`, the glossary, routers and ADRs the other skills read and write, the first time it needs them. Issues go to GitHub through `use-issue-tracker`, which sets up the repo's context file and labels the first time it files one.

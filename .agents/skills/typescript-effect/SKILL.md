@@ -51,14 +51,14 @@ If a task spans several branches, read all matching files before editing.
 
 ## Overriding typescript
 
-This skill is read after **typescript**, and its rules still hold in Effect code except where this section replaces them:
+This skill is read after [[typescript]], and its rules still hold in Effect code except where this section replaces them:
 
 - **Branded types**: a constrained branded schema (`references/SCHEMA.md`), not a hand-written `__brand` intersection.
 - **Discriminated unions**: `Data.TaggedEnum` for internal state and `Schema.TaggedUnion` for a union that crosses a system boundary, discriminated by `_tag` rather than `kind`.
 - **Type guards and exhaustiveness**: the schema's guard (`Schema.is`, a tagged union's `.guards`) and exhaustive `$match` / `.match`, not a hand-written `isX` or `never` arm.
 - **Schema-derived types**: `Schema.Schema.Type<typeof X>` behind a same-name `interface`.
 - **Decoding**: `Schema.decodeUnknownEffect(...)`, so a failed decode stays in the error channel.
-- **Pure business logic** (from **principle-boundary-discipline**): business logic is Effect code in services, with its dependencies in the requirements channel. It stays pure because an effect is a description, not because it avoids Effect. Typed errors flow through the program and map to transport responses only at the edge (see Boundary Rules). The principle's two tests still apply: is this data crossing a boundary right now, and can this logic be a service the thin handler calls?
+- **Pure business logic** (from [[principle-boundary-discipline]]): business logic is Effect code in services, with its dependencies in the requirements channel. It stays pure because an effect is a description, not because it avoids Effect. Typed errors flow through the program and map to transport responses only at the edge (see Boundary Rules). The principle's two tests still apply: is this data crossing a boundary right now, and can this logic be a service the thin handler calls?
 
 ## Core Defaults
 

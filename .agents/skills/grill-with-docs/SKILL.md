@@ -4,4 +4,4 @@ description: A relentless interview to sharpen a plan or design, which also crea
 disable-model-invocation: true
 ---
 
-Read the **grill-me** and **domain-modeling** skills, then follow both together.
+Grill with [[grill-me]] and [[domain-modeling]] together.

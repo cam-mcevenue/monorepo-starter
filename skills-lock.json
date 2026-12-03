@@ -1,418 +1,418 @@
 {
-  "version": 2,
   "skills": {
-    "ai-docs-setup": {
-      "source": "cam-mcevenue/skills",
-      "commit": "9310c36ee6afc11ccc8299682904300522071988",
-      "sourceType": "github",
-      "skillPath": "skills/core/ai-docs-setup/SKILL.md",
-      "computedHash": "986c41ac8521ea6da8bc4b610eb1a843af21e89a6642e741b34647ae924b7393"
-    },
     "architect": {
-      "source": "cam-mcevenue/skills",
-      "commit": "9310c36ee6afc11ccc8299682904300522071988",
-      "sourceType": "github",
+      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
+      "computedHash": "682314bcc029df48bfc04f1a949156c2934d6d86fc0193a772c0d2b50bf0518e",
       "skillPath": "skills/engineering/architect/SKILL.md",
-      "computedHash": "682314bcc029df48bfc04f1a949156c2934d6d86fc0193a772c0d2b50bf0518e"
+      "source": "cam-mcevenue/skills",
+      "sourceType": "github"
+    },
+    "area-create": {
+      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
+      "computedHash": "748efdb58b656498426067f7b33cfe1025add2a0a47edb11641a45b82ad31656",
+      "skillPath": "skills/core/area-create/SKILL.md",
+      "source": "cam-mcevenue/skills",
+      "sourceType": "github"
+    },
+    "areas": {
+      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
+      "computedHash": "a689bd8fef07b13e4bfeb77e3eb250253672b316155725483f4e5ddb9ce77d13",
+      "skillPath": "skills/core/areas/SKILL.md",
+      "source": "cam-mcevenue/skills",
+      "sourceType": "github"
     },
     "code-review": {
-      "source": "cam-mcevenue/skills",
-      "commit": "9310c36ee6afc11ccc8299682904300522071988",
-      "sourceType": "github",
+      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
+      "computedHash": "4adcc25d4d4f82de3adf1c2aee1f8e4f541fadf605b6455181c4ff52ea545010",
       "skillPath": "skills/engineering/code-review/SKILL.md",
-      "computedHash": "4adcc25d4d4f82de3adf1c2aee1f8e4f541fadf605b6455181c4ff52ea545010"
-    },
-    "core-skills": {
       "source": "cam-mcevenue/skills",
-      "commit": "9310c36ee6afc11ccc8299682904300522071988",
-      "sourceType": "github",
-      "skillPath": "skills/core/core-skills/SKILL.md",
-      "computedHash": "7ebc388500416cfa55701a062b17a01a8f35c6fc28f6a9fce683ba9b0b6ff378"
+      "sourceType": "github"
     },
     "correct": {
-      "source": "cam-mcevenue/skills",
-      "commit": "9310c36ee6afc11ccc8299682904300522071988",
-      "sourceType": "github",
+      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
+      "computedHash": "8e6d3d59b8a0fb666332ca9f302bbe5191e1e453a49d9a27ba9cf3a2e62b48a4",
       "skillPath": "skills/engineering/correct/SKILL.md",
-      "computedHash": "8e6d3d59b8a0fb666332ca9f302bbe5191e1e453a49d9a27ba9cf3a2e62b48a4"
+      "source": "cam-mcevenue/skills",
+      "sourceType": "github"
     },
     "diagnosing-bugs": {
-      "source": "cam-mcevenue/skills",
-      "commit": "9310c36ee6afc11ccc8299682904300522071988",
-      "sourceType": "github",
+      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
+      "computedHash": "a22e7bcdb80dd9d62ccafaa441fc17c0d19ef209456945b84e96a118339500d0",
       "skillPath": "skills/engineering/diagnosing-bugs/SKILL.md",
-      "computedHash": "a22e7bcdb80dd9d62ccafaa441fc17c0d19ef209456945b84e96a118339500d0"
-    },
-    "domain-create": {
       "source": "cam-mcevenue/skills",
-      "commit": "9310c36ee6afc11ccc8299682904300522071988",
-      "sourceType": "github",
-      "skillPath": "skills/core/domain-create/SKILL.md",
-      "computedHash": "5c3a02598e4c0438500aaf4204a6dceea783668b7139232f9ef0b220626b1901"
+      "sourceType": "github"
     },
     "domain-modeling": {
-      "source": "cam-mcevenue/skills",
-      "commit": "9310c36ee6afc11ccc8299682904300522071988",
-      "sourceType": "github",
+      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
+      "computedHash": "0e89299bac599608dc36de7a873a191398fa19077b679b9ae49af95968d16bdd",
       "skillPath": "skills/core/domain-modeling/SKILL.md",
-      "computedHash": "15c1c094396935943d9b286936e1e8fa3fd1b6c693511355db52cf6df9ca86fa"
+      "source": "cam-mcevenue/skills",
+      "sourceType": "github"
     },
     "grill-me": {
-      "source": "cam-mcevenue/skills",
-      "commit": "9310c36ee6afc11ccc8299682904300522071988",
-      "sourceType": "github",
+      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
+      "computedHash": "7c8de1af11f801dccb70052b964daf80051426a4a7a1d5e511ce221fb05a21ec",
       "skillPath": "skills/core/grill-me/SKILL.md",
-      "computedHash": "7c8de1af11f801dccb70052b964daf80051426a4a7a1d5e511ce221fb05a21ec"
+      "source": "cam-mcevenue/skills",
+      "sourceType": "github"
     },
     "grill-with-docs": {
-      "source": "cam-mcevenue/skills",
-      "commit": "9310c36ee6afc11ccc8299682904300522071988",
-      "sourceType": "github",
+      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
+      "computedHash": "64b37ed198423c9d47037c15fc47bb00e7734a0336e6718fb3f0d06847b2259f",
       "skillPath": "skills/engineering/grill-with-docs/SKILL.md",
-      "computedHash": "601578d4423c6f8b308a93ea3cbef3221743ac7b288b9b7bae8c225b95cbbdd7"
+      "source": "cam-mcevenue/skills",
+      "sourceType": "github"
     },
     "handoff": {
-      "source": "cam-mcevenue/skills",
-      "commit": "9310c36ee6afc11ccc8299682904300522071988",
-      "sourceType": "github",
+      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
+      "computedHash": "62753ae7ebc37ee54cb302dd0fbf545e5d891fcb6ec4fb8a73be52e7296b26fb",
       "skillPath": "skills/core/handoff/SKILL.md",
-      "computedHash": "a4880bf34416546b43c07359e95d5f0b5959a8d77cc50fe70f566609d3147b5f"
+      "source": "cam-mcevenue/skills",
+      "sourceType": "github"
     },
     "how": {
-      "source": "cam-mcevenue/skills",
-      "commit": "9310c36ee6afc11ccc8299682904300522071988",
-      "sourceType": "github",
+      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
+      "computedHash": "59cb4a0e473b97c534b1acbe7074c88ca52267b006ced868109330301e06ae6e",
       "skillPath": "skills/engineering/how/SKILL.md",
-      "computedHash": "59cb4a0e473b97c534b1acbe7074c88ca52267b006ced868109330301e06ae6e"
+      "source": "cam-mcevenue/skills",
+      "sourceType": "github"
     },
     "implement": {
-      "source": "cam-mcevenue/skills",
-      "commit": "9310c36ee6afc11ccc8299682904300522071988",
-      "sourceType": "github",
+      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
+      "computedHash": "fd8fa09e3bc56cfbe6ecd0b12aa6a648ef54f78c7a4ee082325b13c3f550ac9e",
       "skillPath": "skills/engineering/implement/SKILL.md",
-      "computedHash": "4ea7f6e35e73126a771567b39dea367bc72ea900870b5e9d414c8aeda1f6d328"
+      "source": "cam-mcevenue/skills",
+      "sourceType": "github"
     },
     "implement-spec": {
-      "source": "cam-mcevenue/skills",
-      "commit": "9310c36ee6afc11ccc8299682904300522071988",
-      "sourceType": "github",
+      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
+      "computedHash": "b9c9355cacb8521b40846eb8d4e261f36eafcd3362c8b525a0858a69c1420e16",
       "skillPath": "skills/engineering/implement-spec/SKILL.md",
-      "computedHash": "f6ac0a3b29672f36125de95fc9be25713d1a65311d749991f2610a656073fd87"
+      "source": "cam-mcevenue/skills",
+      "sourceType": "github"
     },
     "improve-codebase-architecture": {
-      "source": "cam-mcevenue/skills",
-      "commit": "9310c36ee6afc11ccc8299682904300522071988",
-      "sourceType": "github",
+      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
+      "computedHash": "7673c70276e789e790819a6802c34ee1260b2ac208435ef97bc174e7c5cb85f5",
       "skillPath": "skills/engineering/improve-codebase-architecture/SKILL.md",
-      "computedHash": "de7678ea6bec80c7bafb0ba9e59eef9b8e08a0bbbef1ea47f815cf47d5ad140f"
+      "source": "cam-mcevenue/skills",
+      "sourceType": "github"
     },
     "learn": {
-      "source": "cam-mcevenue/skills",
-      "commit": "9310c36ee6afc11ccc8299682904300522071988",
-      "sourceType": "github",
+      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
+      "computedHash": "64c981ee37c1c42e07860011ad5aa71a797051a106a8b6927759977940ada378",
       "skillPath": "skills/core/learn/SKILL.md",
-      "computedHash": "6b29e223406899c20dcdc9dfb1d6160ca6dcc0b4b6c46b81a4d292ae6b0366a1"
+      "source": "cam-mcevenue/skills",
+      "sourceType": "github"
+    },
+    "mode-base": {
+      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
+      "computedHash": "7131ba93b116b32c752b7992dce73b84f1ba59e2554626070da3070470782f3c",
+      "skillPath": "skills/core/mode-base/SKILL.md",
+      "source": "cam-mcevenue/skills",
+      "sourceType": "github"
     },
     "mode-engineering": {
-      "source": "cam-mcevenue/skills",
-      "commit": "9310c36ee6afc11ccc8299682904300522071988",
-      "sourceType": "github",
+      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
+      "computedHash": "e7b38300340fd4f287cc37e821fda5dbafd1898f97874365f42e04449dcb9ef1",
       "skillPath": "skills/engineering/mode-engineering/SKILL.md",
-      "computedHash": "be325989227c6f1fba83f6cc3fb393bdae5b61e83e905dda1aea13c188483bf8"
+      "source": "cam-mcevenue/skills",
+      "sourceType": "github"
     },
     "mode-engineering-help": {
-      "source": "cam-mcevenue/skills",
-      "commit": "9310c36ee6afc11ccc8299682904300522071988",
-      "sourceType": "github",
+      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
+      "computedHash": "05938e7b6949572e4ee523f8dfbc208fd2391462d11e4f9224158c68bf0cdc10",
       "skillPath": "skills/engineering/mode-engineering-help/SKILL.md",
-      "computedHash": "fd00f4d32ed130f4b568019012770c09549113ee14317c61798669d32c87a113"
+      "source": "cam-mcevenue/skills",
+      "sourceType": "github"
     },
     "pr": {
-      "source": "cam-mcevenue/skills",
-      "commit": "9310c36ee6afc11ccc8299682904300522071988",
-      "sourceType": "github",
+      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
+      "computedHash": "ef73730c321e184c5f4d71b0dcfa08a4d4229907f15ec0d116bd60c3289cc6fa",
       "skillPath": "skills/engineering/pr/SKILL.md",
-      "computedHash": "2085b6661d73c7e5c94d27dba0022cd83f46a7e9137f66c52d20f2f31af10888"
+      "source": "cam-mcevenue/skills",
+      "sourceType": "github"
     },
     "principle-attack-the-premise": {
+      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
+      "computedHash": "72db82eb92680483392cf5d723a5242111c2d52d6f71bc4fb3a4d98c263d8558",
+      "skillPath": "skills/engineering/principle-attack-the-premise/SKILL.md",
       "source": "cam-mcevenue/skills",
-      "commit": "9310c36ee6afc11ccc8299682904300522071988",
-      "sourceType": "github",
-      "skillPath": "skills/core/principle-attack-the-premise/SKILL.md",
-      "computedHash": "72db82eb92680483392cf5d723a5242111c2d52d6f71bc4fb3a4d98c263d8558"
+      "sourceType": "github"
     },
     "principle-boundary-discipline": {
-      "source": "cam-mcevenue/skills",
-      "commit": "9310c36ee6afc11ccc8299682904300522071988",
-      "sourceType": "github",
+      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
+      "computedHash": "a4895240ea29a54fb9085eb5ea8da3d074a71cb90bb990dd23612689b2f994d1",
       "skillPath": "skills/engineering/principle-boundary-discipline/SKILL.md",
-      "computedHash": "a4895240ea29a54fb9085eb5ea8da3d074a71cb90bb990dd23612689b2f994d1"
+      "source": "cam-mcevenue/skills",
+      "sourceType": "github"
     },
     "principle-build-the-lever": {
+      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
+      "computedHash": "b475a714adfa18f45396a13c22704b423f823907077b687b8273c3adb4cbdb3d",
+      "skillPath": "skills/engineering/principle-build-the-lever/SKILL.md",
       "source": "cam-mcevenue/skills",
-      "commit": "9310c36ee6afc11ccc8299682904300522071988",
-      "sourceType": "github",
-      "skillPath": "skills/core/principle-build-the-lever/SKILL.md",
-      "computedHash": "b475a714adfa18f45396a13c22704b423f823907077b687b8273c3adb4cbdb3d"
+      "sourceType": "github"
     },
     "principle-encode-lessons-in-structure": {
-      "source": "cam-mcevenue/skills",
-      "commit": "9310c36ee6afc11ccc8299682904300522071988",
-      "sourceType": "github",
+      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
+      "computedHash": "58527988071a60175a8a17ef4476ea6acf448fb74c27e5bd84efee394b57a580",
       "skillPath": "skills/core/principle-encode-lessons-in-structure/SKILL.md",
-      "computedHash": "58527988071a60175a8a17ef4476ea6acf448fb74c27e5bd84efee394b57a580"
+      "source": "cam-mcevenue/skills",
+      "sourceType": "github"
     },
     "principle-exhaust-the-design-space": {
-      "source": "cam-mcevenue/skills",
-      "commit": "9310c36ee6afc11ccc8299682904300522071988",
-      "sourceType": "github",
+      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
+      "computedHash": "04dd084baeb75fea41db70ea8678da9a8a7afb72de8f465b02d474c8d3895635",
       "skillPath": "skills/engineering/principle-exhaust-the-design-space/SKILL.md",
-      "computedHash": "04dd084baeb75fea41db70ea8678da9a8a7afb72de8f465b02d474c8d3895635"
+      "source": "cam-mcevenue/skills",
+      "sourceType": "github"
     },
     "principle-experience-first": {
-      "source": "cam-mcevenue/skills",
-      "commit": "9310c36ee6afc11ccc8299682904300522071988",
-      "sourceType": "github",
+      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
+      "computedHash": "fa4685ee70368b717e51b7886b58a77acdea715d33b996cd91f891a7ed44f1a5",
       "skillPath": "skills/engineering/principle-experience-first/SKILL.md",
-      "computedHash": "fa4685ee70368b717e51b7886b58a77acdea715d33b996cd91f891a7ed44f1a5"
+      "source": "cam-mcevenue/skills",
+      "sourceType": "github"
     },
     "principle-explain-the-number": {
+      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
+      "computedHash": "122e706e05a375dbef0570457f5d363b73294ffaff367d3b91dcd76624b4d159",
+      "skillPath": "skills/engineering/principle-explain-the-number/SKILL.md",
       "source": "cam-mcevenue/skills",
-      "commit": "9310c36ee6afc11ccc8299682904300522071988",
-      "sourceType": "github",
-      "skillPath": "skills/core/principle-explain-the-number/SKILL.md",
-      "computedHash": "122e706e05a375dbef0570457f5d363b73294ffaff367d3b91dcd76624b4d159"
+      "sourceType": "github"
     },
     "principle-fix-root-causes": {
-      "source": "cam-mcevenue/skills",
-      "commit": "9310c36ee6afc11ccc8299682904300522071988",
-      "sourceType": "github",
+      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
+      "computedHash": "3086f1e6a09cffcd6c5c88fdb980676e0d1708d3ef8abb3ac456b072701b54cd",
       "skillPath": "skills/engineering/principle-fix-root-causes/SKILL.md",
-      "computedHash": "3086f1e6a09cffcd6c5c88fdb980676e0d1708d3ef8abb3ac456b072701b54cd"
+      "source": "cam-mcevenue/skills",
+      "sourceType": "github"
     },
     "principle-foundational-thinking": {
-      "source": "cam-mcevenue/skills",
-      "commit": "9310c36ee6afc11ccc8299682904300522071988",
-      "sourceType": "github",
+      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
+      "computedHash": "374efbc428db7016e719ae16b1ab188926addaa5834f7fa71bee8a5cfb481009",
       "skillPath": "skills/engineering/principle-foundational-thinking/SKILL.md",
-      "computedHash": "374efbc428db7016e719ae16b1ab188926addaa5834f7fa71bee8a5cfb481009"
+      "source": "cam-mcevenue/skills",
+      "sourceType": "github"
     },
     "principle-guard-the-context-window": {
-      "source": "cam-mcevenue/skills",
-      "commit": "9310c36ee6afc11ccc8299682904300522071988",
-      "sourceType": "github",
+      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
+      "computedHash": "10a1e4fa27a27bd16dfaceea0f871fabba3de1a3efdcb8a18377fb40ef7ee97b",
       "skillPath": "skills/core/principle-guard-the-context-window/SKILL.md",
-      "computedHash": "10a1e4fa27a27bd16dfaceea0f871fabba3de1a3efdcb8a18377fb40ef7ee97b"
+      "source": "cam-mcevenue/skills",
+      "sourceType": "github"
     },
     "principle-laziness-protocol": {
-      "source": "cam-mcevenue/skills",
-      "commit": "9310c36ee6afc11ccc8299682904300522071988",
-      "sourceType": "github",
+      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
+      "computedHash": "a8dac7eeb5dc77b02e8fbdd917aa6c2ec2fc8c6417ed4d7c08b96e0c4412e5ef",
       "skillPath": "skills/engineering/principle-laziness-protocol/SKILL.md",
-      "computedHash": "a8dac7eeb5dc77b02e8fbdd917aa6c2ec2fc8c6417ed4d7c08b96e0c4412e5ef"
+      "source": "cam-mcevenue/skills",
+      "sourceType": "github"
     },
     "principle-make-operations-idempotent": {
-      "source": "cam-mcevenue/skills",
-      "commit": "9310c36ee6afc11ccc8299682904300522071988",
-      "sourceType": "github",
+      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
+      "computedHash": "87a926869b11e635a60292c13dea38262ce0ba5ebfad353a388e9f05d86d042f",
       "skillPath": "skills/engineering/principle-make-operations-idempotent/SKILL.md",
-      "computedHash": "87a926869b11e635a60292c13dea38262ce0ba5ebfad353a388e9f05d86d042f"
+      "source": "cam-mcevenue/skills",
+      "sourceType": "github"
     },
     "principle-migrate-callers-then-delete-legacy-apis": {
-      "source": "cam-mcevenue/skills",
-      "commit": "9310c36ee6afc11ccc8299682904300522071988",
-      "sourceType": "github",
+      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
+      "computedHash": "ae67f4393ba64e66f3183aeb31d81ea2eae1d5274b0802ea6643892a29d6d597",
       "skillPath": "skills/engineering/principle-migrate-callers-then-delete-legacy-apis/SKILL.md",
-      "computedHash": "ae67f4393ba64e66f3183aeb31d81ea2eae1d5274b0802ea6643892a29d6d597"
+      "source": "cam-mcevenue/skills",
+      "sourceType": "github"
     },
     "principle-minimize-reader-load": {
-      "source": "cam-mcevenue/skills",
-      "commit": "9310c36ee6afc11ccc8299682904300522071988",
-      "sourceType": "github",
+      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
+      "computedHash": "19fb2edc88396417adc197de4f40929eacbeb7751a467314a19b03218d22344b",
       "skillPath": "skills/engineering/principle-minimize-reader-load/SKILL.md",
-      "computedHash": "19fb2edc88396417adc197de4f40929eacbeb7751a467314a19b03218d22344b"
+      "source": "cam-mcevenue/skills",
+      "sourceType": "github"
     },
     "principle-model-the-domain": {
-      "source": "cam-mcevenue/skills",
-      "commit": "9310c36ee6afc11ccc8299682904300522071988",
-      "sourceType": "github",
+      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
+      "computedHash": "67bc0aaba2782575fdca8d4a026a331e076f356ef7be711f303b0db20677cb11",
       "skillPath": "skills/engineering/principle-model-the-domain/SKILL.md",
-      "computedHash": "67bc0aaba2782575fdca8d4a026a331e076f356ef7be711f303b0db20677cb11"
+      "source": "cam-mcevenue/skills",
+      "sourceType": "github"
     },
     "principle-outcome-oriented-execution": {
-      "source": "cam-mcevenue/skills",
-      "commit": "9310c36ee6afc11ccc8299682904300522071988",
-      "sourceType": "github",
+      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
+      "computedHash": "1996c2c8fcb28b0bc7dab49ecdecf62059860aed3e1ac49020b7c2e2c111be7f",
       "skillPath": "skills/engineering/principle-outcome-oriented-execution/SKILL.md",
-      "computedHash": "1996c2c8fcb28b0bc7dab49ecdecf62059860aed3e1ac49020b7c2e2c111be7f"
+      "source": "cam-mcevenue/skills",
+      "sourceType": "github"
     },
     "principle-prove-it-works": {
-      "source": "cam-mcevenue/skills",
-      "commit": "9310c36ee6afc11ccc8299682904300522071988",
-      "sourceType": "github",
+      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
+      "computedHash": "4486e80ee35ffc6734aedef0ff1420bd507f507a90e5c3cc5f66156af7a819b9",
       "skillPath": "skills/core/principle-prove-it-works/SKILL.md",
-      "computedHash": "4486e80ee35ffc6734aedef0ff1420bd507f507a90e5c3cc5f66156af7a819b9"
+      "source": "cam-mcevenue/skills",
+      "sourceType": "github"
     },
     "principle-redesign-from-first-principles": {
-      "source": "cam-mcevenue/skills",
-      "commit": "9310c36ee6afc11ccc8299682904300522071988",
-      "sourceType": "github",
+      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
+      "computedHash": "caba5098f4f5e69285a1fddd2f31ab83f7c631022e23adb92209009eef783b47",
       "skillPath": "skills/engineering/principle-redesign-from-first-principles/SKILL.md",
-      "computedHash": "caba5098f4f5e69285a1fddd2f31ab83f7c631022e23adb92209009eef783b47"
+      "source": "cam-mcevenue/skills",
+      "sourceType": "github"
     },
     "principle-separate-before-serializing-shared-state": {
-      "source": "cam-mcevenue/skills",
-      "commit": "9310c36ee6afc11ccc8299682904300522071988",
-      "sourceType": "github",
+      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
+      "computedHash": "040c81f9da426bb1724492e9a25e6fb6621594a32e178adeeae140630f07674d",
       "skillPath": "skills/engineering/principle-separate-before-serializing-shared-state/SKILL.md",
-      "computedHash": "040c81f9da426bb1724492e9a25e6fb6621594a32e178adeeae140630f07674d"
+      "source": "cam-mcevenue/skills",
+      "sourceType": "github"
     },
     "principle-sequence-verifiable-units": {
+      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
+      "computedHash": "667dee91f8725f2e2ccbd4e96b96d1e808ae9a662c61e919922d8f6f8f76c33d",
+      "skillPath": "skills/engineering/principle-sequence-verifiable-units/SKILL.md",
       "source": "cam-mcevenue/skills",
-      "commit": "9310c36ee6afc11ccc8299682904300522071988",
-      "sourceType": "github",
-      "skillPath": "skills/core/principle-sequence-verifiable-units/SKILL.md",
-      "computedHash": "667dee91f8725f2e2ccbd4e96b96d1e808ae9a662c61e919922d8f6f8f76c33d"
+      "sourceType": "github"
     },
     "principle-subtract-before-you-add": {
-      "source": "cam-mcevenue/skills",
-      "commit": "9310c36ee6afc11ccc8299682904300522071988",
-      "sourceType": "github",
+      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
+      "computedHash": "e690844e6043c5d4b36b559f0e77fed36cf27fca6137e045b00808206edcd2cb",
       "skillPath": "skills/engineering/principle-subtract-before-you-add/SKILL.md",
-      "computedHash": "e690844e6043c5d4b36b559f0e77fed36cf27fca6137e045b00808206edcd2cb"
+      "source": "cam-mcevenue/skills",
+      "sourceType": "github"
     },
     "principle-test-behavior-not-implementation": {
-      "source": "cam-mcevenue/skills",
-      "commit": "9310c36ee6afc11ccc8299682904300522071988",
-      "sourceType": "github",
+      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
+      "computedHash": "d2e10da69517122a885dd8f989b690605228345e7b3dd220464e1f3379ae29f4",
       "skillPath": "skills/engineering/principle-test-behavior-not-implementation/SKILL.md",
-      "computedHash": "d2e10da69517122a885dd8f989b690605228345e7b3dd220464e1f3379ae29f4"
+      "source": "cam-mcevenue/skills",
+      "sourceType": "github"
     },
     "principle-type-system-discipline": {
-      "source": "cam-mcevenue/skills",
-      "commit": "9310c36ee6afc11ccc8299682904300522071988",
-      "sourceType": "github",
+      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
+      "computedHash": "36c007ef1a81249383c0139142ea40a051e84e88de1f374ad526d958a19944fc",
       "skillPath": "skills/engineering/principle-type-system-discipline/SKILL.md",
-      "computedHash": "777a0d427f3b8486ed4389d314c9ae1215efb7ad91a7272ec0727c6c2511992a"
+      "source": "cam-mcevenue/skills",
+      "sourceType": "github"
     },
     "prototype": {
-      "source": "cam-mcevenue/skills",
-      "commit": "9310c36ee6afc11ccc8299682904300522071988",
-      "sourceType": "github",
+      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
+      "computedHash": "61fa91e5aa590ec02f64c6ec01fe4f8fcca3026dc7dfe91dab0a747e20f05571",
       "skillPath": "skills/engineering/prototype/SKILL.md",
-      "computedHash": "61fa91e5aa590ec02f64c6ec01fe4f8fcca3026dc7dfe91dab0a747e20f05571"
+      "source": "cam-mcevenue/skills",
+      "sourceType": "github"
     },
     "research": {
-      "source": "cam-mcevenue/skills",
-      "commit": "9310c36ee6afc11ccc8299682904300522071988",
-      "sourceType": "github",
+      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
+      "computedHash": "28a24106a6aa7b6fda4cc77f3f057bc64581363a42ec14256a8e8ece07dfc655",
       "skillPath": "skills/core/research/SKILL.md",
-      "computedHash": "28a24106a6aa7b6fda4cc77f3f057bc64581363a42ec14256a8e8ece07dfc655"
+      "source": "cam-mcevenue/skills",
+      "sourceType": "github"
     },
     "retro": {
-      "source": "cam-mcevenue/skills",
-      "commit": "9310c36ee6afc11ccc8299682904300522071988",
-      "sourceType": "github",
+      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
+      "computedHash": "f2677771bb7aef3f6bdc6e8ba4eac0e2b890ea8368a56caf68367614abcd23e7",
       "skillPath": "skills/engineering/retro/SKILL.md",
-      "computedHash": "87995bdf4fe44cf5411c65980dc0efbfa8ee25eda441a8e56a0e1a0371ed0bdc"
+      "source": "cam-mcevenue/skills",
+      "sourceType": "github"
     },
     "tdd": {
-      "source": "cam-mcevenue/skills",
-      "commit": "9310c36ee6afc11ccc8299682904300522071988",
-      "sourceType": "github",
+      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
+      "computedHash": "61dda7020dcf70b9772e1909cdbe8cc2c977bd08eaa48a9c8b8db99cbe99635f",
       "skillPath": "skills/engineering/tdd/SKILL.md",
-      "computedHash": "de67b74951a757488eaedead5549377cb57ddbdb885a3ee35b6e1692f2e4dc3e"
+      "source": "cam-mcevenue/skills",
+      "sourceType": "github"
     },
     "teach": {
-      "source": "cam-mcevenue/skills",
-      "commit": "9310c36ee6afc11ccc8299682904300522071988",
-      "sourceType": "github",
+      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
+      "computedHash": "4f5f70475840a004d97525ba45caea0026042e4fbf71ac389725a1af34839030",
       "skillPath": "skills/engineering/teach/SKILL.md",
-      "computedHash": "7469d2cc142020ce7c342dee2d257e47be558468e54e1f634cb30e66b9bbdf9f"
+      "source": "cam-mcevenue/skills",
+      "sourceType": "github"
     },
     "to-questionnaire": {
-      "source": "cam-mcevenue/skills",
-      "commit": "9310c36ee6afc11ccc8299682904300522071988",
-      "sourceType": "github",
+      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
+      "computedHash": "f95d0689e0bebef328fbc8eafef6b3c5401862a64279b09985c32b69d4b4e5e7",
       "skillPath": "skills/core/to-questionnaire/SKILL.md",
-      "computedHash": "920f38fc91eb6c849774dec1848d11b95b8aba4202c6ceedacf914a0af750d65"
+      "source": "cam-mcevenue/skills",
+      "sourceType": "github"
     },
     "to-spec": {
-      "source": "cam-mcevenue/skills",
-      "commit": "9310c36ee6afc11ccc8299682904300522071988",
-      "sourceType": "github",
+      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
+      "computedHash": "dc1adaea8a540d2b0a4e67fc9120a2f905ccface467be1a48656e64d17f92340",
       "skillPath": "skills/engineering/to-spec/SKILL.md",
-      "computedHash": "19eb4616199609df5bc17f3e35a039dc0d2a8ec2d500569e91184a793508d843"
+      "source": "cam-mcevenue/skills",
+      "sourceType": "github"
     },
     "to-tickets": {
-      "source": "cam-mcevenue/skills",
-      "commit": "9310c36ee6afc11ccc8299682904300522071988",
-      "sourceType": "github",
+      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
+      "computedHash": "fa22968dd3955cb419813e810838a0d4c54dd477726dd4b922abc8aa7bf49268",
       "skillPath": "skills/engineering/to-tickets/SKILL.md",
-      "computedHash": "a9c3ae20a14416ecb4a6539d5ab87b14d1e5770cbd9ee65cf10fd6afe3d3727a"
+      "source": "cam-mcevenue/skills",
+      "sourceType": "github"
     },
     "triage": {
-      "source": "cam-mcevenue/skills",
-      "commit": "9310c36ee6afc11ccc8299682904300522071988",
-      "sourceType": "github",
+      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
+      "computedHash": "87fa33d86fe1a8849b24c603a5fe577b98355fd480dbc3bbfd5e8ec902cbc224",
       "skillPath": "skills/engineering/triage/SKILL.md",
-      "computedHash": "41d94eb60c66cc1dd5176b3e0a9a489ada43310e99a8594702d579f68a927d40"
+      "source": "cam-mcevenue/skills",
+      "sourceType": "github"
     },
     "typescript": {
-      "source": "cam-mcevenue/skills",
-      "commit": "9310c36ee6afc11ccc8299682904300522071988",
-      "sourceType": "github",
+      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
+      "computedHash": "380493e9003c7dacbf44512065ba250bc12ad3791389318dce67597039ac9d67",
       "skillPath": "skills/stack-typescript/typescript/SKILL.md",
-      "computedHash": "51c692d2bfe2007c732f1960c9d1f4dafe095f6264e98ac036b5393be1b04842"
+      "source": "cam-mcevenue/skills",
+      "sourceType": "github"
     },
     "typescript-effect": {
-      "source": "cam-mcevenue/skills",
-      "commit": "ac0399813dccd7bca2d44dfa44a4cfb16b5b1e2e",
-      "sourceType": "github",
+      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
+      "computedHash": "cfab5c682cc4a8123612ac954d0b693c5f56738818292e0ce31f2e54c3e41ed3",
       "skillPath": "skills/stack-typescript/typescript-effect/SKILL.md",
-      "computedHash": "d7855483fcf74a2de1bf2b435c562fbdd790f4d240889bbdd755f6f1ae248cc8"
+      "source": "cam-mcevenue/skills",
+      "sourceType": "github"
     },
     "unslop": {
-      "source": "cam-mcevenue/skills",
-      "commit": "9310c36ee6afc11ccc8299682904300522071988",
-      "sourceType": "github",
+      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
+      "computedHash": "bff1fc5dd9359c390b11ccacdc0b089b19f0ace2690a4a54ea0ae0c7f934f503",
       "skillPath": "skills/core/unslop/SKILL.md",
-      "computedHash": "bff1fc5dd9359c390b11ccacdc0b089b19f0ace2690a4a54ea0ae0c7f934f503"
+      "source": "cam-mcevenue/skills",
+      "sourceType": "github"
     },
     "use-issue-tracker": {
-      "source": "cam-mcevenue/skills",
-      "commit": "9310c36ee6afc11ccc8299682904300522071988",
-      "sourceType": "github",
+      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
+      "computedHash": "1386859cb1e985e56e89a4d50d50e29e4710639988e0ef8344f1cc94f798b78c",
       "skillPath": "skills/engineering/use-issue-tracker/SKILL.md",
-      "computedHash": "80f1fc90ecf0cfb5a71e2681def5bfd6d15b9bfc8889ea8e00a70457ffbbf5ae"
+      "source": "cam-mcevenue/skills",
+      "sourceType": "github"
     },
     "wait-what": {
-      "source": "cam-mcevenue/skills",
-      "commit": "9310c36ee6afc11ccc8299682904300522071988",
-      "sourceType": "github",
+      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
+      "computedHash": "c7dce4846a5d16a315e8882c643656d295895d09a9865ae7a6d0f501bc09d218",
       "skillPath": "skills/core/wait-what/SKILL.md",
-      "computedHash": "aae074b0419d680c8d07b22276efe75a11c8f2d5cff7093ef6c9f723830b080b"
+      "source": "cam-mcevenue/skills",
+      "sourceType": "github"
     },
     "wayfinder": {
-      "source": "cam-mcevenue/skills",
-      "commit": "9310c36ee6afc11ccc8299682904300522071988",
-      "sourceType": "github",
+      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
+      "computedHash": "cf920ed9113ad7cb839a03f757e41d8424f1a44c0c4c6a4ba82a6f8f7fb8469e",
       "skillPath": "skills/engineering/wayfinder/SKILL.md",
-      "computedHash": "78e775000bcba0d6b45dc8c6385f500649e21dc410ac8e74f39aea1a7bba7cd4"
+      "source": "cam-mcevenue/skills",
+      "sourceType": "github"
     },
     "why": {
-      "source": "cam-mcevenue/skills",
-      "commit": "9310c36ee6afc11ccc8299682904300522071988",
-      "sourceType": "github",
+      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
+      "computedHash": "6f716f9a4be4d0d02d74cac1fc6bb16fa91a7f7155c6653d856356e3f49a3395",
       "skillPath": "skills/engineering/why/SKILL.md",
-      "computedHash": "6f716f9a4be4d0d02d74cac1fc6bb16fa91a7f7155c6653d856356e3f49a3395"
+      "source": "cam-mcevenue/skills",
+      "sourceType": "github"
     },
     "writing-for-agents": {
-      "source": "cam-mcevenue/skills",
-      "commit": "9310c36ee6afc11ccc8299682904300522071988",
-      "sourceType": "github",
+      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
+      "computedHash": "849b81bb6245f83bffff5eb12f9f39d1c791fba0c638a079493f6fc4db6aad2f",
       "skillPath": "skills/core/writing-for-agents/SKILL.md",
-      "computedHash": "e313300865794bff87c84d3a07bd47ea0ebf57a0232db075e1a88f3bd401b819"
+      "source": "cam-mcevenue/skills",
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }
