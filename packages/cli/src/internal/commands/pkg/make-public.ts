@@ -15,7 +15,7 @@ export const MakePublicResult = Schema.Union([
     from: Schema.String,
     to: Schema.String,
   }),
-  /** Where a retry lands after a success: done, not a failure. */
+  /** Where a retry lands after a success: the planner refused, but nothing is left to do. */
   Schema.TaggedStruct("AlreadyPublic", { path: Schema.String }),
 ]).pipe(Schema.toTaggedUnion("_tag"));
 export type MakePublicResult = typeof MakePublicResult.Type;
@@ -83,7 +83,7 @@ export const makePublic = Command.make(
             ),
           ),
         ),
-        Effect.catchTag("AlreadyPublic", ({ dir }) =>
+        Effect.catchTag("RefusedAlreadyPublic", ({ dir }) =>
           Effect.succeed<MakePublicResult>(
             MakePublicResult.cases.AlreadyPublic.make({ path: dir }),
           ),

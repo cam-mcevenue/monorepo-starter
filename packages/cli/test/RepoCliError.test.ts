@@ -37,7 +37,8 @@ describe("RepoCliError", () => {
     { name: "ConflictingFlags", code: 2 },
     { name: "UsageError", code: 2 },
     { name: "FileSystemFailure", code: 3 },
-    { name: "ProcessFailure", code: 3 },
+    { name: "ProcessNotStarted", code: 3 },
+    { name: "ProcessExited", code: 3 },
   ])("$name exits with $code", ({ name, code }) => {
     const found = errorClasses.find((error) => error.name === name);
     expect(found && Runtime.getErrorExitCode(found.value.prototype)).toBe(code);
@@ -55,7 +56,10 @@ describe("RepoCliError", () => {
       flags: ["--yes"],
       usage: "vpr cli pkg rm x --yes",
     }),
-    NoWorkspaceRoot: new RepoCliError.NoWorkspaceRoot({ start: "/tmp" }),
+    NoWorkspaceRoot: new RepoCliError.NoWorkspaceRoot({
+      start: "/tmp",
+      marker: "pnpm-workspace.yaml",
+    }),
     UnknownTemplate: new RepoCliError.UnknownTemplate({
       template: "nope",
       available: ["pkg-effect"],
@@ -70,7 +74,7 @@ describe("RepoCliError", () => {
     }),
     ScopeUnset: new RepoCliError.ScopeUnset(),
     ScopeMismatch: new RepoCliError.ScopeMismatch({ configured: "@a", given: "@b" }),
-    AlreadyPublic: new RepoCliError.AlreadyPublic({ dir: "/repo/packages/x" }),
+    RefusedAlreadyPublic: new RepoCliError.RefusedAlreadyPublic({ dir: "/repo/packages/x" }),
     DependsOnPrivate: new RepoCliError.DependsOnPrivate({
       dir: "/repo/packages/x",
       dependencies: ["@repo/y"],
@@ -86,7 +90,11 @@ describe("RepoCliError", () => {
       path: "/repo/x",
       cause: new Error("denied"),
     }),
-    ProcessFailure: new RepoCliError.ProcessFailure({ command: "vp install", exitCode: 1 }),
+    ProcessNotStarted: new RepoCliError.ProcessNotStarted({
+      command: "vp install",
+      cause: new Error("ENOENT"),
+    }),
+    ProcessExited: new RepoCliError.ProcessExited({ command: "vp install", exitCode: 1 }),
     UnexpectedOutput: new RepoCliError.UnexpectedOutput({ command: "pnpm ls", output: "?" }),
   };
 

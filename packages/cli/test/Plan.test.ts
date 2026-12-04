@@ -430,7 +430,7 @@ layer(Path.layer)("Plan.makePublic", (it) => {
       const already = yield* Effect.flip(
         Plan.makePublic(published.snapshot, published.sources, name("foo")),
       );
-      expect(already).toMatchObject({ _tag: "AlreadyPublic", dir: at("packages/foo") });
+      expect(already).toMatchObject({ _tag: "RefusedAlreadyPublic", dir: at("packages/foo") });
 
       const withPrivateDeps = workspaceOf({
         "packages/foo/package.json": {

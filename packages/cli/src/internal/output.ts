@@ -73,6 +73,10 @@ const printLines = Effect.fnUntraced(function* (lines: Lines, relative: Message.
   }
 });
 
+/** Commentary on stderr, such as what a prompt is about to ask. */
+export const note = (message: Message.Message) =>
+  printLines({ stdout: [], stderr: [message] }, (absolute) => absolute);
+
 /** Print a failure, as text on stderr or as an envelope on stdout, and end the run with its code. */
 export const fail = Effect.fnUntraced(function* (
   error: RepoCliError.RepoCliError,

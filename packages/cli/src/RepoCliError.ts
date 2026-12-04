@@ -15,9 +15,6 @@ import * as Message from "./internal/message.ts";
  * `message` is that text plain, with paths absolute, for logs and defects.
  */
 
-/** The file that marks the workspace root. */
-export const WORKSPACE_MARKER = "pnpm-workspace.yaml";
-
 /** Shown wherever a name is rejected, at the prompt as well as after it. */
 export const nameHint = Message.msg`use lowercase kebab-case, e.g. ${Message.code("my-package")}`;
 
@@ -126,12 +123,16 @@ export class MissingInput extends Schema.TaggedError<
 export class NoWorkspaceRoot extends Schema.TaggedError<
   NoWorkspaceRoot,
   { readonly brand: unique symbol }
->()("NoWorkspaceRoot", { start: Schema.String }) {
+>()("NoWorkspaceRoot", {
+  start: Schema.String,
+  /** The file whose directory is the root. */
+  marker: Schema.String,
+}) {
   override get [Runtime.errorExitCode]() {
     return 1;
   }
   get text() {
-    return Message.msg`Could not find ${Message.code(WORKSPACE_MARKER)} in ${Message.path(this.start)} or any parent directory`;
+    return Message.msg`Could not find ${Message.code(this.marker)} in ${Message.path(this.start)} or any parent directory`;
   }
   override get message() {
     return Message.plain(this.text);
@@ -280,10 +281,10 @@ export class ScopeMismatch extends Schema.TaggedError<
 }
 
 /** Raised by the planner; `make-public` reports it as a success that changes nothing. */
-export class AlreadyPublic extends Schema.TaggedError<
-  AlreadyPublic,
+export class RefusedAlreadyPublic extends Schema.TaggedError<
+  RefusedAlreadyPublic,
   { readonly brand: unique symbol }
->()("AlreadyPublic", { dir: Schema.String }) {
+>()("RefusedAlreadyPublic", { dir: Schema.String }) {
   override get [Runtime.errorExitCode]() {
     return 1;
   }
@@ -399,21 +400,32 @@ export class FileSystemFailure extends Schema.TaggedError<
   }
 }
 
-export class ProcessFailure extends Schema.TaggedError<
-  ProcessFailure,
+/** A process the CLI runs could not be started, or its output could not be read. */
+export class ProcessNotStarted extends Schema.TaggedError<
+  ProcessNotStarted,
   { readonly brand: unique symbol }
->()("ProcessFailure", {
-  command: Schema.String,
-  exitCode: Schema.optional(Schema.Int),
-  cause: Schema.optional(Schema.Defect()),
-}) {
+>()("ProcessNotStarted", { command: Schema.String, cause: Schema.Defect() }) {
   override get [Runtime.errorExitCode]() {
     return 3;
   }
   get text() {
-    return this.exitCode === undefined
-      ? Message.msg`Failed to run ${Message.code(this.command)}: ${describe(this.cause)}`
-      : Message.msg`${Message.code(this.command)} exited with ${this.exitCode}`;
+    return Message.msg`Failed to run ${Message.code(this.command)}: ${describe(this.cause)}`;
+  }
+  override get message() {
+    return Message.plain(this.text);
+  }
+}
+
+/** A process the CLI runs exited with a non-zero code. */
+export class ProcessExited extends Schema.TaggedError<
+  ProcessExited,
+  { readonly brand: unique symbol }
+>()("ProcessExited", { command: Schema.String, exitCode: Schema.Int }) {
+  override get [Runtime.errorExitCode]() {
+    return 3;
+  }
+  get text() {
+    return Message.msg`${Message.code(this.command)} exited with ${this.exitCode}`;
   }
   override get message() {
     return Message.plain(this.text);
@@ -451,13 +463,14 @@ export const RepoCliError = Schema.Union([
   HasDependents,
   ScopeUnset,
   ScopeMismatch,
-  AlreadyPublic,
+  RefusedAlreadyPublic,
   DependsOnPrivate,
   MissingName,
   InvalidManifest,
   OutOfSync,
   FileSystemFailure,
-  ProcessFailure,
+  ProcessNotStarted,
+  ProcessExited,
   UnexpectedOutput,
 ]).pipe(Schema.toTaggedUnion("_tag"));
 export type RepoCliError = typeof RepoCliError.Type;

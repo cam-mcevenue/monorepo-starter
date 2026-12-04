@@ -8,21 +8,21 @@ import * as RepoCliError from "./RepoCliError.ts";
  * list rather than spawning pnpm.
  */
 
+/** A process that couldn't run, or exited non-zero. */
+export type Failed = RepoCliError.ProcessNotStarted | RepoCliError.ProcessExited;
+
 export interface Service {
   /** Absolute paths of the workspace members, as pnpm resolves pnpm-workspace.yaml. */
   readonly listMembers: (
     root: string,
   ) => Effect.Effect<
     ReadonlyArray<string>,
-    RepoCliError.ProcessFailure | RepoCliError.UnexpectedOutput
+    RepoCliError.ProcessNotStarted | RepoCliError.UnexpectedOutput
   >;
   /** Run the repo formatter over files the CLI wrote as plain `JSON.stringify` output. */
-  readonly format: (
-    root: string,
-    files: ReadonlyArray<string>,
-  ) => Effect.Effect<void, RepoCliError.ProcessFailure>;
+  readonly format: (root: string, files: ReadonlyArray<string>) => Effect.Effect<void, Failed>;
   /** Relink the workspace, with the install's output shown on stderr as it runs. */
-  readonly install: (root: string) => Effect.Effect<void, RepoCliError.ProcessFailure>;
+  readonly install: (root: string) => Effect.Effect<void, Failed>;
 }
 
 export class Toolchain extends Context.Service<Toolchain, Service>()("@repo/cli/Toolchain") {}
@@ -40,10 +40,10 @@ export const make = Effect.gen(function* () {
     label: string,
   ) {
     const code = yield* exitCode.pipe(
-      Effect.mapError((cause) => new RepoCliError.ProcessFailure({ command: label, cause })),
+      Effect.mapError((cause) => new RepoCliError.ProcessNotStarted({ command: label, cause })),
     );
     if (code !== 0) {
-      return yield* new RepoCliError.ProcessFailure({ command: label, exitCode: code });
+      return yield* new RepoCliError.ProcessExited({ command: label, exitCode: code });
     }
   });
 
@@ -56,7 +56,7 @@ export const make = Effect.gen(function* () {
     const command = `pnpm ${args.join(" ")}`;
     const output = yield* spawner
       .string(ChildProcess.make("pnpm", args, { cwd: root }))
-      .pipe(Effect.mapError((cause) => new RepoCliError.ProcessFailure({ command, cause })));
+      .pipe(Effect.mapError((cause) => new RepoCliError.ProcessNotStarted({ command, cause })));
     const projects = yield* Schema.decodeEffect(PnpmProjects)(output).pipe(
       Effect.mapError(() => new RepoCliError.UnexpectedOutput({ command, output })),
     );

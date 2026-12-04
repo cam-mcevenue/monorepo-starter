@@ -384,7 +384,7 @@ describe("pkg make-public", () => {
         npmScope: "@acme",
         overrides: {
           planMakePublic: () =>
-            Effect.fail(new RepoCliError.AlreadyPublic({ dir: "/repo/packages/foo" })),
+            Effect.fail(new RepoCliError.RefusedAlreadyPublic({ dir: "/repo/packages/foo" })),
         },
       });
       expect(yield* run(workspace, ["pkg", "make-public", "foo"])).toBe(0);
@@ -400,7 +400,7 @@ describe("pkg make-public", () => {
         npmScope: "@acme",
         overrides: {
           planMakePublic: () =>
-            Effect.fail(new RepoCliError.AlreadyPublic({ dir: "/repo/packages/foo" })),
+            Effect.fail(new RepoCliError.RefusedAlreadyPublic({ dir: "/repo/packages/foo" })),
         },
       });
       expect(yield* run(workspace, ["pkg", "make-public", "foo", "--json"])).toBe(0);
@@ -623,7 +623,9 @@ describe("a workspace that can't be loaded", () => {
     Effect.gen(function* () {
       const failing = Layer.effect(
         Workspace.Workspace,
-        Effect.fail(new RepoCliError.NoWorkspaceRoot({ start: "/nowhere" })),
+        Effect.fail(
+          new RepoCliError.NoWorkspaceRoot({ start: "/nowhere", marker: "pnpm-workspace.yaml" }),
+        ),
       );
       expect(yield* runIn(failing, ["pkg", "sync", "--json"])).toBe(1);
       const output = yield* json;

@@ -425,7 +425,7 @@ export const makePublic = Effect.fn("Plan.makePublic")(function* (
     return yield* new RepoCliError.PackageNotFound({ dir: dir });
   }
   if (!isPrivate(target)) {
-    return yield* new RepoCliError.AlreadyPublic({ dir: dir });
+    return yield* new RepoCliError.RefusedAlreadyPublic({ dir: dir });
   }
   const draft = makeDraft(snapshot, path);
   const resolved = yield* resolveScope(draft, path, scope);

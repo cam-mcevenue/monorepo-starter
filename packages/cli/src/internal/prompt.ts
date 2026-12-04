@@ -130,7 +130,7 @@ export const resolveScope = Effect.fnUntraced(function* (options: {
   }
   const answer = yield* ask(
     { flags: ["--npm-scope"], usage: options.usage },
-    Message.logError(SCOPE_EXPLAINER).pipe(
+    Output.note(SCOPE_EXPLAINER).pipe(
       Effect.andThen(
         Prompt.run(
           Prompt.String({

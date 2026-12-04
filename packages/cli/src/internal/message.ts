@@ -1,5 +1,4 @@
-import { Console, Effect, Predicate } from "effect";
-import { TerminalCapabilities } from "effect/cli";
+import { Predicate } from "effect";
 
 /**
  * Text for the user, with parts marked by what they are rather than how they
@@ -43,7 +42,7 @@ export interface Message {
 
 type Value = string | number | Styled | PathPart | Message;
 
-export const is = (value: unknown): value is Message =>
+const is = (value: unknown): value is Message =>
   Predicate.hasProperty(value, "parts") && Array.isArray(value.parts);
 
 const partsOf = (value: Value): ReadonlyArray<Part> =>
@@ -144,15 +143,3 @@ export const render = (
       return `${open}${text}${close}`;
     })
     .join("");
-
-/** Print to stdout, styled when the terminal can colour. */
-export const log = Effect.fnUntraced(function* (message: Message) {
-  const { canColor } = yield* TerminalCapabilities.TerminalCapabilities;
-  yield* Console.log(render(message, { colors: canColor }));
-});
-
-/** Print to stderr, styled when the terminal can colour. */
-export const logError = Effect.fnUntraced(function* (message: Message) {
-  const { canColor } = yield* TerminalCapabilities.TerminalCapabilities;
-  yield* Console.error(render(message, { colors: canColor }));
-});

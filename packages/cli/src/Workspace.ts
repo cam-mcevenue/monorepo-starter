@@ -14,11 +14,14 @@ import * as Toolchain from "./Toolchain.ts";
  * in between whether to confirm, print the plan instead, or install after.
  */
 
+/** The file that marks the workspace root. */
+const MARKER = "pnpm-workspace.yaml";
+
 /** Failures reading the workspace from disk. */
 export type LoadError =
   | RepoCliError.FileSystemFailure
   | RepoCliError.InvalidManifest
-  | RepoCliError.ProcessFailure
+  | Toolchain.Failed
   | RepoCliError.UnexpectedOutput;
 
 export interface Service {
@@ -59,7 +62,7 @@ export interface Service {
     Plan.MakePublicPlan,
     | LoadError
     | RepoCliError.PackageNotFound
-    | RepoCliError.AlreadyPublic
+    | RepoCliError.RefusedAlreadyPublic
     | RepoCliError.ScopeUnset
     | RepoCliError.ScopeMismatch
     | RepoCliError.DependsOnPrivate
@@ -81,12 +84,9 @@ export interface Service {
    */
   readonly apply: (
     plan: Plan.Plan,
-  ) => Effect.Effect<
-    ReadonlyArray<string>,
-    RepoCliError.FileSystemFailure | RepoCliError.ProcessFailure
-  >;
+  ) => Effect.Effect<ReadonlyArray<string>, RepoCliError.FileSystemFailure | Toolchain.Failed>;
   /** Relink the workspace after members were added, renamed or removed. */
-  readonly install: Effect.Effect<void, RepoCliError.ProcessFailure>;
+  readonly install: Effect.Effect<void, Toolchain.Failed>;
 }
 
 export class Workspace extends Context.Service<Workspace, Service>()("@repo/cli/Workspace") {}
@@ -318,13 +318,13 @@ const findRoot = Effect.fn("Workspace.findRoot")(function* (start: string) {
   const path = yield* Path.Path;
   let current = path.resolve(start);
   for (;;) {
-    const marker = path.join(current, RepoCliError.WORKSPACE_MARKER);
+    const marker = path.join(current, MARKER);
     if (yield* fs.exists(marker).pipe(RepoCliError.fileSystemFailure("stat", marker))) {
       return current;
     }
     const parent = path.dirname(current);
     if (parent === current) {
-      return yield* new RepoCliError.NoWorkspaceRoot({ start });
+      return yield* new RepoCliError.NoWorkspaceRoot({ start, marker: MARKER });
     }
     current = parent;
   }
