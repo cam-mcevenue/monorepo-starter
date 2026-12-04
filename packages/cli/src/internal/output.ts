@@ -1,4 +1,4 @@
-import { Cause, Console, Data, Effect, Exit, Option, Path, Runtime, Schema } from "effect";
+import { Console, Data, Effect, Layer, Path, Runtime, Schema } from "effect";
 import { CliOutput, Flag, GlobalFlag, TerminalCapabilities } from "effect/cli";
 import * as RepoCliError from "../RepoCliError.ts";
 import * as Workspace from "../Workspace.ts";
@@ -74,8 +74,13 @@ const printLines = Effect.fnUntraced(function* (lines: Lines, relative: Message.
 });
 
 /** Commentary on stderr, such as what a prompt is about to ask. */
-export const note = (message: Message.Message) =>
-  printLines({ stdout: [], stderr: [message] }, (absolute) => absolute);
+export const note = Effect.fnUntraced(function* (message: Message.Message) {
+  const workspace = yield* Workspace.Workspace;
+  const path = yield* Path.Path;
+  yield* printLines({ stdout: [], stderr: [message] }, (absolute) =>
+    path.relative(workspace.root, absolute),
+  );
+});
 
 /** Print a failure, as text on stderr or as an envelope on stdout, and end the run with its code. */
 export const fail = Effect.fnUntraced(function* (
@@ -124,21 +129,18 @@ export const command =
       const workspace = yield* Workspace.Workspace;
       const path = yield* Path.Path;
       const root = workspace.root;
-      const exit = yield* Effect.exit(handler);
-      if (Exit.isFailure(exit)) {
-        const error = Cause.findErrorOption(exit.cause);
-        if (Option.isSome(error) && Schema.is(RepoCliError.RepoCliError)(error.value)) {
-          return yield* fail(error.value, { command: options.name, root, json });
-        }
-        // A defect, an interruption, or a prompt quit: not ours to print.
-        return yield* Effect.failCause(exit.cause);
-      }
+      // Only our errors are printed; anything else, such as a quit prompt, passes through.
+      const result = yield* handler.pipe(
+        Effect.catchIf(Schema.is(RepoCliError.RepoCliError), (error) =>
+          fail(error, { command: options.name, root, json }),
+        ),
+      );
       if (json) {
         const success = {
           _tag: "Success" as const,
           command: options.name,
           root,
-          result: exit.value,
+          result,
         };
         return yield* printJson(
           yield* Schema.encodeUnknownEffect(Result.Success(options.result))(success).pipe(
@@ -146,7 +148,7 @@ export const command =
           ),
         );
       }
-      yield* printLines(options.text(exit.value), (absolute) => path.relative(root, absolute));
+      yield* printLines(options.text(result), (absolute) => path.relative(root, absolute));
     });
 
 /** The text for a plan's dry run: what would change, one line per change. */
@@ -183,6 +185,18 @@ export const installHint = (outcome: Result.PlanOutcome): ReadonlyArray<Message.
     : [
         Message.msg`${Message.tag("Next", "info")} run ${Message.code("vp install")} to relink the workspace`,
       ];
+
+/**
+ * Under `--json` nothing prompts: the output is for a program, which can't
+ * answer. Every prompt checks `canPrompt`, as Effect's own fallback prompts do.
+ */
+export const noPrompts = Layer.effect(
+  TerminalCapabilities.TerminalCapabilities,
+  Effect.gen(function* () {
+    const capabilities = yield* TerminalCapabilities.TerminalCapabilities;
+    return { ...capabilities, canPrompt: false };
+  }),
+);
 
 /**
  * Under `--json`, a parse failure must not print help: only a requested

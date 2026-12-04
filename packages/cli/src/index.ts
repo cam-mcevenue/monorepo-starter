@@ -37,9 +37,9 @@ export const main = <RIn>(options: {
   readonly layer: Layer.Layer<Workspace.Workspace, RepoCliError.RepoCliError, RIn>;
 }) => {
   const json = Output.jsonRequested(options.args);
-  const presenter = json ? Output.jsonPresenter : Layer.empty;
+  const jsonMode = json ? Layer.merge(Output.jsonPresenter, Output.noPrompts) : Layer.empty;
   return Command.runWith(cli, { version: VERSION, renderErrors: !json })(options.args).pipe(
-    Effect.provide(Layer.merge(options.layer, presenter)),
+    Effect.provide(Layer.merge(options.layer, jsonMode)),
     Effect.catchIf(Schema.is(CliError.ShowHelp), (help) =>
       help.errors.length === 0
         ? Effect.void

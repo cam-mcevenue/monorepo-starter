@@ -1,4 +1,4 @@
-import { Context, Effect, FileSystem, Layer, Option, Path, Ref } from "effect";
+import { Context, Duration, Effect, FileSystem, Layer, Path } from "effect";
 import { decodeText } from "./Manifest.ts";
 import * as Rename from "./internal/rename.ts";
 import { BUILD_CONFIG } from "./TsConfig.ts";
@@ -22,7 +22,7 @@ const MARKER = "pnpm-workspace.yaml";
 export type LoadError =
   | RepoCliError.FileSystemFailed
   | RepoCliError.InvalidManifest
-  | Toolchain.Failed
+  | RepoCliError.ProcessNotStarted
   | RepoCliError.UnexpectedOutput;
 
 export interface Service {
@@ -68,13 +68,6 @@ export interface Service {
 }
 
 export class Workspace extends Context.Service<Workspace, Service>()("@repo/cli/Workspace") {}
-
-interface Walked {
-  /** Text of each file with a matching extension, keyed by its path under the walk's root. */
-  readonly files: Map<string, string>;
-  /** Pruned directories that exist, by path under the walk's root. */
-  readonly pruned: Array<string>;
-}
 
 /**
  * Build the workspace service for `given`, which must already be the workspace
@@ -141,40 +134,39 @@ export const make = Effect.fnUntraced(function* (given: string) {
     return snapshot;
   });
 
-  /** Collect the text files under `dir`, recording rather than entering pruned directories. */
-  const walk = (
+  /** `{a,b}`: one glob segment matching any of `names`. */
+  const anyOf = (names: Iterable<string>) => `{${[...names].join(",")}}`;
+
+  /**
+   * The text of each file under `dir` with one of `extensions`, keyed by its
+   * `/`-separated path. Directories named in `prune` are never read.
+   */
+  const collect = Effect.fnUntraced(function* (
     dir: string,
     prune: ReadonlySet<string>,
     extensions: ReadonlyArray<string>,
-    under = "",
-    found: Walked = { files: new Map(), pruned: [] },
-  ): Effect.Effect<Walked, RepoCliError.FileSystemFailed> =>
-    Effect.gen(function* () {
-      for (const entry of yield* fs
-        .readDirectory(dir)
-        .pipe(RepoCliError.fileSystemFailed("read", dir))) {
-        const relative = under === "" ? entry : path.join(under, entry);
-        if (prune.has(entry)) {
-          found.pruned.push(relative);
-          continue;
-        }
-        const full = path.join(dir, entry);
-        const info = yield* fs.stat(full).pipe(RepoCliError.fileSystemFailed("stat", full));
-        if (info.type === "Directory") {
-          yield* walk(full, prune, extensions, relative, found);
-        } else if (Rename.hasExtension(entry, extensions)) {
-          found.files.set(
-            relative,
-            yield* fs.readFileString(full).pipe(RepoCliError.fileSystemFailed("read", full)),
-          );
-        }
-      }
-      return found;
-    });
+  ) {
+    const matching = yield* fs
+      .glob(`**/*.${anyOf(extensions.map((extension) => extension.slice(1)))}`, {
+        root: dir,
+        dot: true,
+        exclude: [`**/${anyOf(prune)}`],
+      })
+      .pipe(RepoCliError.fileSystemFailed("read", dir));
+    const files = new Map<string, string>();
+    for (const file of matching) {
+      const full = path.join(dir, file);
+      files.set(
+        file,
+        yield* fs.readFileString(full).pipe(RepoCliError.fileSystemFailed("read", full)),
+      );
+    }
+    return files;
+  });
 
   /** Every source file and manifest a workspace-wide rename could touch. */
   const readSources = Effect.fn("Workspace.readSources")(function* () {
-    const { files } = yield* walk(root, Rename.WORKSPACE_PRUNE, Rename.WORKSPACE_EXTENSIONS);
+    const files = yield* collect(root, Rename.WORKSPACE_PRUNE, Rename.WORKSPACE_EXTENSIONS);
     const sources: Snapshot.Sources = new Map(
       [...files].map(([file, contents]) => [path.join(root, file), contents]),
     );
@@ -185,22 +177,15 @@ export const make = Effect.fnUntraced(function* (given: string) {
    * The snapshot and sources are read once and kept until `apply` writes, so
    * one command plans from one view of the repo and runs `pnpm ls` once.
    */
-  const snapshotRef = yield* Ref.make(Option.none<Snapshot.Snapshot>());
-  const sourcesRef = yield* Ref.make(Option.none<Snapshot.Sources>());
-  const kept = <A, E>(ref: Ref.Ref<Option.Option<A>>, read: Effect.Effect<A, E>) =>
-    Effect.flatMap(
-      Ref.get(ref),
-      Option.match({
-        onSome: (value) => Effect.succeed(value),
-        onNone: () => Effect.tap(read, (value) => Ref.set(ref, Option.some(value))),
-      }),
-    );
-  const forget = Effect.andThen(
-    Ref.set(snapshotRef, Option.none()),
-    Ref.set(sourcesRef, Option.none()),
+  const [load, forgetSnapshot] = yield* Effect.cachedInvalidateWithTTL(
+    readSnapshot(),
+    Duration.infinity,
   );
-  const load = () => kept(snapshotRef, readSnapshot());
-  const loadSources = () => kept(sourcesRef, readSources());
+  const [loadSources, forgetSources] = yield* Effect.cachedInvalidateWithTTL(
+    readSources(),
+    Duration.infinity,
+  );
+  const forget = Effect.andThen(forgetSnapshot, forgetSources);
 
   /**
    * Every template directory that looks like a package. Read from disk so
@@ -226,7 +211,15 @@ export const make = Effect.fnUntraced(function* (given: string) {
       return yield* new RepoCliError.UnknownTemplate({ template: name, available });
     }
     const dir = path.join(templatesDir, name);
-    const { files, pruned } = yield* walk(dir, Rename.TEMPLATE_PRUNE, Rename.TEMPLATE_EXTENSIONS);
+    const files = yield* collect(dir, Rename.TEMPLATE_PRUNE, Rename.TEMPLATE_EXTENSIONS);
+    // The pruned directories themselves, but nothing inside them: `x/**` would include `x`.
+    const pruned = yield* fs
+      .glob(`**/${anyOf(Rename.TEMPLATE_PRUNE)}`, {
+        root: dir,
+        dot: true,
+        exclude: [`**/${anyOf(Rename.TEMPLATE_PRUNE)}/**/*`],
+      })
+      .pipe(RepoCliError.fileSystemFailed("read", dir));
     return { name, dir, files, pruned } satisfies Snapshot.Template;
   });
 
@@ -238,20 +231,20 @@ export const make = Effect.fnUntraced(function* (given: string) {
     if (yield* fs.exists(target).pipe(RepoCliError.fileSystemFailed("stat", target))) {
       return yield* new RepoCliError.AlreadyExists({ dir: target });
     }
-    return yield* Plan.create({ ...input, snapshot: yield* load() }).pipe(withPath);
+    return yield* Plan.create({ ...input, snapshot: yield* load }).pipe(withPath);
   });
 
   const planMakePublicIn = Effect.fn("Workspace.planMakePublic")(function* (
     input: Omit<Plan.MakePublicInput, "snapshot" | "sources">,
   ) {
-    const snapshot = yield* load();
-    return yield* Plan.makePublic({ ...input, snapshot, sources: yield* loadSources() }).pipe(
+    const snapshot = yield* load;
+    return yield* Plan.makePublic({ ...input, snapshot, sources: yield* loadSources }).pipe(
       withPath,
     );
   });
 
   const planRemoveIn = Effect.fn("Workspace.planRemove")(function* (name: Model.PackageName) {
-    return yield* Plan.remove(yield* load(), name).pipe(withPath);
+    return yield* Plan.remove(yield* load, name).pipe(withPath);
   });
 
   const apply = Effect.fn("Workspace.apply")(function* (plan: Plan.Plan) {
@@ -294,10 +287,10 @@ export const make = Effect.fnUntraced(function* (given: string) {
     root,
     templates,
     template,
-    npmScope: Effect.map(load(), Snapshot.npmScope),
-    privatePackages: load().pipe(Effect.flatMap(Snapshot.privatePackages), withPath),
-    removablePackages: load().pipe(Effect.flatMap(Snapshot.removablePackages), withPath),
-    planSync: load().pipe(Effect.flatMap(Plan.sync), withPath),
+    npmScope: Effect.map(load, Snapshot.npmScope),
+    privatePackages: load.pipe(Effect.flatMap(Snapshot.privatePackages), withPath),
+    removablePackages: load.pipe(Effect.flatMap(Snapshot.removablePackages), withPath),
+    planSync: load.pipe(Effect.flatMap(Plan.sync), withPath),
     planCreate: planCreateIn,
     planMakePublic: planMakePublicIn,
     planRemove: planRemoveIn,

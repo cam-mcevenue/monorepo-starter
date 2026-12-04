@@ -88,12 +88,12 @@ const runIn = (
     Effect.provide(
       Layer.mergeAll(
         NodeServices.layer,
-        Stdio.layerTest({ stdinIsTerminal: Effect.succeed(options.terminal ?? false) }),
-        // Plain output, whatever the test runner does to colour.
+        Stdio.layerTest({}),
+        // Plain output, whatever the test runner does to colour; a prompt only at a "terminal".
         Layer.succeed(TerminalCapabilities.TerminalCapabilities, {
           canColor: false,
           canAnimate: false,
-          canPrompt: false,
+          canPrompt: options.terminal ?? false,
         }),
       ),
     ),

@@ -1,5 +1,5 @@
 /**
- * Which files a package name is rewritten in, and how. Two walks use these: a
+ * Which files a package name is rewritten in, and how. Two collections use these: a
  * template copied into `packages/`, and `pkg make-public` across the workspace.
  */
 

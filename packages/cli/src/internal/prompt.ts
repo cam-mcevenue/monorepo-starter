@@ -1,5 +1,5 @@
-import { Effect, Option, Stdio } from "effect";
-import { Prompt } from "effect/cli";
+import { Effect, Option } from "effect";
+import { Prompt, TerminalCapabilities } from "effect/cli";
 import * as Model from "../Model.ts";
 import * as RepoCliError from "../RepoCliError.ts";
 import * as Workspace from "../Workspace.ts";
@@ -8,7 +8,7 @@ import * as Output from "./output.ts";
 
 /**
  * Asking for what wasn't given. A prompt runs only when someone can answer
- * it: stdin is a terminal and `--json` is off. Otherwise the command fails
+ * it: `TerminalCapabilities.canPrompt`, which `--json` turns off. Otherwise the command fails
  * with `MissingInput`, naming the flags and the whole command to run instead.
  */
 
@@ -20,9 +20,10 @@ export const ask = Effect.fnUntraced(function* <A, E, R>(
   unanswerable: Unanswerable,
   prompt: Effect.Effect<A, E, R>,
 ) {
-  const stdio = yield* Stdio.Stdio;
+  // False when stdin or stdout isn't a terminal, and under `--json` (see `Output.noPrompts`).
+  const { canPrompt } = yield* TerminalCapabilities.TerminalCapabilities;
   const json = yield* Output.Json;
-  if (json || !(yield* stdio.stdinIsTerminal)) {
+  if (!canPrompt) {
     // `--json` is a global flag, so the command's own usage can't see it.
     const usage = json ? `${unanswerable.usage} --json` : unanswerable.usage;
     return yield* new RepoCliError.MissingInput({ ...unanswerable, usage });
