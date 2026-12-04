@@ -300,11 +300,30 @@ describe("pkg add", () => {
     }),
   );
 
-  it.effect("--json never prompts, even at a terminal", () =>
+  it.effect("--json at a terminal still asks: Ctrl-C there ends in a Cancelled envelope", () =>
     Effect.gen(function* () {
       const { workspace } = stub();
-      expect(yield* run(workspace, [...args, "--json"], { terminal: true })).toBe(2);
-      expect(yield* json).toMatchObject({ error: { _tag: "MissingInput" } });
+      expect(yield* run(workspace, [...args, "--json"], { terminal: true, cancelled: true })).toBe(
+        130,
+      );
+      expect(yield* json).toMatchObject({
+        _tag: "Failure",
+        command: "pkg add",
+        error: { _tag: "Cancelled" },
+      });
+    }),
+  );
+
+  it.effect("--json --no-input at a terminal refuses, naming both flags in the command", () =>
+    Effect.gen(function* () {
+      const { workspace } = stub();
+      expect(yield* run(workspace, [...args, "--json", "--no-input"], { terminal: true })).toBe(2);
+      expect(yield* json).toMatchObject({
+        error: {
+          _tag: "MissingInput",
+          usage: "vpr cli pkg add widget --template pkg-effect --private --json --no-input",
+        },
+      });
     }),
   );
 

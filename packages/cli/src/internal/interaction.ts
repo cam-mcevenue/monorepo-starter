@@ -88,8 +88,11 @@ const nonInteractive = (given: ReadonlyArray<string>) => {
 };
 
 /**
- * Interactive only when someone can answer: `TerminalCapabilities.canPrompt`
- * (stdin and stdout are terminals), and neither `--json` nor `--no-input`.
+ * Interactive only when someone can answer, `TerminalCapabilities.canPrompt`
+ * (stdin and stdout are terminals), and `--no-input` wasn't given. `--json`
+ * only chooses the output: a program reading stdout means stdout isn't a
+ * terminal, so it never sees a prompt. Both flags, when given, are kept in
+ * the command a refusal suggests.
  */
 export const layer = (options: { readonly json: boolean; readonly noInput: boolean }) =>
   Layer.unwrap(
@@ -99,6 +102,6 @@ export const layer = (options: { readonly json: boolean; readonly noInput: boole
         ...(options.json ? ["--json"] : []),
         ...(options.noInput ? ["--no-input"] : []),
       ];
-      return canPrompt && given.length === 0 ? interactive : nonInteractive(given);
+      return canPrompt && !options.noInput ? interactive : nonInteractive(given);
     }),
   );

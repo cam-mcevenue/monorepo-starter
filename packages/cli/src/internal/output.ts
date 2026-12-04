@@ -16,7 +16,7 @@ import * as Result from "./result.ts";
 export const Json = GlobalFlag.Setting("json")({
   flag: Flag.Boolean("json").pipe(
     Flag.withDescription(
-      "Print one JSON object on stdout, the result or the failure, and never prompt",
+      "Print one JSON object on stdout, the result or the failure (pair with --no-input to never prompt)",
     ),
     Flag.withDefault(false),
   ),
@@ -40,14 +40,16 @@ export const flagRequested = (args: ReadonlyArray<string>, flag: string) => {
 };
 
 /**
- * `--no-input`: never prompt, and keep text output, for agents and CI. Read
- * from the raw arguments (`flagRequested`), since the question of whether
- * anyone can answer is settled before the command line is parsed; this
- * registration lets the parser accept it and help list it.
+ * `--no-input`: never prompt; a question fails with `MissingInput` naming the
+ * flag to pass. The one flag that decides prompting, whatever the output
+ * (`--json` only chooses the format). Read from the raw arguments
+ * (`flagRequested`), since whether anyone can answer is settled before the
+ * command line is parsed; this registration lets the parser accept it and
+ * help list it.
  */
 export const NoInput = GlobalFlag.Setting("no-input")({
   flag: Flag.Boolean("no-input").pipe(
-    Flag.withDescription("Never prompt: fail naming the flag to pass instead, with text output"),
+    Flag.withDescription("Never prompt: fail naming the flag to pass instead (for agents and CI)"),
     Flag.withDefault(false),
   ),
 });
