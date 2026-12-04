@@ -13,7 +13,7 @@ export const NO_INPUT_FLAG = "no-input";
 const TRUE_VALUES: ReadonlySet<string> = new Set(["true", "1", "y", "yes", "on"]);
 
 /** Whether `--<name>` was given before any `--`, read as Effect's boolean flags read it. */
-const given = (options: { readonly args: ReadonlyArray<string>; readonly name: string }) => {
+const isGiven = (options: { readonly args: ReadonlyArray<string>; readonly name: string }) => {
   const end = options.args.indexOf("--");
   const flag = `--${options.name}`;
   return (end === -1 ? options.args : options.args.slice(0, end)).some(
@@ -30,12 +30,12 @@ export interface GlobalFlags {
 }
 
 export const read = (args: ReadonlyArray<string>): GlobalFlags => ({
-  json: given({ args, name: JSON_FLAG }),
-  noInput: given({ args, name: NO_INPUT_FLAG }),
+  json: isGiven({ args, name: JSON_FLAG }),
+  noInput: isGiven({ args, name: NO_INPUT_FLAG }),
 });
 
 /** The flags as given, for a command a refusal suggests: a command's own usage can't see them. */
-export const asGiven = (flags: GlobalFlags): ReadonlyArray<string> => [
+export const toArguments = (flags: GlobalFlags): ReadonlyArray<string> => [
   ...(flags.json ? [`--${JSON_FLAG}`] : []),
   ...(flags.noInput ? [`--${NO_INPUT_FLAG}`] : []),
 ];

@@ -101,17 +101,19 @@ const interactive = Layer.effect(
  * run was given, such as `--json`, which a command's own usage can't see.
  */
 const nonInteractive = (given: ReadonlyArray<string>) => {
-  const refuse = Effect.fn("Interaction.refuse")(function* (options: {
-    readonly unanswerable: Unanswerable;
-  }) {
-    return yield* new RepoCliError.MissingInput({
-      ...options.unanswerable,
-      usage: [options.unanswerable.usage, ...given].join(" "),
+  /** A refusal under the method's own span, so a trace shows which question it was. */
+  const refuse = (method: "select" | "text" | "confirm") =>
+    Effect.fn(`Interaction.${method}`)(function* (options: {
+      readonly unanswerable: Unanswerable;
+    }) {
+      return yield* new RepoCliError.MissingInput({
+        ...options.unanswerable,
+        usage: [options.unanswerable.usage, ...given].join(" "),
+      });
     });
-  });
   return Layer.succeed(
     Interaction,
-    Interaction.of({ select: refuse, text: refuse, confirm: refuse }),
+    Interaction.of({ select: refuse("select"), text: refuse("text"), confirm: refuse("confirm") }),
   );
 };
 
@@ -126,6 +128,6 @@ export const layer = (flags: Args.GlobalFlags) =>
   Layer.unwrap(
     Effect.gen(function* () {
       const { canPrompt } = yield* TerminalCapabilities.TerminalCapabilities;
-      return canPrompt && !flags.noInput ? interactive : nonInteractive(Args.asGiven(flags));
+      return canPrompt && !flags.noInput ? interactive : nonInteractive(Args.toArguments(flags));
     }),
   );

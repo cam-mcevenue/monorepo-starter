@@ -1,6 +1,5 @@
-import { Effect } from "effect";
 import { Command } from "effect/cli";
-import * as RepoCliError from "../../RepoCliError.ts";
+import * as Group from "./group.ts";
 import { add } from "./pkg/add.ts";
 import { makePublic } from "./pkg/make-public.ts";
 import * as Options from "./pkg/options.ts";
@@ -14,13 +13,10 @@ import { sync } from "./pkg/sync.ts";
  */
 const commands = [add, makePublic, sync, rm];
 
-export const pkg = Command.make("pkg", {}, () =>
-  Effect.fail(
-    new RepoCliError.MissingSubcommand({
-      usage: "vpr cli pkg <command>",
-      available: commands.map((command) => command.name),
-    }),
-  ),
+export const pkg = Command.make(
+  "pkg",
+  {},
+  Group.withoutCommand({ path: ["cli", "pkg"], commands }),
 ).pipe(
   Command.withDescription("Manage packages in packages/"),
   Options.examples([

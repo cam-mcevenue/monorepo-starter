@@ -1,4 +1,4 @@
-import { Console, Data, Effect, Option, Path, Runtime, Schema, Stdio } from "effect";
+import { Config, Console, Data, Effect, Option, Path, Runtime, Schema, Stdio } from "effect";
 import { CliConfig, CliOutput, Flag, GlobalFlag, TerminalCapabilities } from "effect/cli";
 import * as RepoCliError from "../RepoCliError.ts";
 import * as Workspace from "../Workspace.ts";
@@ -46,24 +46,41 @@ export interface Lines {
 /** How text mode shows a command's result. */
 export type Text<A> = (result: A) => Lines;
 
+/** An environment variable, empty when unset or unreadable. */
+const env = Effect.fnUntraced(
+  function* (name: string) {
+    return yield* Config.String(name).pipe(Config.withDefault(""));
+  },
+  Effect.orElseSucceed(() => ""),
+);
+
 /**
- * Colour for what goes to stderr. Effect's `canColor` reads stdout, so stderr
- * must be a terminal as well: piped, it gets no escape codes. `Stdio` is read
- * optionally, since Effect's presenter can't require services.
+ * Colour for what goes to stderr, decided for stderr itself: Effect's
+ * `canColor` decides for stdout, so `… | jq` would lose colour on a terminal
+ * stderr. The same rules as Effect's, which aren't exported: `TERM=dumb` and
+ * `NO_COLOR` turn it off, a truthy `FORCE_COLOR` turns it on, and otherwise
+ * stderr must be a terminal. `Stdio` is read optionally, since Effect's
+ * presenter can't require services.
  */
 const colorOnStderr = Effect.gen(function* () {
-  const { canColor } = yield* TerminalCapabilities.TerminalCapabilities;
+  if ((yield* env("TERM")) === "dumb" || (yield* env("NO_COLOR")) !== "") {
+    return false;
+  }
+  const force = (yield* env("FORCE_COLOR")).toLowerCase();
+  if (force !== "" && force !== "0" && force !== "false") {
+    return true;
+  }
   const stdio = yield* Effect.serviceOption(Stdio.Stdio);
-  return canColor && Option.isSome(stdio) && (yield* stdio.value.stderrIsTerminal);
+  return Option.isSome(stdio) && (yield* stdio.value.stderrIsTerminal);
 });
 
 const printJson = (value: unknown) => Console.log(JSON.stringify(value, null, 2));
 
 const printLines = Effect.fnUntraced(function* (lines: Lines, relative: Message.Relative) {
-  const { canColor } = yield* TerminalCapabilities.TerminalCapabilities;
+  const stdoutColor = (yield* TerminalCapabilities.TerminalCapabilities).canColor;
   const stderrColor = yield* colorOnStderr;
   for (const line of lines.stdout) {
-    yield* Console.log(Message.render(line, { colors: canColor, relative }));
+    yield* Console.log(Message.render(line, { colors: stdoutColor, relative }));
   }
   for (const line of lines.stderr) {
     yield* Console.error(Message.render(line, { colors: stderrColor, relative }));
@@ -104,10 +121,10 @@ export const fail = Effect.fnUntraced(function* (
     if (Schema.is(RepoCliError.OutOfSync)(error)) {
       yield* printLines({ stdout: wroteLines(error.changes), stderr: [] }, relative);
     }
-    const canColor = yield* colorOnStderr;
-    const heading = canColor ? "\x1b[1m\x1b[31mERROR\x1b[0m" : "ERROR";
+    const stderrColor = yield* colorOnStderr;
+    const heading = stderrColor ? "\x1b[1m\x1b[31mERROR\x1b[0m" : "ERROR";
     yield* Console.error(
-      `\n${heading}\n  ${Message.render(error.text, { colors: canColor, relative })}`,
+      `\n${heading}\n  ${Message.render(error.text, { colors: stderrColor, relative })}`,
     );
   }
   return yield* new Reported({ exitCode: Runtime.getErrorExitCode(error), error });
@@ -200,8 +217,8 @@ export const presenter = (options: { readonly json: boolean }) =>
         : options.json
           ? Effect.void
           : Effect.gen(function* () {
-              const canColor = yield* colorOnStderr;
-              const formatter = CliOutput.defaultFormatter({ colors: canColor });
+              const stderrColor = yield* colorOnStderr;
+              const formatter = CliOutput.defaultFormatter({ colors: stderrColor });
               yield* Console.error(formatter.formatHelpDoc(event.helpDoc));
               if (event._tag === "InvalidInvocation") {
                 yield* Console.error(formatter.formatErrors(event.errors));

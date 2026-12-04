@@ -1,6 +1,16 @@
 import { NodeServices } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
-import { Cause, Effect, Exit, Layer, Queue, Runtime, Stdio, Terminal } from "effect";
+import {
+  Cause,
+  ConfigProvider,
+  Effect,
+  Exit,
+  Layer,
+  Queue,
+  Runtime,
+  Stdio,
+  Terminal,
+} from "effect";
 import { TerminalCapabilities } from "effect/cli";
 import { TestConsole } from "effect/testing";
 import { main } from "@repo/cli";
@@ -83,8 +93,10 @@ interface RunOptions {
   readonly terminal?: boolean;
   /** The terminal's input ends at the first prompt. */
   readonly cancelled?: boolean;
-  /** stdout is a colour terminal; stderr stays piped. */
+  /** stdout is a colour terminal. */
   readonly colors?: boolean;
+  /** stderr is a terminal. */
+  readonly stderrTerminal?: boolean;
 }
 
 /**
@@ -118,7 +130,9 @@ const runIn = (
       Layer.mergeAll(
         NodeServices.layer,
         options.cancelled === true ? cancellingTerminal : Layer.empty,
-        Stdio.layerTest({}),
+        Stdio.layerTest({ stderrIsTerminal: Effect.succeed(options.stderrTerminal ?? false) }),
+        // No NO_COLOR or FORCE_COLOR from the test runner.
+        ConfigProvider.layer(ConfigProvider.fromUnknown({})),
         // Plain output, whatever the test runner does to colour; a prompt only at a "terminal".
         Layer.succeed(TerminalCapabilities.TerminalCapabilities, {
           canColor: options.colors ?? false,
@@ -657,10 +671,19 @@ describe("a group with no command", () => {
         _tag: "Failure",
         error: {
           _tag: "MissingSubcommand",
-          usage: "vpr cli pkg <command>",
+          usage: "vpr cli pkg <command> --json",
           available: ["add", "make-public", "sync", "rm"],
         },
       });
+    }),
+  );
+
+  it.effect("at the root, in text mode, fails on stderr listing its commands", () =>
+    Effect.gen(function* () {
+      const { workspace } = stub();
+      expect(yield* run(workspace, [])).toBe(2);
+      expect(yield* stdout).toEqual([]);
+      expect((yield* stderr).join("\n")).toContain("Available: pkg");
     }),
   );
 
@@ -669,7 +692,7 @@ describe("a group with no command", () => {
       const { workspace } = stub();
       expect(yield* run(workspace, ["--json"])).toBe(2);
       expect(yield* json).toMatchObject({
-        error: { _tag: "MissingSubcommand", usage: "vpr cli <command>", available: ["pkg"] },
+        error: { _tag: "MissingSubcommand", usage: "vpr cli <command> --json", available: ["pkg"] },
       });
     }),
   );
@@ -679,6 +702,9 @@ describe("--no-input, read from the raw arguments", () => {
   it.effect.each([
     { flag: "--no-input", asks: false },
     { flag: "--no-input=yes", asks: false },
+    { flag: "--no-input=1", asks: false },
+    { flag: "--no-input=on", asks: false },
+    { flag: "--no-input=y", asks: false },
     { flag: "--no-input=false", asks: true },
   ])("$flag at a terminal: asks is $asks", ({ flag, asks }) =>
     Effect.gen(function* () {
@@ -694,6 +720,16 @@ describe("--no-input, read from the raw arguments", () => {
 });
 
 describe("colour", () => {
+  it.effect("reaches stderr when stderr is a terminal, even with stdout piped", () =>
+    Effect.gen(function* () {
+      const { workspace } = stub();
+      expect(
+        yield* run(workspace, ["pkg", "rm", "nope-x", "--no-input"], { stderrTerminal: true }),
+      ).toBe(2);
+      expect((yield* stderr).join("\n")).toContain("\x1b[");
+    }),
+  );
+
   it.effect("stays off stderr when only stdout is a colour terminal", () =>
     Effect.gen(function* () {
       const { workspace } = stub();

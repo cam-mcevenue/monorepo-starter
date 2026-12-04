@@ -2,6 +2,7 @@ import { Effect, Layer, Schema } from "effect";
 import { CliError, Command } from "effect/cli";
 import { pkg } from "./internal/commands/pkg.ts";
 import * as Args from "./internal/args.ts";
+import * as Group from "./internal/commands/group.ts";
 import * as Interaction from "./internal/interaction.ts";
 import * as Output from "./internal/output.ts";
 import * as RepoCliError from "./RepoCliError.ts";
@@ -11,10 +12,10 @@ import * as Workspace from "./Workspace.ts";
  * This repo's dev CLI. Add commands here as the repo grows — it is tooling for
  * working IN the monorepo, not a product surface.
  */
-export const cli = Command.make("cli", {}, () =>
-  Effect.fail(
-    new RepoCliError.MissingSubcommand({ usage: "vpr cli <command>", available: [pkg.name] }),
-  ),
+export const cli = Command.make(
+  "cli",
+  {},
+  Group.withoutCommand({ path: ["cli"], commands: [pkg] }),
 ).pipe(
   Command.withDescription("Repo tooling"),
   Command.withExamples(({ commandPath }) => [
