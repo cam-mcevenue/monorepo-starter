@@ -84,7 +84,7 @@ Each command returns one typed **result**, and both outputs are renderings of it
 
 - Paths in JSON are absolute: a program resolves a relative path against its own working directory, which is rarely the project root. `root` lets a caller relativise one.
 - `message` is the same sentence text mode prints, so a caller can show something readable without knowing every error `_tag`.
-- **Every** failure under `--json` is a `Failure` envelope: refusals, crashes, and command lines that fail to parse.
+- **Every** failure under `--json` is a `Failure` envelope: refusals, crashes, command lines that fail to parse, and a command group run without a command (exit 2, listing its commands).
 - Commands that share a shape share a field group (e.g. every command that changes files carries `dryRun` and `changes`), and each result extends it.
 - A result with distinct outcomes is a tagged union (`Deployed` | `AlreadyDeployed`), so no case carries fields it can't fill.
 
@@ -105,6 +105,7 @@ Sort each error by what the CLI had to look at to reject the request. An agent c
 | 1 | A complete, well-formed command, refused by the state it acts on (not found, still in use, a check found problems) | Change the state, or the target |
 | 2 | Malformed or incomplete command line, rejected before reading any state (unknown flag, invalid value format, conflicting flags, missing input with nobody to prompt) | Fix the command |
 | 3 | Something underneath broke (filesystem, subprocess, unexpected output) | Retry or escalate |
+| 130 | The person cancelled a prompt (Ctrl-C, or input ended): nothing was done | Ask again, or pass the flag |
 
 Each error type declares its own code, so a new error can't exist without one. State the rule in one sentence at the top of the errors module.
 
