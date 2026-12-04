@@ -44,7 +44,7 @@ Read only the branch references that match the task.
 - Streams, event sources, async iterables, queues/pubsubs, pagination, backpressure, or stream consumers: read `references/STREAMS.md`.
 - Outgoing HTTP calls, Effect HttpClient, status handling, or HTTP rate limiting: read `references/HTTP_CLIENTS.md`.
 - Effect tests, time, sleeps, concurrency synchronization, or fakes: read `references/TESTING.md`.
-- Building or reviewing a CLI, its commands, flags, `--help`, errors, or output: read `references/CLI.md`.
+- Building or reviewing a CLI, its commands, flags, `--help`, errors, exit codes, or output (text or `--json`): read `references/CLI.md`.
 - Effect lint rules, language-service plugin options, unstable-API allowlists, or a rule that won't fire: read `references/DIAGNOSTICS.md`.
 
 If a task spans several branches, read all matching files before editing.
