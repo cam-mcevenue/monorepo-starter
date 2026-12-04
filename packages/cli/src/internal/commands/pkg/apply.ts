@@ -1,0 +1,57 @@
+import { Effect, Path, Schema } from "effect";
+import * as Plan from "../../../Plan.ts";
+import * as RepoCliError from "../../../RepoCliError.ts";
+import * as Workspace from "../../../Workspace.ts";
+import type { Change } from "../../change.ts";
+import type * as Result from "../../result.ts";
+
+/** Carrying out a plan, and reporting it as a result does. */
+
+/** A plan's steps as a result reports them: file contents left out. */
+export const changesOf = (steps: ReadonlyArray<Plan.Step>): ReadonlyArray<Change> =>
+  steps.map((step) =>
+    Plan.Step.$match(step, {
+      Copy: ({ from, to }): Change => ({ _tag: "Copy", from, to }),
+      Remove: ({ path }): Change => ({ _tag: "Remove", path }),
+      Write: ({ path }): Change => ({ _tag: "Write", path }),
+    }),
+  );
+
+/** Apply the plan and relink, or under `--dry-run` only report it. */
+export const applyPlan = Effect.fnUntraced(function* (
+  plan: Plan.Plan,
+  options: { readonly dryRun: boolean; readonly install: boolean },
+) {
+  const changes = changesOf(plan.steps);
+  if (options.dryRun) {
+    return { dryRun: true, changes, installed: false } satisfies Result.PlanOutcome;
+  }
+  const workspace = yield* Workspace.Workspace;
+  yield* workspace.apply(plan);
+  if (options.install) {
+    yield* workspace.install;
+  }
+  return { dryRun: false, changes, installed: options.install } satisfies Result.PlanOutcome;
+});
+
+/**
+ * On a `PackageNotFound` for a directory in `packages/`, fail again listing
+ * the packages the command could act on. Matched with `catchIf`: `catchTag`
+ * can't narrow the caller's error type, which this leaves open.
+ */
+export const listingAvailable =
+  (choices: Effect.Effect<ReadonlyArray<string>, Workspace.LoadError>) =>
+  <A, E, R>(effect: Effect.Effect<A, E | RepoCliError.PackageNotFound, R>) =>
+    effect.pipe(
+      Effect.catchIf(Schema.is(RepoCliError.PackageNotFound), (error) =>
+        Effect.gen(function* () {
+          const path = yield* Path.Path;
+          const workspace = yield* Workspace.Workspace;
+          if (path.dirname(error.dir) !== path.join(workspace.root, Plan.PACKAGES_DIR)) {
+            return yield* error;
+          }
+          const available = yield* choices;
+          return yield* new RepoCliError.PackageNotFound({ dir: error.dir, available });
+        }),
+      ),
+    );

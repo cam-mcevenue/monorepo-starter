@@ -1,42 +1,165 @@
-import { Effect, Layer, Predicate } from "effect";
-import { type CliError, CliOutput, TerminalCapabilities } from "effect/cli";
+import { Cause, Console, Data, Effect, Exit, Option, Path, Runtime, Schema } from "effect";
+import { CliOutput, Flag, GlobalFlag, TerminalCapabilities } from "effect/cli";
+import * as RepoCliError from "../RepoCliError.ts";
+import * as Workspace from "../Workspace.ts";
 import * as Message from "./message.ts";
+import * as Result from "./result.ts";
 
 /**
- * How the CLI prints its errors: Effect's own formatter, except that one of
- * this CLI's expected errors is rendered from its `text`, so the names in it
- * are emphasised. Effect escapes control characters in a plain user message,
- * which would print colour codes literally, hence a formatter rather than
- * colour codes inside the message.
+ * How the CLI prints. A command returns its result; this prints it, once, at
+ * the edge: as text, or under `--json` as one envelope. stdout carries the
+ * answer, stderr the commentary. A failure is printed the same way, then
+ * reaches the runtime as `Reported`, which carries only the exit code.
  */
 
-/** The `text` of the expected error a `UserError` was raised for, if it is one of ours. */
-const textOf = (error: CliError.CliError): Message.Message | undefined => {
-  const cause = error._tag === "UserError" ? error.cause : undefined;
-  return Predicate.hasProperty(cause, "text") && Message.is(cause.text) ? cause.text : undefined;
+export const Json = GlobalFlag.Setting("json")({
+  flag: Flag.Boolean("json").pipe(
+    Flag.withDescription(
+      "Print one JSON object on stdout, the result or the failure, and never prompt",
+    ),
+    Flag.withDefault(false),
+  ),
+});
+
+/** `--json` among the raw arguments, before any `--`: known even when they fail to parse. */
+export const jsonRequested = (args: ReadonlyArray<string>) => {
+  const end = args.indexOf("--");
+  return (end === -1 ? args : args.slice(0, end)).includes("--json");
 };
 
-export const formatter = (colors: boolean): CliOutput.Formatter => {
-  const base = CliOutput.defaultFormatter({ colors });
-  const heading = colors ? "\x1b[1m\x1b[31mERROR\x1b[0m" : "ERROR";
-  return {
-    formatHelpDoc: base.formatHelpDoc,
-    formatCliError: base.formatCliError,
-    formatVersion: base.formatVersion,
-    formatErrors: base.formatErrors,
-    formatError: (error) => {
-      const text = textOf(error);
-      return text === undefined
-        ? base.formatError(error)
-        : `\n${heading}\n  ${Message.render(text, colors)}`;
-    },
-  };
-};
+/** A failure already printed. `runMain` exits with its code and logs nothing more. */
+export class Reported extends Data.TaggedError("Reported")<{
+  readonly exitCode: number;
+  /** What was printed, kept for tests and debugging. */
+  readonly error: RepoCliError.RepoCliError | undefined;
+}> {
+  override get [Runtime.errorExitCode]() {
+    return this.exitCode;
+  }
+  override get [Runtime.errorReported]() {
+    return false;
+  }
+}
 
-/** Installs the formatter, colouring when `TerminalCapabilities` says the terminal can. */
-export const layer = Layer.unwrap(
-  Effect.gen(function* () {
+/** Text for each stream. */
+export interface Lines {
+  readonly stdout: ReadonlyArray<Message.Message>;
+  readonly stderr: ReadonlyArray<Message.Message>;
+}
+
+/** How text mode shows a command's result. */
+export type Text<A> = (result: A) => Lines;
+
+const printJson = (value: unknown) => Console.log(JSON.stringify(value, null, 2));
+
+const printLines = Effect.fnUntraced(function* (lines: Lines, relative: Message.Relative) {
+  const { canColor } = yield* TerminalCapabilities.TerminalCapabilities;
+  for (const line of lines.stdout) {
+    yield* Console.log(Message.render(line, { colors: canColor, relative }));
+  }
+  for (const line of lines.stderr) {
+    yield* Console.error(Message.render(line, { colors: canColor, relative }));
+  }
+});
+
+/** Print a failure, as text on stderr or as an envelope on stdout, and end the run with its code. */
+export const fail = Effect.fnUntraced(function* (
+  error: RepoCliError.RepoCliError,
+  context: { readonly command?: string; readonly root?: string; readonly json: boolean },
+) {
+  const path = yield* Path.Path;
+  const relative: Message.Relative = (absolute) =>
+    context.root === undefined ? absolute : path.relative(context.root, absolute);
+  if (context.json) {
+    const failure: Result.Failure = {
+      _tag: "Failure",
+      ...(context.command === undefined ? {} : { command: context.command }),
+      ...(context.root === undefined ? {} : { root: context.root }),
+      message: Message.plain(error.text, relative),
+      error,
+    };
+    yield* printJson(yield* Schema.encodeEffect(Result.Failure)(failure).pipe(Effect.orDie));
+  } else {
     const { canColor } = yield* TerminalCapabilities.TerminalCapabilities;
-    return CliOutput.layer(formatter(canColor));
+    const heading = canColor ? "\x1b[1m\x1b[31mERROR\x1b[0m" : "ERROR";
+    yield* Console.error(
+      `\n${heading}\n  ${Message.render(error.text, { colors: canColor, relative })}`,
+    );
+  }
+  return yield* new Reported({ exitCode: Runtime.getErrorExitCode(error), error });
+});
+
+/**
+ * Run a command's handler and print what it returns, under `name` (such as
+ * `pkg add`). Its failures are printed too; defects pass through untouched.
+ */
+export const command =
+  <S extends Schema.Top>(options: {
+    readonly name: string;
+    readonly result: S;
+    readonly text: Text<S["Type"]>;
+  }) =>
+  <E, R>(handler: Effect.Effect<S["Type"], E, R>) =>
+    Effect.gen(function* () {
+      const json = yield* Json;
+      const workspace = yield* Workspace.Workspace;
+      const path = yield* Path.Path;
+      const root = workspace.root;
+      const exit = yield* Effect.exit(handler);
+      if (Exit.isFailure(exit)) {
+        const error = Cause.findErrorOption(exit.cause);
+        if (Option.isSome(error) && Schema.is(RepoCliError.RepoCliError)(error.value)) {
+          return yield* fail(error.value, { command: options.name, root, json });
+        }
+        // A defect, an interruption, or a prompt quit: not ours to print.
+        return yield* Effect.failCause(exit.cause);
+      }
+      if (json) {
+        const success = {
+          _tag: "Success" as const,
+          command: options.name,
+          root,
+          result: exit.value,
+        };
+        return yield* printJson(
+          yield* Schema.encodeUnknownEffect(Result.Success(options.result))(success).pipe(
+            Effect.orDie,
+          ),
+        );
+      }
+      yield* printLines(options.text(exit.value), (absolute) => path.relative(root, absolute));
+    });
+
+/** The text for a plan's dry run: what would change, one line per change. */
+export const dryRunLines = (changes: ReadonlyArray<Result.PlanOutcome["changes"][number]>) => [
+  Message.msg`${Message.tag("Dry run", "caution")} nothing written. Would:`,
+  ...changes.map((change) => {
+    switch (change._tag) {
+      case "Copy":
+        return Message.msg`  copy   ${Message.path(change.from)} -> ${Message.path(change.to)}`;
+      case "Remove":
+        return Message.msg`  ${Message.styled("remove", "danger")} ${Message.path(change.path)}`;
+      case "Write":
+        return Message.msg`  write  ${Message.path(change.path)}`;
+    }
   }),
-);
+];
+
+/** Commands that relink after applying: what is left to do when `--no-install` skipped it. */
+export const installHint = (outcome: Result.PlanOutcome): ReadonlyArray<Message.Message> =>
+  outcome.installed
+    ? []
+    : [
+        Message.msg`${Message.tag("Next", "info")} run ${Message.code("vp install")} to relink the workspace`,
+      ];
+
+/**
+ * Under `--json`, a parse failure must not print help: only a requested
+ * `--help` or `--version` reaches the default presenter.
+ */
+export const jsonPresenter = CliOutput.layerPresenter({
+  present: (event) =>
+    event._tag === "InvalidInvocation" || (event._tag === "Help" && event.reason === "Implicit")
+      ? Effect.void
+      : CliOutput.defaultPresenter.present(event),
+});

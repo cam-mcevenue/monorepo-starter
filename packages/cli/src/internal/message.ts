@@ -16,6 +16,9 @@ import { TerminalCapabilities } from "effect/cli";
  * | `caution` | a status tag for nothing done, or a warning  | bold yellow   |
  * | `info`    | a status tag for what to do next             | bold cyan     |
  * | `danger`  | a destructive step                           | red           |
+ *
+ * A path is kept absolute in the message and shown relative to the repo root
+ * when rendered, styled as `code`; without a root it renders as given.
  */
 
 export type Style = "code" | "label" | "success" | "caution" | "info" | "danger";
@@ -25,16 +28,23 @@ export interface Styled {
   readonly style: Style;
 }
 
-export interface Message {
-  readonly parts: ReadonlyArray<string | Styled>;
+/** An absolute path, shown relative to the repo root when rendered. */
+export interface PathPart {
+  readonly path: string;
 }
 
-type Value = string | number | Styled | Message;
+type Part = string | Styled | PathPart;
+
+export interface Message {
+  readonly parts: ReadonlyArray<Part>;
+}
+
+type Value = string | number | Styled | PathPart | Message;
 
 export const is = (value: unknown): value is Message =>
   Predicate.hasProperty(value, "parts") && Array.isArray(value.parts);
 
-const partsOf = (value: Value): ReadonlyArray<string | Styled> =>
+const partsOf = (value: Value): ReadonlyArray<Part> =>
   typeof value === "string" || typeof value === "number"
     ? [String(value)]
     : is(value)
@@ -42,6 +52,9 @@ const partsOf = (value: Value): ReadonlyArray<string | Styled> =>
       : [value];
 
 export const styled = (text: string, style: Style): Styled => ({ text, style });
+
+/** An absolute path inside a sentence, shown relative to the repo root. */
+export const path = (absolute: string): PathPart => ({ path: absolute });
 
 /** A name, path, flag or setting inside a sentence. */
 export const code = (text: string): Styled => styled(text, "code");
@@ -53,7 +66,7 @@ export const tag = (text: string, style: "success" | "caution" | "info"): Messag
 
 /** A message from a template: ``msg`${code(name)} already exists` ``. */
 export const msg = (strings: TemplateStringsArray, ...values: ReadonlyArray<Value>): Message => {
-  const parts: Array<string | Styled> = [];
+  const parts: Array<Part> = [];
   strings.forEach((text, index) => {
     if (text !== "") {
       parts.push(text);
@@ -73,8 +86,18 @@ export const join = (values: ReadonlyArray<Value>, separator: string): Message =
   ),
 });
 
-export const plain = (message: Message): string =>
-  message.parts.map((part) => (typeof part === "string" ? part : part.text)).join("");
+/** How a renderer shows an absolute path: relative to the repo root, or as given. */
+export type Relative = (absolute: string) => string;
+
+const asGiven: Relative = (absolute) => absolute;
+
+const textOf = (part: Styled | PathPart, relative: Relative) =>
+  "path" in part ? relative(part.path) : part.text;
+
+const styleOf = (part: Styled | PathPart): Style => ("path" in part ? "code" : part.style);
+
+export const plain = (message: Message, relative: Relative = asGiven): string =>
+  message.parts.map((part) => (typeof part === "string" ? part : textOf(part, relative))).join("");
 
 // oxlint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
@@ -101,17 +124,20 @@ const SGR: Record<Style, readonly [open: string, close: string]> = {
  * `colors` from `TerminalCapabilities.canColor`, the same answer Effect's own
  * formatter uses, so `NO_COLOR` and piping behave alike.
  */
-export const render = (message: Message, colors: boolean): string =>
+export const render = (
+  message: Message,
+  options: { readonly colors: boolean; readonly relative?: Relative },
+): string =>
   message.parts
     .map((part) => {
       if (typeof part === "string") {
         return escapeControl(part);
       }
-      const text = escapeControl(part.text);
-      if (!colors) {
+      const text = escapeControl(textOf(part, options.relative ?? asGiven));
+      if (!options.colors) {
         return text;
       }
-      const [open, close] = SGR[part.style];
+      const [open, close] = SGR[styleOf(part)];
       return `${open}${text}${close}`;
     })
     .join("");
@@ -119,11 +145,11 @@ export const render = (message: Message, colors: boolean): string =>
 /** Print to stdout, styled when the terminal can colour. */
 export const log = Effect.fnUntraced(function* (message: Message) {
   const { canColor } = yield* TerminalCapabilities.TerminalCapabilities;
-  yield* Console.log(render(message, canColor));
+  yield* Console.log(render(message, { colors: canColor }));
 });
 
 /** Print to stderr, styled when the terminal can colour. */
 export const logError = Effect.fnUntraced(function* (message: Message) {
   const { canColor } = yield* TerminalCapabilities.TerminalCapabilities;
-  yield* Console.error(render(message, canColor));
+  yield* Console.error(render(message, { colors: canColor }));
 });
