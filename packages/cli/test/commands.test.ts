@@ -621,10 +621,14 @@ describe("a command line that doesn't parse", () => {
     }),
   );
 
-  it.effect("in text mode exits 2", () =>
+  it.effect("in text mode exits 2, with its help and errors on stderr and nothing on stdout", () =>
     Effect.gen(function* () {
       const { workspace } = stub();
       expect(yield* run(workspace, ["pkg", "rm", "--bogus"])).toBe(2);
+      expect(yield* stdout).toEqual([]);
+      const errors = (yield* stderr).join("\n");
+      expect(errors).toContain("Unrecognized flag: --bogus");
+      expect(errors).toContain("USAGE");
     }),
   );
 });
@@ -669,6 +673,18 @@ describe("--help", () => {
         yield* run(workspace, ["pkg", command, "--help"]);
         expect((yield* stdout).slice(before).join("\n")).toContain("--no-install");
       }
+    }),
+  );
+
+  it.effect("lists only the built-in flags this CLI supports", () =>
+    Effect.gen(function* () {
+      const { workspace } = stub();
+      yield* run(workspace, ["pkg", "rm", "--help"]);
+      const help = (yield* stdout).join("\n");
+      expect(help).toContain("--help");
+      expect(help).toContain("--version");
+      expect(help).not.toContain("--wizard");
+      expect(help).not.toContain("--log-level");
     }),
   );
 

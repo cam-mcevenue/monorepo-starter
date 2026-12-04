@@ -1,5 +1,5 @@
 import { Console, Data, Effect, Layer, Path, Runtime, Schema } from "effect";
-import { CliOutput, Flag, GlobalFlag, TerminalCapabilities } from "effect/cli";
+import { CliConfig, CliOutput, Flag, GlobalFlag, TerminalCapabilities } from "effect/cli";
 import * as RepoCliError from "../RepoCliError.ts";
 import * as Workspace from "../Workspace.ts";
 import * as Change from "./change.ts";
@@ -199,12 +199,29 @@ export const noPrompts = Layer.effect(
 );
 
 /**
- * Under `--json`, a parse failure must not print help: only a requested
- * `--help` or `--version` reaches the default presenter.
+ * Effect's CLI output, routed by the stdout rule: a requested `--help` or
+ * `--version` is the answer, so stdout; a bad command line's help and errors
+ * are commentary, so stderr, and under `--json` nothing, since the envelope
+ * carries the failure.
  */
-export const jsonPresenter = CliOutput.layerPresenter({
-  present: (event) =>
-    event._tag === "InvalidInvocation" || (event._tag === "Help" && event.reason === "Implicit")
-      ? Effect.void
-      : CliOutput.defaultPresenter.present(event),
+export const presenter = (options: { readonly json: boolean }) =>
+  CliOutput.layerPresenter({
+    present: (event) =>
+      event._tag === "Version" || (event._tag === "Help" && event.reason === "Requested")
+        ? CliOutput.defaultPresenter.present(event)
+        : options.json
+          ? Effect.void
+          : Effect.gen(function* () {
+              const { canColor } = yield* TerminalCapabilities.TerminalCapabilities;
+              const formatter = CliOutput.defaultFormatter({ colors: canColor });
+              yield* Console.error(formatter.formatHelpDoc(event.helpDoc));
+              if (event._tag === "InvalidInvocation") {
+                yield* Console.error(formatter.formatErrors(event.errors));
+              }
+            }),
+  });
+
+/** Effect's built-in global flags this CLI offers: no `--wizard`, no `--log-level`. */
+export const builtIns = CliConfig.layer({
+  builtIns: [GlobalFlag.Help, GlobalFlag.Version, GlobalFlag.Completions],
 });

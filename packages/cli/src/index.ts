@@ -37,9 +37,13 @@ export const main = <RIn>(options: {
   readonly layer: Layer.Layer<Workspace.Workspace, RepoCliError.RepoCliError, RIn>;
 }) => {
   const json = Output.jsonRequested(options.args);
-  const jsonMode = json ? Layer.merge(Output.jsonPresenter, Output.noPrompts) : Layer.empty;
+  const output = Layer.mergeAll(
+    Output.presenter({ json }),
+    Output.builtIns,
+    json ? Output.noPrompts : Layer.empty,
+  );
   return Command.runWith(cli, { version: VERSION, renderErrors: !json })(options.args).pipe(
-    Effect.provide(Layer.merge(options.layer, jsonMode)),
+    Effect.provide(Layer.merge(options.layer, output)),
     Effect.catchIf(Schema.is(CliError.ShowHelp), (help) =>
       help.errors.length === 0
         ? Effect.void
@@ -51,7 +55,7 @@ export const main = <RIn>(options: {
                 : {}),
               json,
             })
-          : // Effect has printed the help and the errors.
+          : // The presenter has printed the help and the errors, on stderr.
             Effect.fail(new Output.Reported({ exitCode: 2, error: undefined })),
     ),
     Effect.catchIf(Schema.is(RepoCliError.RepoCliError), (error) => Output.fail(error, { json })),
