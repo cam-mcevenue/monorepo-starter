@@ -1,4 +1,4 @@
-import { Context, Effect, FileSystem, Layer, Path } from "effect";
+import { Context, Effect, FileSystem, Layer, Option, Path, Ref } from "effect";
 import { decodeText } from "./internal/manifest.ts";
 import * as Rename from "./internal/rename.ts";
 import { BUILD_CONFIG } from "./internal/tsconfig.ts";
@@ -107,7 +107,7 @@ export const make = Effect.fnUntraced(function* (given: string) {
   });
 
   /** Every member's manifest and build config, plus the fragments. */
-  const load = Effect.fn("Workspace.load")(function* () {
+  const readSnapshot = Effect.fn("Workspace.readSnapshot")(function* () {
     const templates = yield* fs
       .realPath(templatesDir)
       .pipe(RepoCliError.fileSystemFailure("resolve", templatesDir));
@@ -173,13 +173,34 @@ export const make = Effect.fnUntraced(function* (given: string) {
     });
 
   /** Every source file and manifest a workspace-wide rename could touch. */
-  const loadSources = Effect.fn("Workspace.loadSources")(function* () {
+  const readSources = Effect.fn("Workspace.readSources")(function* () {
     const { files } = yield* walk(root, Rename.WORKSPACE_PRUNE, Rename.WORKSPACE_EXTENSIONS);
     const sources: Snapshot.Sources = new Map(
       [...files].map(([file, contents]) => [path.join(root, file), contents]),
     );
     return sources;
   });
+
+  /**
+   * The snapshot and sources are read once and kept until `apply` writes, so
+   * one command plans from one view of the repo and runs `pnpm ls` once.
+   */
+  const snapshotRef = yield* Ref.make(Option.none<Snapshot.Snapshot>());
+  const sourcesRef = yield* Ref.make(Option.none<Snapshot.Sources>());
+  const kept = <A, E>(ref: Ref.Ref<Option.Option<A>>, read: Effect.Effect<A, E>) =>
+    Effect.flatMap(
+      Ref.get(ref),
+      Option.match({
+        onSome: (value) => Effect.succeed(value),
+        onNone: () => Effect.tap(read, (value) => Ref.set(ref, Option.some(value))),
+      }),
+    );
+  const forget = Effect.andThen(
+    Ref.set(snapshotRef, Option.none()),
+    Ref.set(sourcesRef, Option.none()),
+  );
+  const load = () => kept(snapshotRef, readSnapshot());
+  const loadSources = () => kept(sourcesRef, readSources());
 
   /**
    * Every template directory that looks like a package. Read from disk so
@@ -260,9 +281,11 @@ export const make = Effect.fnUntraced(function* (given: string) {
     );
 
     const written = plan.steps.flatMap((step) => (step._tag === "Write" ? [step.path] : []));
+    // Whatever happened, the disk may have changed: the next read starts fresh.
     yield* run.pipe(
       Effect.andThen(toolchain.format(root, written)),
       Effect.onError(() => rollback),
+      Effect.ensuring(forget),
     );
     return written;
   });

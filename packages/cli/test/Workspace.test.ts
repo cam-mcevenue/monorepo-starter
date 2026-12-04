@@ -36,12 +36,24 @@ const fixture = Effect.fnUntraced(function* (files: Record<string, JsonObject | 
   return { root, memberDirs };
 });
 
-const fakeToolchain = (memberDirs: ReadonlyArray<string>, formatted: Array<string>) =>
+/** How many times the workspace asked pnpm for its members. */
+interface Listed {
+  count: number;
+}
+
+const fakeToolchain = (
+  memberDirs: ReadonlyArray<string>,
+  formatted: Array<string>,
+  listed: Listed,
+) =>
   Layer.succeed(
     Toolchain.Toolchain,
     Toolchain.Toolchain.of({
       listMembers: (root) =>
-        Effect.succeed(memberDirs.map((dir) => (dir === "." ? root : `${root}/${dir}`))),
+        Effect.sync(() => {
+          listed.count++;
+          return memberDirs.map((dir) => (dir === "." ? root : `${root}/${dir}`));
+        }),
       format: (_root, files) => Effect.sync(() => void formatted.push(...files)),
       install: () => Effect.void,
     }),
@@ -52,13 +64,14 @@ const inWorkspace = Effect.fnUntraced(function* <A, E, R>(
   files: Record<string, JsonObject | string>,
   use: (workspace: Workspace.Service, root: string) => Effect.Effect<A, E, R>,
   formatted: Array<string> = [],
+  listed: Listed = { count: 0 },
 ) {
   const { root, memberDirs } = yield* fixture(files);
   return yield* Effect.gen(function* () {
     return yield* use(yield* Workspace.Workspace, root);
   }).pipe(
     Effect.provide(
-      Workspace.layerAt(root).pipe(Layer.provide(fakeToolchain(memberDirs, formatted))),
+      Workspace.layerAt(root).pipe(Layer.provide(fakeToolchain(memberDirs, formatted, listed))),
     ),
   );
 });
@@ -100,6 +113,29 @@ layer(NodeServices.layer)("Workspace", (it) => {
               expect((yield* workspace.planSync).steps).toEqual([]);
             }),
           formatted,
+        );
+      }),
+    );
+  });
+
+  describe("reading the workspace", () => {
+    it.effect("lists its members once per command, and again after writing", () =>
+      Effect.gen(function* () {
+        const listed: Listed = { count: 0 };
+        yield* inWorkspace(
+          { "packages/foo/package.json": { name: "@acme/foo", private: true } },
+          (workspace) =>
+            Effect.gen(function* () {
+              yield* workspace.npmScope;
+              yield* workspace.privatePackages;
+              const plan = yield* workspace.planSync;
+              expect(listed.count).toBe(1);
+              yield* workspace.apply(plan);
+              yield* workspace.planSync;
+              expect(listed.count).toBe(2);
+            }),
+          [],
+          listed,
         );
       }),
     );
