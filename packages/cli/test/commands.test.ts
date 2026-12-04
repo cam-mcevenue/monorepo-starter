@@ -16,6 +16,14 @@ import * as Workspace from "@repo/cli/Workspace";
  * says so, as under an agent or the task runner.
  */
 
+/**
+ * Guards the package boundary: `src/internal` must stay unreachable from
+ * outside. If the `exports` map ever stops blocking it, this suppression
+ * becomes unused and `vpr check` fails. Type-only, so nothing resolves at runtime.
+ */
+// @ts-expect-error internals are not importable across the package boundary
+export type BoundaryGuard = typeof import("@repo/cli/internal/output");
+
 const root = "/repo";
 
 const removePlan: Plan.RemovePlan = {

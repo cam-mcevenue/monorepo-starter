@@ -1,7 +1,7 @@
 import { Effect, Runtime, Schema, type PlatformError } from "effect";
 import { CliError } from "effect/cli";
 import * as Change from "./internal/change.ts";
-import * as Message from "./internal/message.ts";
+import * as Message from "./Message.ts";
 
 /**
  * Every way the CLI can fail, and the union `Failure.error` is decoded with.

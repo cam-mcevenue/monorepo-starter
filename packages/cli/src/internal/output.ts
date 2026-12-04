@@ -3,7 +3,7 @@ import { CliOutput, Flag, GlobalFlag, TerminalCapabilities } from "effect/cli";
 import * as RepoCliError from "../RepoCliError.ts";
 import * as Workspace from "../Workspace.ts";
 import * as Change from "./change.ts";
-import * as Message from "./message.ts";
+import * as Message from "../Message.ts";
 import * as Result from "./result.ts";
 
 /**

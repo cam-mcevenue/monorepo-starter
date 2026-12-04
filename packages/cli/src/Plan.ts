@@ -1,8 +1,8 @@
 import { Data, Effect, Path } from "effect";
-import * as Manifest from "./internal/manifest.ts";
-import * as Message from "./internal/message.ts";
+import * as Manifest from "./Manifest.ts";
+import * as Message from "./Message.ts";
 import * as Rename from "./internal/rename.ts";
-import * as TsConfig from "./internal/tsconfig.ts";
+import * as TsConfig from "./TsConfig.ts";
 import type * as Model from "./Model.ts";
 import * as RepoCliError from "./RepoCliError.ts";
 import * as Snapshot from "./Snapshot.ts";

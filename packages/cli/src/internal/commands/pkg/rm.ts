@@ -2,7 +2,7 @@ import { Effect, Path, Schema } from "effect";
 import { Command, Flag, Prompt as EffectPrompt } from "effect/cli";
 import * as Model from "../../../Model.ts";
 import * as Workspace from "../../../Workspace.ts";
-import * as Message from "../../message.ts";
+import * as Message from "../../../Message.ts";
 import * as Output from "../../output.ts";
 import * as Prompt from "../../prompt.ts";
 import * as Result from "../../result.ts";

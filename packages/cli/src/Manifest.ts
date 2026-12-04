@@ -1,5 +1,5 @@
 import { Effect, Schema } from "effect";
-import * as RepoCliError from "../RepoCliError.ts";
+import * as RepoCliError from "./RepoCliError.ts";
 
 /**
  * `package.json` as the CLI sees it. A manifest is kept twice: `json` is the

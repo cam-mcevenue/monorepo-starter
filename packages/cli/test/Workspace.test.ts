@@ -1,7 +1,7 @@
 import { NodeServices } from "@effect/platform-node";
 import { describe, expect, layer } from "@effect/vitest";
 import { Effect, FileSystem, Layer, Path } from "effect";
-import type { JsonObject } from "@repo/cli/internal/manifest";
+import type { JsonObject } from "@repo/cli/Manifest";
 import * as Model from "@repo/cli/Model";
 import * as Plan from "@repo/cli/Plan";
 import * as Toolchain from "@repo/cli/Toolchain";

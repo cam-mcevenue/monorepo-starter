@@ -3,7 +3,7 @@ import { Prompt } from "effect/cli";
 import * as Model from "../Model.ts";
 import * as RepoCliError from "../RepoCliError.ts";
 import * as Workspace from "../Workspace.ts";
-import * as Message from "./message.ts";
+import * as Message from "../Message.ts";
 import * as Output from "./output.ts";
 
 /**

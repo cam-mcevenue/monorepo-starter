@@ -1,5 +1,5 @@
 import { Effect, Path } from "effect";
-import type * as Manifest from "./internal/manifest.ts";
+import type * as Manifest from "./Manifest.ts";
 
 /**
  * The workspace as the planners read it: every member's manifest and build

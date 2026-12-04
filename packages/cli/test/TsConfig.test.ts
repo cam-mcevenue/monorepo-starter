@@ -1,7 +1,7 @@
 import { expect, it } from "@effect/vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { retargetExtends } from "@repo/cli/internal/tsconfig";
+import { retargetExtends } from "@repo/cli/TsConfig";
 
 const repoRoot = path.resolve(import.meta.dirname, "../../..");
 const base = path.join(repoRoot, "tsconfig.base.json");

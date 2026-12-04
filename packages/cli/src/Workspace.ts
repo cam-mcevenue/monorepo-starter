@@ -1,7 +1,7 @@
 import { Context, Effect, FileSystem, Layer, Option, Path, Ref } from "effect";
-import { decodeText } from "./internal/manifest.ts";
+import { decodeText } from "./Manifest.ts";
 import * as Rename from "./internal/rename.ts";
-import { BUILD_CONFIG } from "./internal/tsconfig.ts";
+import { BUILD_CONFIG } from "./TsConfig.ts";
 import type * as Model from "./Model.ts";
 import * as RepoCliError from "./RepoCliError.ts";
 import * as Plan from "./Plan.ts";
