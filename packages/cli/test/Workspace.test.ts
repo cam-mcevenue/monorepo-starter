@@ -42,7 +42,7 @@ interface Observed {
   readonly listed: Ref.Ref<number>;
 }
 
-const observe = Effect.gen(function* () {
+const makeObserved = Effect.gen(function* () {
   return {
     formatted: yield* Ref.make<ReadonlyArray<string>>([]),
     listed: yield* Ref.make(0),
@@ -73,7 +73,7 @@ const inWorkspace = Effect.fnUntraced(function* <A, E, R>(
   options: { readonly observed?: Observed } = {},
 ) {
   const { root, memberDirs } = yield* fixture(files);
-  const observed = options.observed ?? (yield* observe);
+  const observed = options.observed ?? (yield* makeObserved);
   return yield* Effect.gen(function* () {
     return yield* use(yield* Workspace.Workspace, root);
   }).pipe(
@@ -97,7 +97,7 @@ layer(NodeServices.layer)("Workspace", (it) => {
   describe("planSync and apply", () => {
     it.effect("applies the plan, formats what it wrote, and a second plan is empty", () =>
       Effect.gen(function* () {
-        const observed = yield* observe;
+        const observed = yield* makeObserved;
         yield* inWorkspace(
           {
             "packages/foo/package.json": {
@@ -128,7 +128,7 @@ layer(NodeServices.layer)("Workspace", (it) => {
   describe("reading the workspace", () => {
     it.effect("lists its members once per command, and again after writing", () =>
       Effect.gen(function* () {
-        const observed = yield* observe;
+        const observed = yield* makeObserved;
         yield* inWorkspace(
           { "packages/foo/package.json": { name: "@acme/foo", private: true } },
           (workspace) =>
@@ -210,7 +210,7 @@ layer(NodeServices.layer)("Workspace", (it) => {
   describe("apply", () => {
     it.effect("removes a copied directory again when a later step fails", () =>
       Effect.gen(function* () {
-        const observed = yield* observe;
+        const observed = yield* makeObserved;
         yield* inWorkspace(
           { "seed/package.json": { name: "seed" } },
           (workspace, root) =>

@@ -1,6 +1,7 @@
 import { Effect, Path, Schema } from "effect";
 import { Command, Flag, Prompt as EffectPrompt } from "effect/cli";
 import * as Model from "../../../Model.ts";
+import * as Plan from "../../../Plan.ts";
 import * as Workspace from "../../../Workspace.ts";
 import * as Message from "../../../Message.ts";
 import * as Output from "../../output.ts";
@@ -12,12 +13,12 @@ import * as Options from "./options.ts";
 export const RmResult = Schema.Union([
   Schema.TaggedStruct("Removed", {
     ...Result.PlanOutcome.fields,
-    ...Result.PackageTarget.fields,
+    ...Plan.PackageTarget.fields,
     /** A public package may also be on npm, which removing it here leaves untouched. */
     wasPublic: Schema.Boolean,
   }),
   /** Declined at the confirmation prompt: nothing was deleted. */
-  Schema.TaggedStruct("Aborted", Result.PackageTarget.fields),
+  Schema.TaggedStruct("Aborted", Plan.PackageTarget.fields),
 ]).pipe(Schema.toTaggedUnion("_tag"));
 export type RmResult = typeof RmResult.Type;
 

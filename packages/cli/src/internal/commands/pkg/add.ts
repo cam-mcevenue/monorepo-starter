@@ -1,5 +1,6 @@
 import { Effect, Option, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
+import * as Plan from "../../../Plan.ts";
 import * as Workspace from "../../../Workspace.ts";
 import * as Message from "../../../Message.ts";
 import * as Output from "../../output.ts";
@@ -10,7 +11,7 @@ import * as Options from "./options.ts";
 
 export const AddResult = Schema.Struct({
   ...Result.PlanOutcome.fields,
-  ...Result.PackageTarget.fields,
+  ...Plan.PackageTarget.fields,
   visibility: Schema.Literals(["public", "private"]),
   /** The template's directory. */
   template: Schema.String,

@@ -640,6 +640,7 @@ describe("a workspace that can't be loaded", () => {
       const output = yield* json;
       expect(output).toMatchObject({ _tag: "Failure", error: { _tag: "NoWorkspaceRoot" } });
       expect(output).not.toHaveProperty("root");
+      expect(output).not.toHaveProperty("error.marker");
     }),
   );
 });
