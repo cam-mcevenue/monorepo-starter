@@ -569,7 +569,7 @@ layer(Path.layer)("Plan.remove", (it) => {
           peerDependencies: { "@acme/foo": "workspace:*" },
         },
       });
-      const refused = yield* Effect.flip(Plan.remove(snap, name("foo")));
+      const refused = yield* Effect.flip(Plan.remove({ snapshot: snap, name: name("foo") }));
       expect(refused).toMatchObject({
         _tag: "HasDependents",
         packageName: "@acme/foo",
@@ -579,7 +579,7 @@ layer(Path.layer)("Plan.remove", (it) => {
         ],
       });
 
-      const plan = yield* Plan.remove(snap, name("app"));
+      const plan = yield* Plan.remove({ snapshot: snap, name: name("app") });
       expect(plan).toMatchObject({ packageName: "@repo/app", wasPublic: false });
       expect(plan.steps[0]).toEqual({ _tag: "Remove", path: at("packages/app") });
     }),
@@ -588,8 +588,12 @@ layer(Path.layer)("Plan.remove", (it) => {
   it.effect("refuses the CLI itself, and a directory that is not a member", () =>
     Effect.gen(function* () {
       const { snapshot: snap } = workspaceOf({});
-      expect((yield* Effect.flip(Plan.remove(snap, name("cli"))))._tag).toBe("ProtectedPackage");
-      expect((yield* Effect.flip(Plan.remove(snap, name("ghost"))))._tag).toBe("PackageNotFound");
+      expect((yield* Effect.flip(Plan.remove({ snapshot: snap, name: name("cli") })))._tag).toBe(
+        "ProtectedPackage",
+      );
+      expect((yield* Effect.flip(Plan.remove({ snapshot: snap, name: name("ghost") })))._tag).toBe(
+        "PackageNotFound",
+      );
     }),
   );
 });

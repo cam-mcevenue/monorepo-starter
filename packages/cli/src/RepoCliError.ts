@@ -15,6 +15,9 @@ import * as Message from "./Message.ts";
  * `message` is that text plain, with paths absolute, for logs and defects.
  */
 
+/** The file that marks the workspace root, named in `NoWorkspaceRoot`'s sentence. */
+export const WORKSPACE_MARKER = "pnpm-workspace.yaml";
+
 /** Shown wherever a name is rejected, at the prompt as well as after it. */
 export const nameHint = Message.msg`use lowercase kebab-case, e.g. ${Message.code("my-package")}`;
 
@@ -123,16 +126,12 @@ export class MissingInput extends Schema.TaggedError<
 export class NoWorkspaceRoot extends Schema.TaggedError<
   NoWorkspaceRoot,
   { readonly brand: unique symbol }
->()("NoWorkspaceRoot", {
-  start: Schema.String,
-  /** The file whose directory is the root. */
-  marker: Schema.String,
-}) {
+>()("NoWorkspaceRoot", { start: Schema.String }) {
   override get [Runtime.errorExitCode]() {
     return 1;
   }
   get text() {
-    return Message.msg`Could not find ${Message.code(this.marker)} in ${Message.path(this.start)} or any parent directory`;
+    return Message.msg`Could not find ${Message.code(WORKSPACE_MARKER)} in ${Message.path(this.start)} or any parent directory`;
   }
   override get message() {
     return Message.plain(this.text);

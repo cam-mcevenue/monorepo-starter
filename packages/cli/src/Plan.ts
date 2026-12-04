@@ -1,9 +1,10 @@
-import { Data, Effect, Path } from "effect";
+import { Data, Effect, Path, type Schema } from "effect";
 import * as Manifest from "./Manifest.ts";
 import * as Message from "./Message.ts";
 import * as Rename from "./internal/rename.ts";
 import * as TsConfig from "./TsConfig.ts";
 import type * as Model from "./Model.ts";
+import type * as Result from "./internal/result.ts";
 import * as RepoCliError from "./RepoCliError.ts";
 import * as Snapshot from "./Snapshot.ts";
 
@@ -42,12 +43,8 @@ export interface Plan {
   readonly findings: ReadonlyArray<Finding>;
 }
 
-/** The package a plan creates or removes. */
-export interface PackageTarget {
-  readonly packageName: string;
-  /** Absolute. */
-  readonly packagePath: string;
-}
+/** The package a plan creates or removes; `packagePath` is absolute. */
+export interface PackageTarget extends Schema.Schema.Type<typeof Result.PackageTarget> {}
 
 export interface CreatePlan extends Plan, PackageTarget {}
 
@@ -71,7 +68,7 @@ const dependentsOf = (
 ): ReadonlyArray<{ readonly path: string; readonly field: string }> =>
   snapshot.members.flatMap((member) =>
     Manifest.ALL_DEPENDENCY_FIELDS.filter((field) => name in (member.manifest[field] ?? {})).map(
-      (field) => ({ path: Snapshot.manifestPath(path, member), field }),
+      (field) => ({ path: Snapshot.manifestPath({ path, member: member }), field }),
     ),
   );
 
@@ -88,7 +85,7 @@ const privateLeftovers = (member: Snapshot.Member, path: Path.Path): ReadonlyArr
   }
   if (member.manifest.publishConfig !== undefined) {
     leftovers.push({
-      path: Snapshot.manifestPath(path, member),
+      path: Snapshot.manifestPath({ path, member: member }),
       problem: Message.msg`private package has ${Message.code("publishConfig")}; ${advice}`,
       fixable: false,
     });
@@ -127,7 +124,7 @@ const syncWith = (snapshot: Snapshot.Snapshot, path: Path.Path): Plan => {
     }
     // Compared by value: the formatter owns layout, so text differences are not drift.
     // Key order is safe too: the merge keeps every existing key where it was.
-    const manifest = Snapshot.manifestPath(path, member);
+    const manifest = Snapshot.manifestPath({ path, member: member });
     const json = Manifest.withPublishFields(member.json, snapshot.fragments.manifest);
     if (JSON.stringify(json) !== JSON.stringify(member.json)) {
       steps.push(Step.Write({ path: manifest, contents: Manifest.serialize(json) }));
@@ -231,7 +228,7 @@ const makeDraft = (initial: Snapshot.Snapshot, path: Path.Path) => {
   const write = Effect.fnUntraced(function* (file: string, contents: string) {
     writes.set(file, contents);
     for (const member of snapshot.members) {
-      if (file === Snapshot.manifestPath(path, member)) {
+      if (file === Snapshot.manifestPath({ path, member: member })) {
         const decoded = yield* Manifest.decodeText(contents, file);
         updateMember(member.dir, (m) => ({ ...m, ...decoded }));
       } else if (file === path.join(member.dir, TsConfig.BUILD_CONFIG)) {
@@ -298,7 +295,7 @@ const resolveScope = Effect.fnUntraced(function* (
   const current = root.json["monorepoSettings"];
   const settings: Manifest.JsonObject = Manifest.isObject(current) ? current : {};
   yield* draft.write(
-    Snapshot.manifestPath(path, root),
+    Snapshot.manifestPath({ path, member: root }),
     Manifest.serialize({ ...root.json, monorepoSettings: { ...settings, npmScope: given } }),
   );
   return given;
@@ -334,7 +331,7 @@ const publish = Effect.fnUntraced(function* (draft: Draft, dir: string, path: Pa
     return yield* new RepoCliError.PackageNotFound({ dir: dir });
   }
   const { private: _private, ...json } = member.json;
-  yield* draft.write(Snapshot.manifestPath(path, member), Manifest.serialize(json));
+  yield* draft.write(Snapshot.manifestPath({ path, member: member }), Manifest.serialize(json));
   yield* draft.sync();
 });
 
@@ -367,7 +364,7 @@ export const makePublic = Effect.fn("Plan.makePublic")(function* (input: MakePub
   const from = target.manifest.name;
   if (from === undefined) {
     return yield* new RepoCliError.MissingName({
-      path: Snapshot.manifestPath(path, target),
+      path: Snapshot.manifestPath({ path, member: target }),
     });
   }
   const to = `${resolved}/${from.split("/").pop() ?? name}`;
@@ -473,10 +470,11 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
  * Delete `packages/<name>`, then sync. Refuses a protected name, a directory
  * that is not a workspace member, and a package any member still depends on.
  */
-export const remove = Effect.fn("Plan.remove")(function* (
-  snapshot: Snapshot.Snapshot,
-  name: Model.PackageName,
-) {
+export const remove = Effect.fn("Plan.remove")(function* (input: {
+  readonly snapshot: Snapshot.Snapshot;
+  readonly name: Model.PackageName;
+}) {
+  const { snapshot, name } = input;
   const path = yield* Path.Path;
   const packagePath = path.join(snapshot.root, Snapshot.PACKAGES_DIR, name);
   if (Snapshot.PROTECTED_PACKAGES.includes(name)) {

@@ -56,10 +56,7 @@ describe("RepoCliError", () => {
       flags: ["--yes"],
       usage: "vpr cli pkg rm x --yes",
     }),
-    NoWorkspaceRoot: new RepoCliError.NoWorkspaceRoot({
-      start: "/tmp",
-      marker: "pnpm-workspace.yaml",
-    }),
+    NoWorkspaceRoot: new RepoCliError.NoWorkspaceRoot({ start: "/tmp" }),
     UnknownTemplate: new RepoCliError.UnknownTemplate({
       template: "nope",
       available: ["pkg-effect"],

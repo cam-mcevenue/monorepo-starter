@@ -634,9 +634,7 @@ describe("a workspace that can't be loaded", () => {
     Effect.gen(function* () {
       const failing = Layer.effect(
         Workspace.Workspace,
-        Effect.fail(
-          new RepoCliError.NoWorkspaceRoot({ start: "/nowhere", marker: "pnpm-workspace.yaml" }),
-        ),
+        Effect.fail(new RepoCliError.NoWorkspaceRoot({ start: "/nowhere" })),
       );
       expect(yield* runIn(failing, ["pkg", "sync", "--json"])).toBe(1);
       const output = yield* json;

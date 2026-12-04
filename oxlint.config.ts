@@ -30,7 +30,7 @@ export default {
           {
             patterns: [
               {
-                regex: "^\\.{1,2}/(?:\\.\\./)*src(?:/|$)",
+                regex: "^\\.{1,2}/(?:[^/]+/)*src(?:/|$)",
                 message: "Import the package by its name and public modules, not a path into src/.",
               },
             ],

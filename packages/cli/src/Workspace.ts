@@ -15,9 +15,6 @@ import * as Toolchain from "./Toolchain.ts";
  * in between whether to confirm, print the plan instead, or install after.
  */
 
-/** The file that marks the workspace root. */
-const MARKER = "pnpm-workspace.yaml";
-
 /** Failures reading the workspace from disk. */
 export type LoadError =
   | RepoCliError.FileSystemFailed
@@ -244,7 +241,7 @@ export const make = Effect.fnUntraced(function* (given: string) {
   });
 
   const planRemoveIn = Effect.fn("Workspace.planRemove")(function* (name: Model.PackageName) {
-    return yield* Plan.remove(yield* load, name).pipe(withPath);
+    return yield* Plan.remove({ snapshot: yield* load, name }).pipe(withPath);
   });
 
   const apply = Effect.fn("Workspace.apply")(function* (plan: Plan.Plan) {
@@ -311,13 +308,13 @@ const findRoot = Effect.fn("Workspace.findRoot")(function* (start: string) {
   const path = yield* Path.Path;
   let current = path.resolve(start);
   for (;;) {
-    const marker = path.join(current, MARKER);
+    const marker = path.join(current, RepoCliError.WORKSPACE_MARKER);
     if (yield* fs.exists(marker).pipe(RepoCliError.fileSystemFailed("stat", marker))) {
       return current;
     }
     const parent = path.dirname(current);
     if (parent === current) {
-      return yield* new RepoCliError.NoWorkspaceRoot({ start, marker: MARKER });
+      return yield* new RepoCliError.NoWorkspaceRoot({ start });
     }
     current = parent;
   }

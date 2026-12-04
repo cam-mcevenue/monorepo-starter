@@ -53,8 +53,9 @@ export const PRIVATE_SCOPE = "@repo";
 /** The dev CLI itself: removing or publishing it with itself is never what you meant. */
 export const PROTECTED_PACKAGES: ReadonlyArray<string> = ["cli"];
 
-export const manifestPath = (path: Path.Path, member: Member) =>
-  path.join(member.dir, "package.json");
+/** A member's `package.json`, joined with the platform's `path` service. */
+export const manifestPath = (options: { readonly path: Path.Path; readonly member: Member }) =>
+  options.path.join(options.member.dir, "package.json");
 
 export const isPrivate = (member: Member) => member.manifest.private === true;
 
