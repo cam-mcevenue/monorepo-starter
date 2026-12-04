@@ -42,21 +42,21 @@ export interface Plan {
   readonly findings: ReadonlyArray<Finding>;
 }
 
-export interface CreatePlan extends Plan {
+/** The package a plan creates or removes. */
+export interface PackageTarget {
   readonly packageName: string;
   /** Absolute. */
   readonly packagePath: string;
 }
+
+export interface CreatePlan extends Plan, PackageTarget {}
 
 export interface MakePublicPlan extends Plan {
   readonly from: string;
   readonly to: string;
 }
 
-export interface RemovePlan extends Plan {
-  readonly packageName: string;
-  /** Absolute. */
-  readonly packagePath: string;
+export interface RemovePlan extends Plan, PackageTarget {
   /** A public package may also be on npm, which removing it here leaves untouched. */
   readonly wasPublic: boolean;
 }
@@ -342,12 +342,16 @@ const publish = Effect.fnUntraced(function* (draft: Draft, dir: string, path: Pa
  * Make `packages/<name>` public: rename it into the repo's npm scope in every
  * source file and manifest, drop `private`, and sync.
  */
-export const makePublic = Effect.fn("Plan.makePublic")(function* (
-  snapshot: Snapshot.Snapshot,
-  sources: Snapshot.Sources,
-  name: Model.PackageName,
-  scope?: Model.NpmScope,
-) {
+export interface MakePublicInput {
+  readonly snapshot: Snapshot.Snapshot;
+  readonly sources: Snapshot.Sources;
+  readonly name: Model.PackageName;
+  /** Names a scope for a repo that has none yet; the plan then records it. */
+  readonly scope?: Model.NpmScope | undefined;
+}
+
+export const makePublic = Effect.fn("Plan.makePublic")(function* (input: MakePublicInput) {
+  const { snapshot, sources, name, scope } = input;
   const path = yield* Path.Path;
   const dir = path.join(snapshot.root, Snapshot.PACKAGES_DIR, name);
   const target = snapshot.members.find((member) => member.dir === dir);
@@ -386,13 +390,17 @@ export const makePublic = Effect.fn("Plan.makePublic")(function* (
  * package is named into the scope as it is copied, then published exactly as
  * `pkg make-public` would.
  */
-export const create = Effect.fn("Plan.create")(function* (
-  snapshot: Snapshot.Snapshot,
-  template: Snapshot.Template,
-  name: Model.PackageName,
-  visibility: Model.Visibility,
-  scope?: Model.NpmScope,
-) {
+export interface CreateInput {
+  readonly snapshot: Snapshot.Snapshot;
+  readonly template: Snapshot.Template;
+  readonly name: Model.PackageName;
+  readonly visibility: Model.Visibility;
+  /** Names a scope for a repo that has none yet; the plan then records it. */
+  readonly scope?: Model.NpmScope | undefined;
+}
+
+export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
+  const { snapshot, template, name, visibility, scope } = input;
   const path = yield* Path.Path;
   const packagePath = path.join(snapshot.root, Snapshot.PACKAGES_DIR, name);
   if (snapshot.members.some((member) => member.dir === packagePath)) {

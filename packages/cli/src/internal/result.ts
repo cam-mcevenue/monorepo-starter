@@ -8,6 +8,12 @@ import * as Change from "./change.ts";
  * is the sentence text mode prints, plain.
  */
 
+/** The package a command created or removed. */
+export const PackageTarget = Schema.Struct({
+  packageName: Schema.String,
+  packagePath: Schema.String,
+});
+
 /** What every command that applies a plan reports. */
 export const PlanOutcome = Schema.Struct({
   dryRun: Schema.Boolean,

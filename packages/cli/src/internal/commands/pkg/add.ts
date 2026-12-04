@@ -10,8 +10,7 @@ import * as Options from "./options.ts";
 
 export const AddResult = Schema.Struct({
   ...Result.PlanOutcome.fields,
-  packageName: Schema.String,
-  packagePath: Schema.String,
+  ...Result.PackageTarget.fields,
   visibility: Schema.Literals(["public", "private"]),
   /** The template's directory. */
   template: Schema.String,
@@ -51,13 +50,16 @@ export const add = Command.make(
       const workspace = yield* Workspace.Workspace;
       /** Everything given, with placeholders for what is missing; `private` when neither type was. */
       const usage = ({ needsScope }: { readonly needsScope: boolean }) =>
-        Options.invocation("add", [
-          Option.getOrElse(options.name, () => "<name>"),
-          `--template ${Option.getOrElse(options.template, () => "<template>")}`,
-          options.public ? "--public" : "--private",
-          Options.scopeFlag({ provided: options.npmScope, needsScope }),
-          ...Options.applyFlags(options),
-        ]);
+        Options.usage({
+          command: "add",
+          name: options.name,
+          parts: [
+            `--template ${Option.getOrElse(options.template, () => "<template>")}`,
+            options.public ? "--public" : "--private",
+            Options.scopeFlag({ provided: options.npmScope, needsScope }),
+          ],
+          apply: options,
+        });
       const templateName = yield* Prompt.resolveChoice({
         provided: options.template,
         flag: "--template",
@@ -85,7 +87,7 @@ export const add = Command.make(
             })
           : undefined;
 
-      const plan = yield* workspace.planCreate(template, name, visibility, scope);
+      const plan = yield* workspace.planCreate({ template, name, visibility, scope });
       const outcome = yield* applyPlan(plan, options);
       return {
         ...outcome,

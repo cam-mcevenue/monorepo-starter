@@ -43,44 +43,18 @@ export interface Service {
   /** `packages/<name>` members `pkg rm` may delete. */
   readonly removablePackages: Effect.Effect<ReadonlyArray<string>, LoadError>;
   readonly planSync: Effect.Effect<Plan.Plan, LoadError>;
-  /** `scope` names a repo that has none yet; the plan then records it in the root manifest. */
   readonly planCreate: (
-    template: Snapshot.Template,
-    name: Model.PackageName,
-    visibility: Model.Visibility,
-    scope?: Model.NpmScope,
-  ) => Effect.Effect<
-    Plan.CreatePlan,
-    | LoadError
-    | RepoCliError.AlreadyExists
-    | RepoCliError.ScopeUnset
-    | RepoCliError.ScopeMismatch
-    | RepoCliError.MissingName
-    | RepoCliError.DependsOnPrivate
-    | RepoCliError.PackageNotFound
-  >;
+    input: Omit<Plan.CreateInput, "snapshot">,
+  ) => Effect.Effect<Plan.CreatePlan, LoadError | Effect.Error<ReturnType<typeof Plan.create>>>;
   readonly planMakePublic: (
-    name: Model.PackageName,
-    scope?: Model.NpmScope,
+    input: Omit<Plan.MakePublicInput, "snapshot" | "sources">,
   ) => Effect.Effect<
     Plan.MakePublicPlan,
-    | LoadError
-    | RepoCliError.PackageNotFound
-    | RepoCliError.RefusedAlreadyPublic
-    | RepoCliError.ScopeUnset
-    | RepoCliError.ScopeMismatch
-    | RepoCliError.DependsOnPrivate
-    | RepoCliError.MissingName
+    LoadError | Effect.Error<ReturnType<typeof Plan.makePublic>>
   >;
   readonly planRemove: (
     name: Model.PackageName,
-  ) => Effect.Effect<
-    Plan.RemovePlan,
-    | LoadError
-    | RepoCliError.ProtectedPackage
-    | RepoCliError.PackageNotFound
-    | RepoCliError.HasDependents
-  >;
+  ) => Effect.Effect<Plan.RemovePlan, LoadError | Effect.Error<ReturnType<typeof Plan.remove>>>;
   /**
    * Carry out a plan's steps in order, then format what it wrote, returning
    * those paths. A directory a copy created is removed again if any later step
@@ -236,24 +210,23 @@ export const make = Effect.fnUntraced(function* (given: string) {
   });
 
   const planCreateIn = Effect.fn("Workspace.planCreate")(function* (
-    chosen: Snapshot.Template,
-    name: Model.PackageName,
-    visibility: Model.Visibility,
-    scope?: Model.NpmScope,
+    input: Omit<Plan.CreateInput, "snapshot">,
   ) {
     // A directory that is not a workspace member still blocks the copy.
-    const target = path.join(root, Snapshot.PACKAGES_DIR, name);
+    const target = path.join(root, Snapshot.PACKAGES_DIR, input.name);
     if (yield* fs.exists(target).pipe(RepoCliError.fileSystemFailure("stat", target))) {
       return yield* new RepoCliError.AlreadyExists({ dir: target });
     }
-    return yield* Plan.create(yield* load(), chosen, name, visibility, scope).pipe(withPath);
+    return yield* Plan.create({ ...input, snapshot: yield* load() }).pipe(withPath);
   });
 
   const planMakePublicIn = Effect.fn("Workspace.planMakePublic")(function* (
-    name: Model.PackageName,
-    scope?: Model.NpmScope,
+    input: Omit<Plan.MakePublicInput, "snapshot" | "sources">,
   ) {
-    return yield* Plan.makePublic(yield* load(), yield* loadSources(), name, scope).pipe(withPath);
+    const snapshot = yield* load();
+    return yield* Plan.makePublic({ ...input, snapshot, sources: yield* loadSources() }).pipe(
+      withPath,
+    );
   });
 
   const planRemoveIn = Effect.fn("Workspace.planRemove")(function* (name: Model.PackageName) {

@@ -110,11 +110,11 @@ layer(NodeServices.layer)("Workspace", (it) => {
       inWorkspace({}, (workspace, root) =>
         Effect.gen(function* () {
           const template = yield* workspace.template("pkg-effect");
-          const plan = yield* workspace.planCreate(
+          const plan = yield* workspace.planCreate({
             template,
-            Model.PackageName.make("widget"),
-            "public",
-          );
+            name: Model.PackageName.make("widget"),
+            visibility: "public",
+          });
           yield* workspace.apply(plan);
 
           expect(plan.packageName).toBe("@acme/widget");
@@ -140,7 +140,11 @@ layer(NodeServices.layer)("Workspace", (it) => {
           Effect.gen(function* () {
             const template = yield* workspace.template("pkg-effect");
             return yield* Effect.flip(
-              workspace.planCreate(template, Model.PackageName.make("widget"), "private"),
+              workspace.planCreate({
+                template,
+                name: Model.PackageName.make("widget"),
+                visibility: "private",
+              }),
             );
           }),
         );

@@ -5,6 +5,7 @@ import * as Snapshot from "../../../Snapshot.ts";
 import * as Workspace from "../../../Workspace.ts";
 import type * as Change from "../../change.ts";
 import type * as Result from "../../result.ts";
+import type * as Options from "./options.ts";
 
 /** Carrying out a plan, and reporting it as a result does. */
 
@@ -21,7 +22,7 @@ export const changesOf = (steps: ReadonlyArray<Plan.Step>): ReadonlyArray<Change
 /** Apply the plan and relink, or under `--dry-run` only report it. */
 export const applyPlan = Effect.fnUntraced(function* (
   plan: Plan.Plan,
-  options: { readonly dryRun: boolean; readonly install: boolean },
+  options: Options.ApplyOptions,
 ) {
   const changes = changesOf(plan.steps);
   if (options.dryRun) {

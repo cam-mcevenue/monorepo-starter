@@ -38,18 +38,33 @@ export const examples = (
     })),
   );
 
-/**
- * `vpr cli pkg <command>` and its parts, skipping the ones not given. Error
- * messages build the whole command to run from it, so an agent can copy it.
- */
-export const invocation = (command: string, parts: ReadonlyArray<string | undefined>) =>
-  ["vpr cli pkg", command, ...parts.filter((part) => part !== undefined)].join(" ");
+/** How a command that applies a plan was asked to: `--dry-run`, and `--install` or not. */
+export interface ApplyOptions {
+  readonly dryRun: boolean;
+  readonly install: boolean;
+}
 
-/** `--dry-run` and `--no-install`, as given to a command that applies a plan. */
-export const applyFlags = (options: { readonly dryRun: boolean; readonly install: boolean }) => [
-  options.dryRun ? "--dry-run" : undefined,
-  options.install ? undefined : "--no-install",
-];
+/**
+ * The whole command to run instead of answering a prompt, for an error to
+ * show: `vpr cli pkg <command> <name>`, then `parts`, then the apply flags as
+ * given. Whatever wasn't given is a `<placeholder>`; `undefined` parts drop out.
+ */
+export const usage = (options: {
+  readonly command: string;
+  readonly name: Option.Option<string>;
+  readonly parts: ReadonlyArray<string | undefined>;
+  readonly apply: ApplyOptions;
+}) =>
+  [
+    "vpr cli pkg",
+    options.command,
+    Option.getOrElse(options.name, () => "<name>"),
+    ...options.parts,
+    options.apply.dryRun ? "--dry-run" : undefined,
+    options.apply.install ? undefined : "--no-install",
+  ]
+    .filter((part) => part !== undefined)
+    .join(" ");
 
 /** `--npm-scope` as given, or as a placeholder when the command needs one and it wasn't. */
 export const scopeFlag = (options: {

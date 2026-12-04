@@ -60,8 +60,7 @@ const stub = (
     privatePackages: Effect.succeed([]),
     removablePackages: Effect.succeed(["foo"]),
     planSync: unused,
-    planCreate: (_template, _name, _visibility, scope) =>
-      Effect.sync(() => (scopes.push(scope), createPlan)),
+    planCreate: ({ scope }) => Effect.sync(() => (scopes.push(scope), createPlan)),
     planMakePublic: () => unused,
     planRemove: () => Effect.succeed(removePlan),
     apply: (plan) => Effect.sync(() => (applied.push(plan), [])),
@@ -433,7 +432,7 @@ describe("pkg make-public", () => {
     Effect.gen(function* () {
       const { workspace } = stub({
         overrides: {
-          planMakePublic: (_name, scope) =>
+          planMakePublic: ({ scope }) =>
             scope === undefined ? Effect.fail(new RepoCliError.ScopeUnset()) : Effect.die("unused"),
         },
       });
