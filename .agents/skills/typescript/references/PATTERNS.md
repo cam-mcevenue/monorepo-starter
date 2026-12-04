@@ -1,6 +1,6 @@
 # TypeScript patterns
 
-Code examples for each rule in `SKILL.md`. The reasons behind them are in **principle-type-system-discipline** and **principle-boundary-discipline**.
+Code examples for each rule in `SKILL.md`. The reasons behind them are in [[principle-type-system-discipline]] and [[principle-boundary-discipline]].
 
 ## Branded types
 
@@ -146,7 +146,7 @@ export const User = Schema.Struct({
 export interface User extends Schema.Schema.Type<typeof User> {}
 ```
 
-How to decode depends on the module. Outside Effect code, use `Schema.decodeUnknownResult(User)(input)` when failure is an expected branch, and `Schema.decodeUnknownSync(User)(input)` only in scripts, tests or startup paths where throwing is acceptable. `Schema.is(User)` is the type guard. In Effect code, **typescript-effect** says how to decode.
+How to decode depends on the module. Outside Effect code, use `Schema.decodeUnknownResult(User)(input)` when failure is an expected branch, and `Schema.decodeUnknownSync(User)(input)` only in scripts, tests or startup paths where throwing is acceptable. `Schema.is(User)` is the type guard. In Effect code, [[typescript-effect]] says how to decode.
 
 ## No `as` casts
 

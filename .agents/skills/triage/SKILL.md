@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Triage
 
-Move issues through a small state machine of triage roles. Read the **use-issue-tracker** skill first: it holds the labels and their meanings, the commands, and how each outcome closes.
+Move issues through a small state machine of triage roles. Read [[use-issue-tracker]] first: it holds the labels and their meanings, the commands, and how each outcome closes.
 
 Every comment posted on an **external issue** (its author isn't the operator) **must** start with this disclaimer:
 
@@ -24,7 +24,7 @@ Every comment posted on an **external issue** (its author isn't the operator) **
 - **State**: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`.
 - **Outcome**, when closing: `wontfix`, `duplicate`, `deferred`.
 
-Every triaged open issue carries exactly one type and one state, plus its domain label when it belongs to a domain other than `codebase`. If state labels conflict, flag it and ask the operator before doing anything else.
+Every triaged open issue carries exactly one type and one state. If state labels conflict, flag it and ask the operator before doing anything else.
 
 State transitions: an unlabeled issue normally goes to `needs-triage` first; from there it moves to `needs-info`, `ready-for-agent`, `ready-for-human`, or closes with an outcome. `needs-info` returns to `needs-triage` once the reporter replies. The operator can override at any time; flag transitions that look unusual and ask before proceeding. An external issue reaches `ready-for-agent` or `ready-for-human` only on the operator's direction in this session.
 
@@ -49,15 +49,15 @@ Show counts and a one-line summary per item. Let the operator pick.
 
 ## Triage a specific issue
 
-1. **Gather context.** Read the full issue (body, comments, labels, author, dates). Parse any prior triage notes so you don't re-ask resolved questions. Explore the issue's domain using its glossary, respecting ADRs in the area. Run two checks:
-   - **Redundancy**: search for an existing implementation of the requested behavior by domain concept (not just the request's wording): the code for a codebase issue, the domain's docs and records for any other. Report where you looked. If found, it's an already-implemented `wontfix` (step 5).
-   - **Prior requests**: list the titles of closed `wontfix` and `deferred` issues in the same domain (`gh issue list --state closed --label <outcome> --json number,title --limit 500`, once per outcome). Narrow it to the domain: add `--label domain:<name>` for a labelled domain; for `codebase`, which has no label, exclude every domain label listed in `ai-docs/ISSUE-TRACKER.md` with `--search '-label:"domain:<name>" ...'`. Read the list and match by concept, not wording: "night theme" matches "Dark mode theme". Open the matches for their reasons, and surface any that resembles this request.
+1. **Gather context.** Read the full issue (body, comments, labels, author, dates). Parse any prior triage notes so you don't re-ask resolved questions. Explore the code and `ai-docs/` it touches, using the glossary and respecting the ADRs. Run two checks:
+   - **Redundancy**: search the code for an existing implementation of the requested behavior by concept, not just the request's wording. Report where you looked. If found, it's an already-implemented `wontfix` (step 5).
+   - **Prior requests**: list the titles of closed `wontfix` and `deferred` issues (`gh issue list --state closed --label <outcome> --json number,title --limit 500`, once per outcome). Read the list and match by concept, not wording: "night theme" matches "Dark mode theme". Open the matches for their reasons, and surface any that resembles this request.
 
-2. **Recommend.** Tell the operator your type, domain, and state or outcome recommendation with reasoning, plus a brief summary of what you found (including whether it's already implemented, or matches a prior request). Wait for direction.
+2. **Recommend.** Tell the operator your type, and state or outcome recommendation with reasoning, plus a brief summary of what you found (including whether it's already implemented, or matches a prior request). Wait for direction.
 
-3. **Verify the claim.** Before any grilling, check that the claim holds up. For a codebase bug, reproduce it from the reporter's steps; in any other domain, check the claim against the domain's docs and records. Report what happened: confirmed (with where), failed, or insufficient detail (a strong `needs-info` signal). A confirmed verification makes a much stronger agent brief.
+3. **Verify the claim.** Before any grilling, check that the claim holds up. For a bug, reproduce it from the reporter's steps; for anything else, check the claim against the code and `ai-docs/`. Report what happened: confirmed (with where), failed, or insufficient detail (a strong `needs-info` signal). A confirmed verification makes a much stronger agent brief.
 
-4. **Grill (if needed).** If the request needs fleshing out, read the **grill-me** and **domain-modeling** skills, then follow both together to grill it into shape a round of questions at a time, sharpening domain terms and updating the glossary and ADRs inline as decisions land.
+4. **Grill (if needed).** If the request needs fleshing out, grill it into shape with [[grill-me]] and [[domain-modeling]] together, a round of questions at a time, sharpening domain terms and updating the glossary and ADRs inline as decisions land.
 
 5. **Apply the outcome:**
    - `ready-for-agent`: post an agent brief comment ([AGENT-BRIEF.md](AGENT-BRIEF.md)).

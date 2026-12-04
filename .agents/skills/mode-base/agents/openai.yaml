@@ -1,0 +1,5 @@
+interface:
+  display_name: "Mode Base"
+  short_description: "What every mode reads first: where skills and docs live"
+policy:
+  allow_implicit_invocation: false

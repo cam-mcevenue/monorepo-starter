@@ -16,3 +16,9 @@ dist
 
 # Test output
 coverage
+
+# Agent scratch and outbox
+ai-docs/_tmp/*
+!ai-docs/_tmp/.gitkeep
+ai-docs/_outbox/*
+!ai-docs/_outbox/.gitkeep

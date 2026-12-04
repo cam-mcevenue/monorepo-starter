@@ -1,0 +1,5 @@
+interface:
+  display_name: "Area Create"
+  short_description: "Scaffold a new area in work/"
+policy:
+  allow_implicit_invocation: false

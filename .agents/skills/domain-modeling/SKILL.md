@@ -1,6 +1,6 @@
 ---
 name: domain-modeling
-description: "Build and sharpen a project's domain model in ai-docs/: glossaries, ADRs and routers."
+description: "Build and sharpen a project's domain model: glossaries, ADRs and routers."
 disable-model-invocation: true
 ---
 
@@ -10,24 +10,15 @@ Actively build and sharpen the project's domain model as you design. This is the
 
 ## File structure
 
-The domain model lives in `ai-docs/`:
-
 ```
-ai-docs/
-├── ROUTER.md          entry point: the root files and every domain
-├── GLOSSARY.md        terms shared across domains
-├── ISSUE-TRACKER.md   this repo's context for use-issue-tracker
-├── _adrs/             decisions that apply across domains
-└── finance/           a domain
-    ├── ROUTER.md
-    ├── GLOSSARY.md    terms specific to this domain
-    ├── _adrs/         decisions specific to this domain
-    └── bookkeeping/   an ordinary subfolder
+<docs folder>/
+├── ROUTER.md          entry point
+├── GLOSSARY.md        terms used here
+├── _adrs/             decisions made here
+└── bookkeeping/       an ordinary subfolder
 ```
 
-If `ai-docs/ROUTER.md` doesn't exist, stop and tell the operator to run `/ai-docs-setup`. When a topic needs a domain that doesn't exist yet, suggest the operator runs `/domain-create`: domains are created only through it.
-
-Work in the domain the topic belongs to, matched by its line in the root router; if it's unclear, ask. A term or decision that holds across domains goes at the root.
+Work in the docs folder the topic belongs to: usually yours, the one your mode names; if it's unclear, ask. If that folder doesn't exist yet, create it as your mode says; if your mode doesn't say, stop and say so.
 
 ## During the session
 
@@ -37,7 +28,7 @@ When the operator uses a term that conflicts with the existing language in the g
 
 ### Challenge against the ADRs
 
-When the operator proposes something that contradicts an existing ADR, surface it with the ADR's reference rather than silently going along: "That contradicts finance ADR-0003 (cash-basis bookkeeping). Reopen it, or work within it?"
+When the operator proposes something that contradicts an existing ADR, surface it with the ADR's reference rather than silently going along: "That contradicts ADR-0003 (cash-basis bookkeeping). Reopen it, or work within it?"
 
 ### Sharpen fuzzy language
 
@@ -49,11 +40,11 @@ When domain relationships are being discussed, stress-test them with specific sc
 
 ### Cross-reference with the work
 
-When the operator states how something works, check whether the work agrees: the code itself for the codebase domain, the domain's docs and records for any other. If you find a contradiction, surface it: "Your code cancels entire Orders, but you just said partial cancellation is possible. Which is right?"
+When the operator states how something works, check whether the work agrees: the code itself, or the docs and records the work keeps. If you find a contradiction, surface it: "Your code cancels entire Orders, but you just said partial cancellation is possible. Which is right?"
 
 ### Update the glossary inline
 
-When a term is resolved, update the right `GLOSSARY.md` right there: the domain's, or the root one for a term shared across domains. Don't batch these up: capture them as they happen. Use the format in [GLOSSARY-FORMAT.md](./GLOSSARY-FORMAT.md).
+When a term is resolved, update the right `GLOSSARY.md` right there, as [GLOSSARY-FORMAT.md](./GLOSSARY-FORMAT.md) says under Which glossary. Don't batch these up: capture them as they happen, in its format.
 
 A glossary should be totally devoid of implementation details. Do not treat it as a spec, a scratch pad, or a repository for implementation decisions. It is a glossary and nothing else.
 
@@ -69,4 +60,4 @@ If any of the three is missing, skip the ADR. Use the format in [ADR-FORMAT.md](
 
 ### Keep the routers current
 
-When you add, rename or remove a file or folder under `ai-docs/`, update its parent's `ROUTER.md` in the same change. Use the rules in [ROUTER-FORMAT.md](./ROUTER-FORMAT.md).
+When you add, rename or remove a file or folder in a docs folder, update its parent's `ROUTER.md` in the same change. Use the rules in [ROUTER-FORMAT.md](./ROUTER-FORMAT.md).

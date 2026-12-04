@@ -13,7 +13,7 @@ Turn something the operator can't answer alone into a **questionnaire**: a Markd
 
 2. **What do you need back?** Ask, in one exchange, the specific decisions or facts the operator can't resolve alone and needs from this person. Done when you have a concrete list of what the operator must walk away able to do or decide.
 
-3. **Write the questionnaire.** Draft questions aimed at the gap from steps 1–2, following the Document structure below. Write it to `to-questionnaire-<slug>.md` in the current directory (slug from the topic) and report the path. Done when the file exists and every item the operator named in step 2 is covered by a question.
+3. **Write the questionnaire.** Draft questions aimed at the gap from steps 1–2, following the Document structure below. Write it to `to-questionnaire-<slug>.md` in your outbox (slug from the topic) and report the path. The filled-in copy comes back through the inbox. Done when the file exists and every item the operator named in step 2 is covered by a question.
 
 ## Document structure
 

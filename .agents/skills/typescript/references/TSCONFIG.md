@@ -27,7 +27,7 @@ A package published to npm builds, because Node refuses to strip types under `no
 
 A test imports a package the way a consumer does, by its name and public modules (`@repo/pkg`, `@repo/pkg/Plan`), so the `exports` map holds for tests too. A relative import into `src/` would step around the map, so the lint blocks it in test files (see [`TOOLCHAIN.md`](./TOOLCHAIN.md)). An internal module is tested through the public module that uses it. One that can't be tested that way is a public module waiting to be promoted (see [`MODULES.md`](./MODULES.md)).
 
-So tests need no `paths` alias in `tsconfig.json` and no `resolve.alias` in `vite.config.ts`. A repo that still has them for tests: move those tests onto the public surface and delete both aliases in the same change, per **principle-migrate-callers-then-delete-legacy-apis**.
+So tests need no `paths` alias in `tsconfig.json` and no `resolve.alias` in `vite.config.ts`. A repo that still has them for tests: move those tests onto the public surface and delete both aliases in the same change, per [[principle-migrate-callers-then-delete-legacy-apis]].
 
 ## Build configs
 

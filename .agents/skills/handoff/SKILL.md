@@ -5,14 +5,9 @@ argument-hint: "What will the next session be used for? Ask to start it now to l
 disable-model-invocation: true
 ---
 
-If `../core-skills/SKILL.md` isn't already in this session, read it first.
+Write a handoff document summarising the current conversation so a fresh agent can continue the work. Save it to `handoff-<slug>.md` in your temp folder, with the slug from the next session's focus.
 
-Write a handoff document summarising the current conversation so a fresh agent can continue the work. Save to the temporary directory of the operator's OS (`$TMPDIR`, else `/tmp`; `%TEMP%` on Windows) - not the current workspace.
-
-Open the document with the skills the next agent should read:
-
-- If a `mode-*` skill was loaded this session, the first line is `Read <path> before anything else.`, with `<path>` the absolute path of that mode's `SKILL.md`. Then name the suggested skills in bold: the mode tells the next agent where they live.
-- Otherwise, list the absolute path of each suggested skill's `SKILL.md` for the next agent to read.
+Open the document with the skills the next agent should read: the first line is `Read <path> before anything else.`, with `<path>` the absolute path of this session's mode's `SKILL.md`. Then name the suggested skills in double brackets, like [[tdd]]: the mode tells the next agent where they live.
 
 Do not duplicate content already captured in other artifacts (specs, plans, ADRs, issues, commits, diffs). Reference them by path or URL instead.
 

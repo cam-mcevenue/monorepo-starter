@@ -1,6 +1,6 @@
 # Skill mechanics
 
-The skill-specific branch of [`writing-for-agents`](SKILL.md): what changes when the document is a skill (frontmatter, the invocation choice, and router skills). Everything else about writing it is the universal reference in `SKILL.md`.
+The skill-specific branch of [`writing-for-agents`](SKILL.md): what changes when the document is a skill (frontmatter, the invocation choice, naming other skills, and router skills). Everything else about writing it is the universal reference in `SKILL.md`.
 
 ## Invocation
 
@@ -16,6 +16,10 @@ Shared reference that two user-invoked skills both need can live in neither: wit
 ## Splitting by invocation
 
 The invocation cut of splitting (the sequence cut lives in `SKILL.md`): split off a model-invoked skill when you have a distinct leading word that should trigger it on its own (a trigger word you actually use in your prompts), or another skill must reach it. You pay context load for the new always-loaded description, so that independent reach has to be worth it.
+
+## Naming another skill
+
+Name a bundled skill in double brackets, as the object of what the step does: "build it with [[tdd]]", "Writing tests → [[tdd]]". `mode-base` defines what a bracketed name means (read that skill in full, then work by it), so don't add "the … skill" or "read …, then follow it". Keep double brackets for skill names alone, and bold for terms and lead-ins.
 
 ## Router skills
 
