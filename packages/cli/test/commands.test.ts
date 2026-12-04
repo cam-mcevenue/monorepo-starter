@@ -6,6 +6,7 @@ import { TestConsole } from "effect/testing";
 import { main } from "@repo/cli";
 import * as Plan from "@repo/cli/Plan";
 import * as RepoCliError from "@repo/cli/RepoCliError";
+import * as Snapshot from "@repo/cli/Snapshot";
 import * as Workspace from "@repo/cli/Workspace";
 
 /**
@@ -25,7 +26,7 @@ const removePlan: Plan.RemovePlan = {
   wasPublic: false,
 };
 
-const template: Plan.Template = {
+const template: Snapshot.Template = {
   name: "pkg-effect",
   dir: "/repo/packages/cli/templates/pkg-effect",
   files: new Map(),

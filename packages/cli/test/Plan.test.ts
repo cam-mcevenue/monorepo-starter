@@ -6,6 +6,7 @@ import * as Manifest from "@repo/cli/internal/manifest";
 import * as Message from "@repo/cli/internal/message";
 import * as Model from "@repo/cli/Model";
 import * as Plan from "@repo/cli/Plan";
+import * as Snapshot from "@repo/cli/Snapshot";
 
 /**
  * Fixtures describe a workspace by paths under a root; planners see them
@@ -23,10 +24,10 @@ const run = <A>(effect: Effect.Effect<A, never, Path.Path>) =>
 /** A member whose decoded view matches its JSON, as loading would build it. */
 const member = (
   dir: string,
-  kind: Plan.Member["kind"],
+  kind: Snapshot.Member["kind"],
   json: Manifest.JsonObject,
   buildConfig: string | undefined,
-): Plan.Member => ({
+): Snapshot.Member => ({
   dir: at(dir),
   kind,
   json,
@@ -42,7 +43,7 @@ const buildConfigFragment = `{
 }
 `;
 
-const snapshot = (...members: ReadonlyArray<Plan.Member>): Plan.Snapshot => ({
+const snapshot = (...members: ReadonlyArray<Snapshot.Member>): Snapshot.Snapshot => ({
   root: ROOT,
   members: [
     member(
@@ -63,7 +64,7 @@ const snapshot = (...members: ReadonlyArray<Plan.Member>): Plan.Snapshot => ({
   },
 });
 
-const publicPackage = (dir: string, json: Manifest.JsonObject = {}): Plan.Member =>
+const publicPackage = (dir: string, json: Manifest.JsonObject = {}): Snapshot.Member =>
   member(
     dir,
     "package",
@@ -81,16 +82,16 @@ const plainFindings = (
     problem: Message.plain(finding.problem),
   }));
 
-const synced = (snap: Plan.Snapshot) => run(Plan.sync(snap));
+const synced = (snap: Snapshot.Snapshot) => run(Plan.sync(snap));
 
-const findingsOf = (snap: Plan.Snapshot) => plainFindings(synced(snap).findings);
+const findingsOf = (snap: Snapshot.Snapshot) => plainFindings(synced(snap).findings);
 
-const writes = (snap: Plan.Snapshot) =>
+const writes = (snap: Snapshot.Snapshot) =>
   synced(snap).steps.flatMap((step) =>
     step._tag === "Write" ? [{ ...step, path: fromRoot(step.path) }] : [],
   );
 
-const editedManifest = (snap: Plan.Snapshot, dir: string) => {
+const editedManifest = (snap: Snapshot.Snapshot, dir: string) => {
   const edit = writes(snap).find((e) => e.path === `${dir}/package.json`);
   return edit === undefined ? undefined : JSON.parse(edit.contents);
 };
@@ -102,15 +103,15 @@ describe("Plan.sync", () => {
     const at = (
       dir: string,
       json: Manifest.JsonObject,
-      kind: Plan.Member["kind"] = "package",
-    ): Plan.Member => ({
+      kind: Snapshot.Member["kind"] = "package",
+    ): Snapshot.Member => ({
       dir: dir === "" ? root : win.join(root, dir),
       kind,
       json,
       manifest: Schema.decodeSync(Manifest.Manifest)(json),
       buildConfig: kind === "root" ? undefined : buildConfigFragment,
     });
-    const snap: Plan.Snapshot = {
+    const snap: Snapshot.Snapshot = {
       root,
       members: [
         at(
@@ -243,7 +244,7 @@ describe("Plan.sync", () => {
     dir: string,
     json: Manifest.JsonObject = {},
     buildConfig?: string,
-  ): Plan.Member =>
+  ): Snapshot.Member =>
     member(
       dir,
       "package",
@@ -304,7 +305,7 @@ describe("Plan.sync", () => {
   });
 
   it("asks for monorepoSettings.npmScope only once a public package exists", () => {
-    const unscoped = (...members: ReadonlyArray<Plan.Member>): Plan.Snapshot => {
+    const unscoped = (...members: ReadonlyArray<Snapshot.Member>): Snapshot.Snapshot => {
       const base = snapshot(...members);
       return {
         ...base,
@@ -347,7 +348,7 @@ const workspaceOf = (
   const all: Record<string, Manifest.JsonObject | string> = { "package.json": root, ...files };
   const text = (contents: Manifest.JsonObject | string) =>
     typeof contents === "string" ? contents : `${JSON.stringify(contents, null, 2)}\n`;
-  const sources: Plan.Sources = new Map(
+  const sources: Snapshot.Sources = new Map(
     Object.entries(all).map(([file, contents]) => [at(file), text(contents)]),
   );
   const members = Object.entries(all).flatMap(([file, contents]) =>
@@ -362,7 +363,7 @@ const workspaceOf = (
         ]
       : [],
   );
-  const snap: Plan.Snapshot = { root: ROOT, members, fragments: snapshot().fragments };
+  const snap: Snapshot.Snapshot = { root: ROOT, members, fragments: snapshot().fragments };
   return { snapshot: snap, sources };
 };
 
@@ -454,7 +455,7 @@ layer(Path.layer)("Plan.makePublic", (it) => {
 });
 
 layer(Path.layer)("Plan.create", (it) => {
-  const template: Plan.Template = {
+  const template: Snapshot.Template = {
     name: "pkg-lib",
     dir: "/repo/packages/cli/templates/pkg-lib",
     files: new Map([
@@ -590,7 +591,7 @@ layer(Path.layer)("a scope given for a repo that has none", (it) => {
   it.effect("add names the package into it, and records it", () =>
     Effect.gen(function* () {
       const { snapshot: snap } = workspaceOf({}, { name: "monorepo", private: true });
-      const template: Plan.Template = {
+      const template: Snapshot.Template = {
         name: "pkg-lib",
         dir: "/repo/packages/cli/templates/pkg-lib",
         files: new Map([["package.json", '{ "name": "@repo/template", "private": true }']]),

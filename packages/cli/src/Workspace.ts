@@ -5,6 +5,7 @@ import { BUILD_CONFIG } from "./internal/tsconfig.ts";
 import type * as Model from "./Model.ts";
 import * as RepoCliError from "./RepoCliError.ts";
 import * as Plan from "./Plan.ts";
+import * as Snapshot from "./Snapshot.ts";
 import * as Toolchain from "./Toolchain.ts";
 
 /**
@@ -31,7 +32,10 @@ export interface Service {
   readonly templates: Effect.Effect<ReadonlyArray<string>, RepoCliError.FileSystemFailure>;
   readonly template: (
     name: string,
-  ) => Effect.Effect<Plan.Template, RepoCliError.UnknownTemplate | RepoCliError.FileSystemFailure>;
+  ) => Effect.Effect<
+    Snapshot.Template,
+    RepoCliError.UnknownTemplate | RepoCliError.FileSystemFailure
+  >;
   /** The root manifest's `monorepoSettings.npmScope`, when one is set. */
   readonly npmScope: Effect.Effect<string | undefined, LoadError>;
   /** Private `packages/<name>` members `pkg make-public` may convert. */
@@ -41,7 +45,7 @@ export interface Service {
   readonly planSync: Effect.Effect<Plan.Plan, LoadError>;
   /** `scope` names a repo that has none yet; the plan then records it in the root manifest. */
   readonly planCreate: (
-    template: Plan.Template,
+    template: Snapshot.Template,
     name: Model.PackageName,
     visibility: Model.Visibility,
     scope?: Model.NpmScope,
@@ -134,7 +138,7 @@ export const make = Effect.fnUntraced(function* (given: string) {
       .realPath(templatesDir)
       .pipe(RepoCliError.fileSystemFailure("resolve", templatesDir));
 
-    const members: Array<Plan.Member> = [];
+    const members: Array<Snapshot.Member> = [];
     for (const dir of yield* toolchain.listMembers(root)) {
       members.push({
         dir,
@@ -150,7 +154,7 @@ export const make = Effect.fnUntraced(function* (given: string) {
     }
 
     const buildConfigFragment = path.join(fragmentsDir, BUILD_CONFIG);
-    const snapshot: Plan.Snapshot = {
+    const snapshot: Snapshot.Snapshot = {
       root,
       members,
       fragments: {
@@ -197,7 +201,7 @@ export const make = Effect.fnUntraced(function* (given: string) {
   /** Every source file and manifest a workspace-wide rename could touch. */
   const loadSources = Effect.fn("Workspace.loadSources")(function* () {
     const { files } = yield* walk(root, Rename.WORKSPACE_PRUNE, Rename.WORKSPACE_EXTENSIONS);
-    const sources: Plan.Sources = new Map(
+    const sources: Snapshot.Sources = new Map(
       [...files].map(([file, contents]) => [path.join(root, file), contents]),
     );
     return sources;
@@ -228,17 +232,17 @@ export const make = Effect.fnUntraced(function* (given: string) {
     }
     const dir = path.join(templatesDir, name);
     const { files, pruned } = yield* walk(dir, Rename.TEMPLATE_PRUNE, Rename.TEMPLATE_EXTENSIONS);
-    return { name, dir, files, pruned } satisfies Plan.Template;
+    return { name, dir, files, pruned } satisfies Snapshot.Template;
   });
 
   const planCreateIn = Effect.fn("Workspace.planCreate")(function* (
-    chosen: Plan.Template,
+    chosen: Snapshot.Template,
     name: Model.PackageName,
     visibility: Model.Visibility,
     scope?: Model.NpmScope,
   ) {
     // A directory that is not a workspace member still blocks the copy.
-    const target = path.join(root, Plan.PACKAGES_DIR, name);
+    const target = path.join(root, Snapshot.PACKAGES_DIR, name);
     if (yield* fs.exists(target).pipe(RepoCliError.fileSystemFailure("stat", target))) {
       return yield* new RepoCliError.AlreadyExists({ dir: target });
     }
@@ -294,9 +298,9 @@ export const make = Effect.fnUntraced(function* (given: string) {
     root,
     templates,
     template,
-    npmScope: Effect.map(load(), Plan.npmScope),
-    privatePackages: load().pipe(Effect.flatMap(Plan.privatePackages), withPath),
-    removablePackages: load().pipe(Effect.flatMap(Plan.removablePackages), withPath),
+    npmScope: Effect.map(load(), Snapshot.npmScope),
+    privatePackages: load().pipe(Effect.flatMap(Snapshot.privatePackages), withPath),
+    removablePackages: load().pipe(Effect.flatMap(Snapshot.removablePackages), withPath),
     planSync: load().pipe(Effect.flatMap(Plan.sync), withPath),
     planCreate: planCreateIn,
     planMakePublic: planMakePublicIn,

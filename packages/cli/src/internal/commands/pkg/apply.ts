@@ -1,6 +1,7 @@
 import { Effect, Path, Schema } from "effect";
 import * as Plan from "../../../Plan.ts";
 import * as RepoCliError from "../../../RepoCliError.ts";
+import * as Snapshot from "../../../Snapshot.ts";
 import * as Workspace from "../../../Workspace.ts";
 import type * as Change from "../../change.ts";
 import type * as Result from "../../result.ts";
@@ -47,7 +48,7 @@ export const listingAvailable =
         Effect.gen(function* () {
           const path = yield* Path.Path;
           const workspace = yield* Workspace.Workspace;
-          if (path.dirname(error.dir) !== path.join(workspace.root, Plan.PACKAGES_DIR)) {
+          if (path.dirname(error.dir) !== path.join(workspace.root, Snapshot.PACKAGES_DIR)) {
             return yield* error;
           }
           const available = yield* choices;
