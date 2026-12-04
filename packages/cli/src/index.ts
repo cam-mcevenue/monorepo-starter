@@ -1,6 +1,7 @@
 import { Effect, Layer, Schema } from "effect";
 import { CliError, Command } from "effect/cli";
 import { pkg } from "./internal/commands/pkg.ts";
+import * as Interaction from "./internal/interaction.ts";
 import * as Output from "./internal/output.ts";
 import * as RepoCliError from "./RepoCliError.ts";
 import * as Workspace from "./Workspace.ts";
@@ -19,7 +20,7 @@ export const cli = Command.make("cli").pipe(
   ]),
   Command.withSubcommands([pkg]),
   // After the subcommands, so the setting they read counts as provided.
-  Command.withGlobalFlags([Output.Json]),
+  Command.withGlobalFlags([Output.Json, Output.NoInput]),
 );
 
 const VERSION = "0.0.0";
@@ -36,11 +37,12 @@ export const main = <RIn>(options: {
   readonly args: ReadonlyArray<string>;
   readonly layer: Layer.Layer<Workspace.Workspace, RepoCliError.RepoCliError, RIn>;
 }) => {
-  const json = Output.jsonRequested(options.args);
+  const json = Output.flagRequested(options.args, "--json");
+  const noInput = Output.flagRequested(options.args, "--no-input");
   const output = Layer.mergeAll(
     Output.presenter({ json }),
     Output.builtIns,
-    json ? Output.noPrompts : Layer.empty,
+    Interaction.layer({ json, noInput }),
   );
   return Command.runWith(cli, { version: VERSION, renderErrors: !json })(options.args).pipe(
     Effect.provide(Layer.merge(options.layer, output)),

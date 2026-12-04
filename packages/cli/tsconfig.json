@@ -17,6 +17,7 @@
           "effect/PlatformError",
           "effect/process",
           "effect/Stdio",
+          "effect/Terminal",
           "effect/testing",
           "@effect/platform-node"
         ]

@@ -8,7 +8,8 @@ import * as Message from "./Message.ts";
  *
  * Exit codes follow one rule, by what the CLI had to look at to reject the run:
  * 2 when the command line alone is malformed or incomplete, 1 when a complete
- * command was refused by the repo, 3 when something underneath broke.
+ * command was refused by the repo, 3 when something underneath broke. A
+ * prompt the person cancelled exits 130, as an interrupted command does.
  *
  * Each error writes its sentence once, as `text`, which the CLI renders on a
  * terminal, plain in JSON, and relative to the repo root where it names a path.
@@ -376,6 +377,24 @@ export class OutOfSync extends Schema.TaggedError<OutOfSync, { readonly brand: u
   }
 }
 
+// 130: the person cancelled a prompt.
+
+/** Ctrl-C, or the end of input, at a prompt: nothing was done. */
+export class Cancelled extends Schema.TaggedError<Cancelled, { readonly brand: unique symbol }>()(
+  "Cancelled",
+  {},
+) {
+  override get [Runtime.errorExitCode]() {
+    return 130;
+  }
+  get text() {
+    return Message.msg`Cancelled.`;
+  }
+  override get message() {
+    return Message.plain(this.text);
+  }
+}
+
 // 3: something underneath broke.
 
 const describe = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
@@ -467,6 +486,7 @@ export const RepoCliError = Schema.Union([
   MissingName,
   InvalidManifest,
   OutOfSync,
+  Cancelled,
   FileSystemFailed,
   ProcessNotStarted,
   ProcessExited,

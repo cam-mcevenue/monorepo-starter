@@ -1,4 +1,4 @@
-import { Console, Data, Effect, Layer, Path, Runtime, Schema } from "effect";
+import { Console, Data, Effect, Path, Runtime, Schema } from "effect";
 import { CliConfig, CliOutput, Flag, GlobalFlag, TerminalCapabilities } from "effect/cli";
 import * as RepoCliError from "../RepoCliError.ts";
 import * as Workspace from "../Workspace.ts";
@@ -26,17 +26,31 @@ export const Json = GlobalFlag.Setting("json")({
 const TRUE_VALUES: ReadonlySet<string> = new Set(["true", "1", "y", "yes", "on"]);
 
 /**
- * `--json` among the raw arguments, before any `--`, read as the flag reads
- * it: known even when the arguments fail to parse.
+ * Whether `flag` was given among the raw arguments, before any `--`, read as
+ * Effect's boolean flags read it (`--json`, `--json=yes`): known even when the
+ * arguments fail to parse, and before any command runs.
  */
-export const jsonRequested = (args: ReadonlyArray<string>) => {
+export const flagRequested = (args: ReadonlyArray<string>, flag: string) => {
   const end = args.indexOf("--");
   return (end === -1 ? args : args.slice(0, end)).some(
     (arg) =>
-      arg === "--json" ||
-      (arg.startsWith("--json=") && TRUE_VALUES.has(arg.slice("--json=".length).toLowerCase())),
+      arg === flag ||
+      (arg.startsWith(`${flag}=`) && TRUE_VALUES.has(arg.slice(flag.length + 1).toLowerCase())),
   );
 };
+
+/**
+ * `--no-input`: never prompt, and keep text output, for agents and CI. Read
+ * from the raw arguments (`flagRequested`), since the question of whether
+ * anyone can answer is settled before the command line is parsed; this
+ * registration lets the parser accept it and help list it.
+ */
+export const NoInput = GlobalFlag.Setting("no-input")({
+  flag: Flag.Boolean("no-input").pipe(
+    Flag.withDescription("Never prompt: fail naming the flag to pass instead, with text output"),
+    Flag.withDefault(false),
+  ),
+});
 
 /** A failure already printed. `runMain` exits with its code and logs nothing more. */
 export class Reported extends Data.TaggedError("Reported")<{
@@ -99,6 +113,9 @@ export const fail = Effect.fnUntraced(function* (
       error,
     };
     yield* printJson(yield* Schema.encodeEffect(Result.Failure)(failure).pipe(Effect.orDie));
+  } else if (Schema.is(RepoCliError.Cancelled)(error)) {
+    // Nothing went wrong: the person stopped it.
+    yield* Console.error(Message.plain(error.text));
   } else {
     // What sync wrote before finding problems is still the answer.
     if (Schema.is(RepoCliError.OutOfSync)(error)) {
@@ -185,18 +202,6 @@ export const installHint = (outcome: Result.PlanOutcome): ReadonlyArray<Message.
     : [
         Message.msg`${Message.tag("Next", "info")} run ${Message.code("vp install")} to relink the workspace`,
       ];
-
-/**
- * Under `--json` nothing prompts: the output is for a program, which can't
- * answer. Every prompt checks `canPrompt`, as Effect's own fallback prompts do.
- */
-export const noPrompts = Layer.effect(
-  TerminalCapabilities.TerminalCapabilities,
-  Effect.gen(function* () {
-    const capabilities = yield* TerminalCapabilities.TerminalCapabilities;
-    return { ...capabilities, canPrompt: false };
-  }),
-);
 
 /**
  * Effect's CLI output, routed by the stdout rule: a requested `--help` or

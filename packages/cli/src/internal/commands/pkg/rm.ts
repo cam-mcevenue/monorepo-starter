@@ -1,9 +1,10 @@
 import { Effect, Path, Schema } from "effect";
-import { Command, Flag, Prompt as EffectPrompt } from "effect/cli";
+import { Command, Flag } from "effect/cli";
 import * as Model from "../../../Model.ts";
 import * as Plan from "../../../Plan.ts";
 import * as Workspace from "../../../Workspace.ts";
 import * as Message from "../../../Message.ts";
+import * as Interaction from "../../interaction.ts";
 import * as Output from "../../output.ts";
 import * as Prompt from "../../prompt.ts";
 import * as Result from "../../result.ts";
@@ -82,15 +83,11 @@ export const rm = Command.make(
         .pipe(Apply.listingAvailable(workspace.removablePackages));
       const target = { packageName: plan.packageName, packagePath: plan.packagePath };
       if (!options.yes && !options.dryRun) {
-        const confirmed = yield* Prompt.ask(
-          { flags: ["--yes"], usage },
-          EffectPrompt.run(
-            EffectPrompt.Confirm({
-              message: `Delete ${plan.packageName} (${path.relative(workspace.root, plan.packagePath)})?`,
-              initial: false,
-            }),
-          ),
-        );
+        const interaction = yield* Interaction.Interaction;
+        const confirmed = yield* interaction.confirm({
+          message: `Delete ${plan.packageName} (${path.relative(workspace.root, plan.packagePath)})?`,
+          unanswerable: { flags: ["--yes"], usage },
+        });
         if (!confirmed) {
           return RmResult.cases.Aborted.make(target);
         }

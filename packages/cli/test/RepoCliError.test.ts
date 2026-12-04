@@ -22,8 +22,8 @@ describe("RepoCliError", () => {
     expect(Object.values(RepoCliError.RepoCliError.cases)).toContain(value);
   });
 
-  it.each(errorClasses)("$name declares exit code 1, 2 or 3", ({ value }) => {
-    expect([1, 2, 3]).toContain(Runtime.getErrorExitCode(value.prototype));
+  it.each(errorClasses)("$name declares exit code 1, 2, 3 or 130", ({ value }) => {
+    expect([1, 2, 3, 130]).toContain(Runtime.getErrorExitCode(value.prototype));
   });
 
   it.each([
@@ -39,6 +39,7 @@ describe("RepoCliError", () => {
     { name: "FileSystemFailed", code: 3 },
     { name: "ProcessNotStarted", code: 3 },
     { name: "ProcessExited", code: 3 },
+    { name: "Cancelled", code: 130 },
   ])("$name exits with $code", ({ name, code }) => {
     const found = errorClasses.find((error) => error.name === name);
     expect(found && Runtime.getErrorExitCode(found.value.prototype)).toBe(code);
@@ -92,6 +93,7 @@ describe("RepoCliError", () => {
       cause: new Error("ENOENT"),
     }),
     ProcessExited: new RepoCliError.ProcessExited({ command: "vp install", exitCode: 1 }),
+    Cancelled: new RepoCliError.Cancelled(),
     UnexpectedOutput: new RepoCliError.UnexpectedOutput({ command: "pnpm ls", output: "?" }),
   };
 

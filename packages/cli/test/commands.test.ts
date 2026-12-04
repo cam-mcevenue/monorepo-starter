@@ -1,6 +1,6 @@
 import { NodeServices } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
-import { Cause, Effect, Exit, Layer, Runtime, Stdio } from "effect";
+import { Cause, Effect, Exit, Layer, Queue, Runtime, Stdio, Terminal } from "effect";
 import { TerminalCapabilities } from "effect/cli";
 import { TestConsole } from "effect/testing";
 import { main } from "@repo/cli";
@@ -78,16 +78,34 @@ const stub = (
   return { applied, scopes, installs: () => installs, workspace };
 };
 
+/** A terminal whose input has already ended, as when someone presses Ctrl-C at a prompt. */
+const cancellingTerminal = Layer.succeed(
+  Terminal.Terminal,
+  Terminal.make({
+    columns: Effect.succeed(80),
+    rows: Effect.succeed(24),
+    size: Effect.die("not used by this test"),
+    readInput: Effect.gen(function* () {
+      const input = yield* Queue.make<Terminal.UserInput, Cause.Done>();
+      yield* Queue.end(input);
+      return input;
+    }),
+    readLine: Effect.fail(new Terminal.QuitError({})),
+    display: () => Effect.void,
+  }),
+);
+
 /** Run the CLI on `args` over `layer`; the exit code it would end with. */
 const runIn = (
   layer: Layer.Layer<Workspace.Workspace, RepoCliError.RepoCliError>,
   args: ReadonlyArray<string>,
-  options: { readonly terminal?: boolean } = {},
+  options: { readonly terminal?: boolean; readonly cancelled?: boolean } = {},
 ) =>
   main({ args, layer }).pipe(
     Effect.provide(
       Layer.mergeAll(
         NodeServices.layer,
+        options.cancelled === true ? cancellingTerminal : Layer.empty,
         Stdio.layerTest({}),
         // Plain output, whatever the test runner does to colour; a prompt only at a "terminal".
         Layer.succeed(TerminalCapabilities.TerminalCapabilities, {
@@ -107,7 +125,7 @@ const runIn = (
 const run = (
   workspace: Workspace.Service,
   args: ReadonlyArray<string>,
-  options: { readonly terminal?: boolean } = {},
+  options: { readonly terminal?: boolean; readonly cancelled?: boolean } = {},
 ) => runIn(Layer.succeed(Workspace.Workspace, workspace), args, options);
 
 const stdout = Effect.map(TestConsole.logLines, (lines) => lines.map(String));
@@ -193,6 +211,26 @@ describe("pkg rm", () => {
       expect(installs()).toBe(0);
       expect(yield* stdout).toEqual(["[Removed] @repo/foo at packages/foo"]);
       expect(yield* stderr).toEqual(["[Next] run vp install to relink the workspace"]);
+    }),
+  );
+
+  it.effect("Ctrl-C at the confirmation prints Cancelled., exits 130, and deletes nothing", () =>
+    Effect.gen(function* () {
+      const { applied, workspace } = stub();
+      expect(yield* run(workspace, ["pkg", "rm", "foo"], { terminal: true, cancelled: true })).toBe(
+        130,
+      );
+      expect(yield* stderr).toEqual(["Cancelled."]);
+      expect(applied).toEqual([]);
+    }),
+  );
+
+  it.effect("--no-input never prompts, even at a terminal", () =>
+    Effect.gen(function* () {
+      const { applied, workspace } = stub();
+      expect(yield* run(workspace, ["pkg", "rm", "foo", "--no-input"], { terminal: true })).toBe(2);
+      expect((yield* stderr).join("\n")).toContain("vpr cli pkg rm foo --yes --no-input");
+      expect(applied).toEqual([]);
     }),
   );
 
