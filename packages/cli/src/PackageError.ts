@@ -115,9 +115,18 @@ export class MissingInput extends Schema.TaggedError<
 >()("MissingInput", {
   /** Any one of these answers the prompt. */
   flags: Schema.Array(Schema.String),
+  /** The whole command to run instead: what was given, with `<placeholders>` for what is missing. */
+  usage: Schema.String,
+  /** The values the prompt would have offered, when it was a choice. */
+  available: Schema.optional(Schema.Array(Schema.String)),
 }) {
   get text(): Message.Message {
-    return Message.msg`stdin is not a terminal, so pass ${Message.join(this.flags.map(Message.code), " or ")} instead of answering a prompt`;
+    const given = Message.msg`stdin is not a terminal, so pass ${Message.join(this.flags.map(Message.code), " or ")} instead of answering a prompt`;
+    const choices =
+      this.available === undefined
+        ? Message.msg``
+        : Message.msg`. Available: ${Message.join(this.available.map(Message.code), ", ")}`;
+    return Message.msg`${given}${choices}\n  ${Message.code(this.usage)}`;
   }
   override get message() {
     return Message.plain(this.text);
@@ -132,9 +141,17 @@ export class PackageNotFound extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("PackageNotFound", {
   dir: Schema.String,
+  /** The packages the command could have acted on, when it knows them. */
+  available: Schema.optional(Schema.Array(Schema.String)),
 }) {
   get text(): Message.Message {
-    return Message.msg`${Message.code(this.dir)} is not a workspace package`;
+    const missing = Message.msg`${Message.code(this.dir)} is not a workspace package`;
+    if (this.available === undefined) {
+      return missing;
+    }
+    return this.available.length === 0
+      ? Message.msg`${missing}, and there are none to choose from`
+      : Message.msg`${missing}. Available: ${Message.join(this.available.map(Message.code), ", ")}`;
   }
   override get message() {
     return Message.plain(this.text);

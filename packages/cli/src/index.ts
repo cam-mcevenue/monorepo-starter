@@ -7,5 +7,11 @@ import { pkg } from "./internal/commands/pkg.ts";
  */
 export const cli = Command.make("cli").pipe(
   Command.withDescription("Repo tooling"),
+  Command.withExamples(({ commandPath }) => [
+    {
+      command: `vpr ${commandPath.join(" ")} pkg --help`,
+      description: "The commands for packages in packages/",
+    },
+  ]),
   Command.withSubcommands([pkg]),
 );

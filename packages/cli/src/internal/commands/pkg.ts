@@ -1,4 +1,4 @@
-import { Effect, Option, Path, Stdio } from "effect";
+import { Effect, Option, Path, Schema, Stdio } from "effect";
 import { Argument, Command, Flag, Prompt } from "effect/cli";
 import * as Message from "../message.ts";
 import * as Model from "../../Model.ts";
@@ -25,7 +25,9 @@ const dryRunFlag = Flag.Boolean("dry-run").pipe(
 );
 
 const installFlag = Flag.Boolean("install").pipe(
-  Flag.withDescription("Run `vp install` afterwards to relink the workspace"),
+  Flag.withDescription(
+    "Run `vp install` afterwards to relink the workspace (on by default; `--no-install` skips it)",
+  ),
   Flag.withDefault(true),
 );
 
@@ -36,23 +38,82 @@ const npmScopeFlag = Flag.String("npm-scope").pipe(
   Flag.optional,
 );
 
-/** Prompt, or fail naming `flag` when nobody is there to answer. */
+/** How people and agents run the CLI: the repo's `cli` task, then the command path. */
+const examples = (list: ReadonlyArray<{ readonly args: string; readonly description: string }>) =>
+  Command.withExamples(({ commandPath }) =>
+    list.map(({ args, description }) => ({
+      command: ["vpr", ...commandPath, args].filter((part) => part !== "").join(" "),
+      description,
+    })),
+  );
+
+/**
+ * `vpr cli pkg <command>` and its parts, skipping the ones not given. Error
+ * messages build the whole command to run from it, so an agent can copy it.
+ */
+const invocation = (command: string, parts: ReadonlyArray<string | undefined>) =>
+  ["vpr cli pkg", command, ...parts.filter((part) => part !== undefined)].join(" ");
+
+/** `--dry-run` and `--no-install`, as given to a command that applies a plan. */
+const applyFlags = (options: { readonly dryRun: boolean; readonly install: boolean }) => [
+  options.dryRun ? "--dry-run" : undefined,
+  options.install ? undefined : "--no-install",
+];
+
+/** `--npm-scope` as given, or as a placeholder when the command needs one and it wasn't. */
+const scopeFlag = (options: {
+  readonly provided: Option.Option<string>;
+  readonly needsScope: boolean;
+}) =>
+  Option.match(options.provided, {
+    onNone: () => (options.needsScope ? "--npm-scope <scope>" : undefined),
+    onSome: (scope) => `--npm-scope ${scope}`,
+  });
+
+/**
+ * On a `PackageNotFound` for a directory in `packages/`, fail again listing
+ * the packages the command could act on. Matched with `catchIf`: `catchTag`
+ * can't narrow the caller's error type, which this leaves open.
+ */
+const listingAvailable =
+  (choices: Effect.Effect<ReadonlyArray<string>, Workspace.LoadError>) =>
+  <A, E, R>(effect: Effect.Effect<A, E | PackageError.PackageNotFound, R>) =>
+    effect.pipe(
+      Effect.catchIf(Schema.is(PackageError.PackageNotFound), (error) =>
+        Effect.gen(function* () {
+          const path = yield* Path.Path;
+          if (path.dirname(error.dir) !== Plan.PACKAGES_DIR) {
+            return yield* error;
+          }
+          const available = yield* choices;
+          return yield* new PackageError.PackageNotFound({ dir: error.dir, available });
+        }),
+      ),
+    );
+
+/** A prompt nobody can answer, as `MissingInput` reports it. */
+type Unanswerable = ConstructorParameters<typeof PackageError.MissingInput>[0];
+
+/** Prompt, or fail with the flags and the command to run when nobody is there to answer. */
 const ask = Effect.fnUntraced(function* <A, E, R>(
-  flags: ReadonlyArray<string>,
+  unanswerable: Unanswerable,
   prompt: Effect.Effect<A, E, R>,
 ) {
   const stdio = yield* Stdio.Stdio;
   if (!(yield* stdio.stdinIsTerminal)) {
-    return yield* new PackageError.MissingInput({ flags });
+    return yield* new PackageError.MissingInput(unanswerable);
   }
   return yield* prompt;
 });
 
-const resolveName = Effect.fnUntraced(function* (provided: Option.Option<string>) {
-  const input = Option.isSome(provided)
-    ? provided.value
+const resolveName = Effect.fnUntraced(function* (options: {
+  readonly provided: Option.Option<string>;
+  readonly usage: string;
+}) {
+  const input = Option.isSome(options.provided)
+    ? options.provided.value
     : yield* ask(
-        ["<name>"],
+        { flags: ["<name>"], usage: options.usage },
         Prompt.run(
           Prompt.String({
             message: "Package name?",
@@ -69,25 +130,26 @@ const resolveName = Effect.fnUntraced(function* (provided: Option.Option<string>
 });
 
 /** Pick one of a list, failing when it is empty or nobody can pick. */
-const resolveChoice = Effect.fnUntraced(function* (
-  provided: Option.Option<string>,
-  flag: string,
-  message: string,
-  choices: Effect.Effect<ReadonlyArray<string>, Workspace.LoadError>,
-  what: string,
-) {
-  if (Option.isSome(provided)) {
-    return provided.value;
+const resolveChoice = Effect.fnUntraced(function* (options: {
+  readonly provided: Option.Option<string>;
+  readonly flag: string;
+  readonly message: string;
+  readonly choices: Effect.Effect<ReadonlyArray<string>, Workspace.LoadError>;
+  readonly what: string;
+  readonly usage: string;
+}) {
+  if (Option.isSome(options.provided)) {
+    return options.provided.value;
   }
-  const available = yield* choices;
+  const available = yield* options.choices;
   if (available.length === 0) {
-    return yield* new PackageError.NothingToChoose({ what });
+    return yield* new PackageError.NothingToChoose({ what: options.what });
   }
   return yield* ask(
-    [flag],
+    { flags: [options.flag], usage: options.usage, available },
     Prompt.run(
       Prompt.Select({
-        message,
+        message: options.message,
         choices: available.map((choice) => ({ title: choice, value: choice })),
       }),
     ),
@@ -95,7 +157,12 @@ const resolveChoice = Effect.fnUntraced(function* (
 });
 
 /** `--public`, `--private`, or a prompt when neither is given. */
-const resolveVisibility = Effect.fnUntraced(function* (isPublic: boolean, isPrivate: boolean) {
+const resolveVisibility = Effect.fnUntraced(function* (options: {
+  readonly isPublic: boolean;
+  readonly isPrivate: boolean;
+  readonly usage: string;
+}) {
+  const { isPublic, isPrivate } = options;
   if (isPublic && isPrivate) {
     return yield* new PackageError.ConflictingFlags({ flags: ["--public", "--private"] });
   }
@@ -103,7 +170,7 @@ const resolveVisibility = Effect.fnUntraced(function* (isPublic: boolean, isPriv
     return isPublic ? "public" : "private";
   }
   return yield* ask(
-    ["--public", "--private"],
+    { flags: ["--public", "--private"], usage: options.usage },
     Prompt.run(
       Prompt.Select<Model.Visibility>({
         message: "Package type?",
@@ -126,16 +193,19 @@ to the root ${Message.code("package.json")}, and name every public package ${Mes
  * that first says what the answer will change. `undefined` when the repo
  * already has one, so the planner uses that.
  */
-const resolveScope = Effect.fnUntraced(function* (provided: Option.Option<string>) {
-  if (Option.isSome(provided)) {
-    return yield* Model.decodeNpmScope(provided.value);
+const resolveScope = Effect.fnUntraced(function* (options: {
+  readonly provided: Option.Option<string>;
+  readonly usage: string;
+}) {
+  if (Option.isSome(options.provided)) {
+    return yield* Model.decodeNpmScope(options.provided.value);
   }
   const workspace = yield* Workspace.Workspace;
   if ((yield* workspace.npmScope) !== undefined) {
     return undefined;
   }
   const answer = yield* ask(
-    ["--npm-scope"],
+    { flags: ["--npm-scope"], usage: options.usage },
     Message.log(SCOPE_EXPLAINER).pipe(
       Effect.andThen(
         Prompt.run(
@@ -223,19 +293,39 @@ const add = Command.make(
     Effect.gen(function* () {
       const workspace = yield* Workspace.Workspace;
       const shown = yield* shownFromRoot;
-      const templateName = yield* resolveChoice(
-        options.template,
-        "--template",
-        "Which template?",
-        workspace.templates,
-        "templates",
-      );
+      /** Everything given, with placeholders for what is missing; `private` when neither type was. */
+      const usage = ({ needsScope }: { readonly needsScope: boolean }) =>
+        invocation("add", [
+          Option.getOrElse(options.name, () => "<name>"),
+          `--template ${Option.getOrElse(options.template, () => "<template>")}`,
+          options.public ? "--public" : "--private",
+          scopeFlag({ provided: options.npmScope, needsScope }),
+          ...applyFlags(options),
+        ]);
+      const templateName = yield* resolveChoice({
+        provided: options.template,
+        flag: "--template",
+        message: "Which template?",
+        choices: workspace.templates,
+        what: "templates",
+        usage: usage({ needsScope: false }),
+      });
       // Load it now, so an unknown template is refused before the other prompts.
       const template = yield* workspace.template(templateName);
-      const name = yield* resolveName(options.name);
-      const visibility = yield* resolveVisibility(options.public, options.private);
+      const name = yield* resolveName({
+        provided: options.name,
+        usage: usage({ needsScope: false }),
+      });
+      const visibility = yield* resolveVisibility({
+        isPublic: options.public,
+        isPrivate: options.private,
+        usage: usage({ needsScope: false }),
+      });
 
-      const scope = visibility === "public" ? yield* resolveScope(options.npmScope) : undefined;
+      const scope =
+        visibility === "public"
+          ? yield* resolveScope({ provided: options.npmScope, usage: usage({ needsScope: true }) })
+          : undefined;
 
       const plan = yield* workspace.planCreate(template, name, visibility, scope);
       yield* carryOut(
@@ -246,7 +336,23 @@ const add = Command.make(
         ),
       );
     }),
-).pipe(Command.withDescription("Stub a new package in packages/ from a template"));
+).pipe(
+  Command.withDescription("Stub a new package in packages/ from a template"),
+  examples([
+    {
+      args: "widget --template pkg-effect --private",
+      description: "Add a workspace-only package",
+    },
+    {
+      args: "widget --template pkg-effect --public --npm-scope @acme",
+      description: "Add a package published to npm, setting the repo's scope if it has none",
+    },
+    {
+      args: "widget --template pkg-effect --private --dry-run",
+      description: "Show what would be written, and write nothing",
+    },
+  ]),
+);
 
 const makePublic = Command.make(
   "make-public",
@@ -254,16 +360,46 @@ const makePublic = Command.make(
   (options) =>
     Effect.gen(function* () {
       const workspace = yield* Workspace.Workspace;
+      const usage = ({ needsScope }: { readonly needsScope: boolean }) =>
+        invocation("make-public", [
+          Option.getOrElse(options.name, () => "<name>"),
+          scopeFlag({ provided: options.npmScope, needsScope }),
+          ...applyFlags(options),
+        ]);
       const name = yield* Model.decodePackageName(
-        yield* resolveChoice(
-          options.name,
-          "<name>",
-          "Which package?",
-          workspace.privatePackages,
-          "private packages in packages/",
+        yield* resolveChoice({
+          provided: options.name,
+          flag: "<name>",
+          message: "Which package?",
+          choices: workspace.privatePackages,
+          what: "private packages in packages/",
+          usage: usage({ needsScope: false }),
+        }),
+      );
+      // Plan before asking for a scope, so an unknown or already public package
+      // is reported first; ask only when the planner says the repo needs one.
+      const given = Option.isSome(options.npmScope)
+        ? yield* Model.decodeNpmScope(options.npmScope.value)
+        : undefined;
+      // Already public is where a retry lands after a success, so it is done, not a failure.
+      const planned = yield* workspace.planMakePublic(name, given).pipe(
+        Effect.catchTag("ScopeUnset", () =>
+          resolveScope({ provided: options.npmScope, usage: usage({ needsScope: true }) }).pipe(
+            Effect.flatMap((scope) => workspace.planMakePublic(name, scope)),
+          ),
+        ),
+        listingAvailable(workspace.privatePackages),
+        Effect.asSome,
+        Effect.catchTag("AlreadyPublic", ({ dir }) =>
+          Message.log(
+            Message.msg`${Message.tag("Already public", "info")} ${Message.code(dir)}; nothing to change`,
+          ).pipe(Effect.as(Option.none())),
         ),
       );
-      const plan = yield* workspace.planMakePublic(name, yield* resolveScope(options.npmScope));
+      if (Option.isNone(planned)) {
+        return;
+      }
+      const plan = planned.value;
       yield* carryOut(
         plan,
         options,
@@ -272,7 +408,17 @@ const makePublic = Command.make(
         ),
       );
     }),
-).pipe(Command.withDescription("Make a private package in packages/ publishable to npm"));
+).pipe(
+  Command.withDescription("Make a private package in packages/ publishable to npm"),
+  examples([
+    { args: "widget", description: "Publish under the repo's npm scope" },
+    {
+      args: "widget --npm-scope @acme",
+      description: "Publish, setting the repo's scope if it has none",
+    },
+    { args: "widget --dry-run", description: "Show what would change, and change nothing" },
+  ]),
+);
 
 /** `[file]: problem`, the ones sync can repair first, each pointing at the command that does. */
 const printFindings = Effect.fnUntraced(function* (findings: ReadonlyArray<Plan.Finding>) {
@@ -320,6 +466,10 @@ const sync = Command.make(
   Command.withDescription(
     "Derive build configs, references and publish fields for every public package",
   ),
+  examples([
+    { args: "", description: "Repair what is out of sync, and report what needs a decision" },
+    { args: "--check", description: "Write nothing; exit 1 if anything is out of sync (CI)" },
+  ]),
 );
 
 const rm = Command.make(
@@ -337,22 +487,30 @@ const rm = Command.make(
   (options) =>
     Effect.gen(function* () {
       const workspace = yield* Workspace.Workspace;
+      const usage = invocation("rm", [
+        Option.getOrElse(options.name, () => "<name>"),
+        "--yes",
+        ...applyFlags(options),
+      ]);
       const name = yield* Model.decodePackageName(
-        yield* resolveChoice(
-          options.name,
-          "<name>",
-          "Which package?",
-          workspace.removablePackages,
-          "removable packages in packages/",
-        ),
+        yield* resolveChoice({
+          provided: options.name,
+          flag: "<name>",
+          message: "Which package?",
+          choices: workspace.removablePackages,
+          what: "removable packages in packages/",
+          usage,
+        }),
       );
 
       // Planned before asking, so a "yes" is never followed by a refusal.
-      const plan = yield* workspace.planRemove(name);
+      const plan = yield* workspace
+        .planRemove(name)
+        .pipe(listingAvailable(workspace.removablePackages));
       const shown = yield* shownFromRoot;
       if (!options.yes && !options.dryRun) {
         const confirmed = yield* ask(
-          ["--yes"],
+          { flags: ["--yes"], usage },
           Prompt.run(
             Prompt.Confirm({
               message: `Delete ${plan.packageName} (${shown(plan.packagePath)})?`,
@@ -382,9 +540,19 @@ const rm = Command.make(
         }),
       );
     }),
-).pipe(Command.withDescription("Delete a package in packages/ that nothing depends on"));
+).pipe(
+  Command.withDescription("Delete a package in packages/ that nothing depends on"),
+  examples([
+    { args: "widget --yes", description: "Delete without the confirmation prompt" },
+    { args: "widget --dry-run", description: "Show what would be removed, and remove nothing" },
+  ]),
+);
 
 export const pkg = Command.make("pkg").pipe(
   Command.withDescription("Manage packages in packages/"),
+  examples([
+    { args: "add --help", description: "How to stub a new package" },
+    { args: "sync --check", description: "Check every public package is in sync" },
+  ]),
   Command.withSubcommands([add, makePublic, sync, rm]),
 );
