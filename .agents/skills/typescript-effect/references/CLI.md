@@ -8,7 +8,7 @@ Build them with Effect's CLI module. For its API (commands, flags, arguments, he
 
 - Every input should be expressible as a flag or flag value. Do not require arrow keys, menus, or timed prompts.
 - If flags are missing, **then** fall back to interactive mode—not the other way around.
-- Prompt only when stdin is a terminal and `--json` is off. Otherwise fail fast, as below.
+- Prompt only when someone can answer: stdin and stdout are both terminals, and `--json` is off. Otherwise fail fast, as below.
 
 **Bad:** `mycli deploy` → `? Which environment? (use arrow keys)`  
 **Good:** `mycli deploy --env staging`
@@ -22,7 +22,7 @@ Build them with Effect's CLI module. For its API (commands, flags, arguments, he
 
 - Every command has `--help`, groups and the root included.
 - Every `--help` includes **Examples** with real invocations. Examples do more than prose for pattern-matching.
-- A flag that defaults to on names its negation in its description (`--install … (on by default; --no-install skips it)`).
+- A flag that defaults to on names its negation in its description (`--cache … (on by default; --no-cache skips it)`).
 - Help stays text, even under `--json`: it is for reading.
 
 ```text
@@ -84,8 +84,8 @@ Each command returns one typed **result**, and both outputs are renderings of it
 - Paths in JSON are absolute: a program resolves a relative path against its own working directory, which is rarely the project root. `root` lets a caller relativise one.
 - `message` is the same sentence text mode prints, so a caller can show something readable without knowing every error `_tag`.
 - **Every** failure under `--json` is a `Failure` envelope: refusals, crashes, and command lines that fail to parse.
-- Commands that share a shape share a field group (e.g. every command that applies a plan carries `dryRun`, `changes`, `installed`), and each result extends it.
-- A result with distinct outcomes is a tagged union (`MadePublic` | `AlreadyPublic`), so no case carries fields it can't fill.
+- Commands that share a shape share a field group (e.g. every command that changes files carries `dryRun` and `changes`), and each result extends it.
+- A result with distinct outcomes is a tagged union (`Deployed` | `AlreadyDeployed`), so no case carries fields it can't fill.
 
 ## Streams
 
@@ -114,14 +114,19 @@ Verified against Effect 4.1.4; confirm in the installed package's `src/` per the
 - **Examples**: `Command.withExamples(({ commandPath }) => [...])` builds them from the path help shows, so they stay right wherever the command is mounted.
 - **`--json`**: a `GlobalFlag.Setting` added with `Command.withGlobalFlags` on the root. Handlers read it from context.
 - **Envelope and results**: each case is a `Schema.TaggedStruct`, combined with `Schema.Union([...]).pipe(Schema.toTaggedUnion("_tag"))`. The `Success` case is a function of the command's result schema. A shared field group is a `Schema.Struct` whose `.fields` each result spreads.
-- **Errors**: every error is a `Schema.TaggedError` in one errors module, which also exports their union as a type and as a schema: the schema is `Failure.error`'s, and a test checks every error class is in it. One helper supplies `message` and `CliError.userMessage` from a single text. Each class sets `[Runtime.errorExitCode]` to its code, which `NodeRuntime.runMain` exits with.
-- **Parse failures**: Effect parses global flags first but passes their values only to handlers, and a command line that fails to parse never reaches one. So the entry point checks the raw arguments for `--json` itself (stopping at a bare `--`), and in JSON mode:
+- **Errors**: every error is a `Schema.TaggedError` in one errors module, which also exports their union as a type and as a schema: the schema is `Failure.error`'s, and a test checks every error class is in it. As in Effect's own `CliError` module, the union's name ends in `Error` and each case is named for what happened (`NotFound`, `InvalidUsage`, `ProcessExited`).
+  - Each class defines its sentence once as `text` (styled parts, paths kept absolute), sets `message` to that text plain, and sets `[Runtime.errorExitCode]`, which `NodeRuntime.runMain` exits with. Write each class out: a function that builds the classes loses their constructor types without a cast.
+  - The entry point prints every failure from `text`, relativising paths and styling for the terminal, so `CliError.userMessage` isn't needed.
+- **Prompts**: ask only when `TerminalCapabilities.canPrompt` is true (stdin and stdout are terminals, and `TERM` isn't `dumb`), as Effect's own fallback prompts do. In JSON mode, provide `TerminalCapabilities` with `canPrompt: false`, built with `Layer.effect` from the current value, so every prompt checks one thing.
+  - `Flag.withFallbackPrompt` / `Argument.withFallbackPrompt` prompt for a missing value with no code of your own, but they run while the command line is parsed, before the handler, and fail with Effect's `MissingOption` when nobody can answer. Use them for a plain value. When a prompt should come after a check (refuse an unknown target before asking for more) or the failure should carry the corrected invocation and valid choices, prompt in the handler instead.
+- **Subprocess output**: spawn with `stdout: "pipe"` and run its stdout into stderr, `Stream.run(handle.stdout, stdio.stderr({ endOnDone: false }))`, alongside `handle.exitCode`. `"inherit"` would write into the CLI's stdout.
+- **Parse failures**: Effect parses global flags first but passes their values only to handlers, and a command line that fails to parse never reaches one. So the entry point checks the raw arguments for `--json` itself, the way the flag reads it (`--json`, or `--json=` one of `true`, `1`, `y`, `yes`, `on`), stopping at a bare `--`. In JSON mode it:
   - runs `Command.runWith(cli, { version, renderErrors: false })`;
   - replaces the presenter (`CliOutput.layerPresenter`) so the help text Effect prints before a parse error is skipped, while an explicit `--help` still renders;
-  - encodes the failure's `errors` (Effect's CLI errors are `Schema.TaggedError` too) into a `UsageError` envelope, exit code 2;
+  - encodes the failure's `errors` (Effect's CLI errors are `Schema.TaggedError` too) into a usage-error case such as `InvalidUsage`, exit code 2, with no `command` when the root itself failed to parse;
   - fails with an error carrying `[Runtime.errorExitCode]` and `[Runtime.errorReported] = false`, so `runMain` exits with the code and logs nothing more.
 
-  Test that this check and the global flag always agree.
+  Test that this check and the global flag always agree, for each spelling, on a command line that parses and one that doesn't.
 
 ## When reviewing an existing CLI
 
