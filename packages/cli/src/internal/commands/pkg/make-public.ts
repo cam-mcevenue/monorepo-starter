@@ -6,7 +6,7 @@ import * as Message from "../../message.ts";
 import * as Output from "../../output.ts";
 import * as Prompt from "../../prompt.ts";
 import * as Result from "../../result.ts";
-import { applyPlan, listingAvailable } from "./apply.ts";
+import * as Apply from "./apply.ts";
 import * as Options from "./options.ts";
 
 export const MakePublicResult = Schema.Union([
@@ -28,14 +28,12 @@ const text: Output.Text<MakePublicResult> = MakePublicResult.match({
     stderr: [],
   }),
   MadePublic: (result) =>
-    result.dryRun
-      ? { stdout: Output.dryRunLines(result.changes), stderr: [] }
-      : {
-          stdout: [
-            Message.msg`${Message.tag("Made public", "success")} ${Message.code(result.from)} is now ${Message.code(result.to)}`,
-          ],
-          stderr: Output.installHint(result),
-        },
+    Output.planText(result, () => ({
+      stdout: [
+        Message.msg`${Message.tag("Made public", "success")} ${Message.code(result.from)} is now ${Message.code(result.to)}`,
+      ],
+      stderr: Output.installHint(result),
+    })),
 });
 
 export const makePublic = Command.make(
@@ -77,9 +75,9 @@ export const makePublic = Command.make(
             usage: usage({ needsScope: true }),
           }).pipe(Effect.flatMap((scope) => workspace.planMakePublic(name, scope))),
         ),
-        listingAvailable(workspace.privatePackages),
+        Apply.listingAvailable(workspace.privatePackages),
         Effect.flatMap((plan) =>
-          applyPlan(plan, options).pipe(
+          Apply.applyPlan(plan, options).pipe(
             Effect.map((outcome): MakePublicResult =>
               MakePublicResult.cases.MadePublic.make({ ...outcome, from: plan.from, to: plan.to }),
             ),

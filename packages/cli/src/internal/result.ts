@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import * as RepoCliError from "../RepoCliError.ts";
-import { Change } from "./change.ts";
+import * as Change from "./change.ts";
 
 /**
  * The output contract: what `--json` prints. One envelope per run, success or
@@ -11,7 +11,7 @@ import { Change } from "./change.ts";
 /** What every command that applies a plan reports. */
 export const PlanOutcome = Schema.Struct({
   dryRun: Schema.Boolean,
-  changes: Schema.Array(Change),
+  changes: Schema.Array(Change.Change),
   /** Whether `vp install` ran afterwards. */
   installed: Schema.Boolean,
 });
@@ -22,9 +22,9 @@ export const Success = <Result extends Schema.Top>(result: Result) =>
 
 export const Failure = Schema.TaggedStruct("Failure", {
   /** Absent when the run failed before a command was chosen. */
-  command: Schema.optional(Schema.String),
+  command: Schema.optionalKey(Schema.String),
   /** Absent when the run failed before the repo root was found. */
-  root: Schema.optional(Schema.String),
+  root: Schema.optionalKey(Schema.String),
   message: Schema.String,
   error: RepoCliError.RepoCliError,
 });

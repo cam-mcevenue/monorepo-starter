@@ -6,7 +6,7 @@ import * as Message from "../../message.ts";
 import * as Output from "../../output.ts";
 import * as Prompt from "../../prompt.ts";
 import * as Result from "../../result.ts";
-import { applyPlan, listingAvailable } from "./apply.ts";
+import * as Apply from "./apply.ts";
 import * as Options from "./options.ts";
 
 export const RmResult = Schema.Union([
@@ -28,21 +28,19 @@ const text: Output.Text<RmResult> = RmResult.match({
     stderr: [],
   }),
   Removed: (result) =>
-    result.dryRun
-      ? { stdout: Output.dryRunLines(result.changes), stderr: [] }
-      : {
-          stdout: [
-            Message.msg`${Message.tag("Removed", "success")} ${Message.code(result.packageName)} at ${Message.path(result.packagePath)}`,
-          ],
-          stderr: [
-            ...(result.wasPublic
-              ? [
-                  Message.msg`${Message.tag("Note", "caution")} any release already on npm is untouched; deprecate it there if needed`,
-                ]
-              : []),
-            ...Output.installHint(result),
-          ],
-        },
+    Output.planText(result, () => ({
+      stdout: [
+        Message.msg`${Message.tag("Removed", "success")} ${Message.code(result.packageName)} at ${Message.path(result.packagePath)}`,
+      ],
+      stderr: [
+        ...(result.wasPublic
+          ? [
+              Message.msg`${Message.tag("Note", "caution")} any release already on npm is untouched; deprecate it there if needed`,
+            ]
+          : []),
+        ...Output.installHint(result),
+      ],
+    })),
 });
 
 export const rm = Command.make(
@@ -80,7 +78,7 @@ export const rm = Command.make(
       // Planned before asking, so a "yes" is never followed by a refusal.
       const plan = yield* workspace
         .planRemove(name)
-        .pipe(listingAvailable(workspace.removablePackages));
+        .pipe(Apply.listingAvailable(workspace.removablePackages));
       const target = { packageName: plan.packageName, packagePath: plan.packagePath };
       if (!options.yes && !options.dryRun) {
         const confirmed = yield* Prompt.ask(
@@ -96,7 +94,7 @@ export const rm = Command.make(
           return RmResult.cases.Aborted.make(target);
         }
       }
-      const outcome = yield* applyPlan(plan, options);
+      const outcome = yield* Apply.applyPlan(plan, options);
       return RmResult.cases.Removed.make({ ...outcome, ...target, wasPublic: plan.wasPublic });
     }).pipe(Output.command({ name: "pkg rm", result: RmResult, text })),
 ).pipe(

@@ -45,7 +45,10 @@ export const main = <RIn>(options: {
         ? Effect.void
         : json
           ? Output.fail(new RepoCliError.UsageError({ errors: help.errors }), {
-              command: help.commandPath.slice(1).join(" "),
+              // The path without the root's own name; none when the root itself failed.
+              ...(help.commandPath.length > 1
+                ? { command: help.commandPath.slice(1).join(" ") }
+                : {}),
               json,
             })
           : // Effect has printed the help and the errors.

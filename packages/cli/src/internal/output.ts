@@ -2,6 +2,7 @@ import { Cause, Console, Data, Effect, Exit, Option, Path, Runtime, Schema } fro
 import { CliOutput, Flag, GlobalFlag, TerminalCapabilities } from "effect/cli";
 import * as RepoCliError from "../RepoCliError.ts";
 import * as Workspace from "../Workspace.ts";
+import * as Change from "./change.ts";
 import * as Message from "./message.ts";
 import * as Result from "./result.ts";
 
@@ -21,10 +22,20 @@ export const Json = GlobalFlag.Setting("json")({
   ),
 });
 
-/** `--json` among the raw arguments, before any `--`: known even when they fail to parse. */
+/** The values Effect's boolean flags read as true, as in `--json=yes`. */
+const TRUE_VALUES: ReadonlySet<string> = new Set(["true", "1", "y", "yes", "on"]);
+
+/**
+ * `--json` among the raw arguments, before any `--`, read as the flag reads
+ * it: known even when the arguments fail to parse.
+ */
 export const jsonRequested = (args: ReadonlyArray<string>) => {
   const end = args.indexOf("--");
-  return (end === -1 ? args : args.slice(0, end)).includes("--json");
+  return (end === -1 ? args : args.slice(0, end)).some(
+    (arg) =>
+      arg === "--json" ||
+      (arg.startsWith("--json=") && TRUE_VALUES.has(arg.slice("--json=".length).toLowerCase())),
+  );
 };
 
 /** A failure already printed. `runMain` exits with its code and logs nothing more. */
@@ -80,6 +91,10 @@ export const fail = Effect.fnUntraced(function* (
     };
     yield* printJson(yield* Schema.encodeEffect(Result.Failure)(failure).pipe(Effect.orDie));
   } else {
+    // What sync wrote before finding problems is still the answer.
+    if (Schema.is(RepoCliError.OutOfSync)(error)) {
+      yield* printLines({ stdout: wroteLines(error.changes), stderr: [] }, relative);
+    }
     const { canColor } = yield* TerminalCapabilities.TerminalCapabilities;
     const heading = canColor ? "\x1b[1m\x1b[31mERROR\x1b[0m" : "ERROR";
     yield* Console.error(
@@ -131,19 +146,31 @@ export const command =
     });
 
 /** The text for a plan's dry run: what would change, one line per change. */
-export const dryRunLines = (changes: ReadonlyArray<Result.PlanOutcome["changes"][number]>) => [
+export const dryRunLines = (changes: ReadonlyArray<Change.Change>) => [
   Message.msg`${Message.tag("Dry run", "caution")} nothing written. Would:`,
-  ...changes.map((change) => {
-    switch (change._tag) {
-      case "Copy":
-        return Message.msg`  copy   ${Message.path(change.from)} -> ${Message.path(change.to)}`;
-      case "Remove":
-        return Message.msg`  ${Message.styled("remove", "danger")} ${Message.path(change.path)}`;
-      case "Write":
-        return Message.msg`  write  ${Message.path(change.path)}`;
-    }
-  }),
+  ...changes.map(
+    Change.Change.match({
+      Copy: ({ from, to }) => Message.msg`  copy   ${Message.path(from)} -> ${Message.path(to)}`,
+      Remove: ({ path }) =>
+        Message.msg`  ${Message.styled("remove", "danger")} ${Message.path(path)}`,
+      Write: ({ path }) => Message.msg`  write  ${Message.path(path)}`,
+    }),
+  ),
 ];
+
+/** One `[Wrote]` line per file a plan wrote. */
+export const wroteLines = (changes: ReadonlyArray<Change.Change>) =>
+  changes.flatMap((change) =>
+    change._tag === "Write"
+      ? [Message.msg`${Message.tag("Wrote", "success")} ${Message.path(change.path)}`]
+      : [],
+  );
+
+/** A result that applied a plan: its dry run, or under a real run what `done` says. */
+export const planText = (
+  result: { readonly dryRun: boolean; readonly changes: ReadonlyArray<Change.Change> },
+  done: () => Lines,
+): Lines => (result.dryRun ? { stdout: dryRunLines(result.changes), stderr: [] } : done());
 
 /** Commands that relink after applying: what is left to do when `--no-install` skipped it. */
 export const installHint = (outcome: Result.PlanOutcome): ReadonlyArray<Message.Message> =>

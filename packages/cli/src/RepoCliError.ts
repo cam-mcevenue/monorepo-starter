@@ -1,6 +1,6 @@
 import { Effect, Runtime, Schema, type PlatformError } from "effect";
 import { CliError } from "effect/cli";
-import { Change, Finding } from "./internal/change.ts";
+import * as Change from "./internal/change.ts";
 import * as Message from "./internal/message.ts";
 
 /**
@@ -12,6 +12,7 @@ import * as Message from "./internal/message.ts";
  *
  * Each error writes its sentence once, as `text`, which the CLI renders on a
  * terminal, plain in JSON, and relative to the repo root where it names a path.
+ * `message` is that text plain, with paths absolute, for logs and defects.
  */
 
 /** The file that marks the workspace root. */
@@ -42,6 +43,9 @@ export class UsageError extends Schema.TaggedError<UsageError, { readonly brand:
       "\n  ",
     );
   }
+  override get message() {
+    return Message.plain(this.text);
+  }
 }
 
 export class InvalidName extends Schema.TaggedError<
@@ -53,6 +57,9 @@ export class InvalidName extends Schema.TaggedError<
   }
   get text(): Message.Message {
     return Message.msg`${Message.code(this.input)} is not a valid package name — ${nameHint}`;
+  }
+  override get message() {
+    return Message.plain(this.text);
   }
 }
 
@@ -66,6 +73,9 @@ export class InvalidScope extends Schema.TaggedError<
   get text(): Message.Message {
     return Message.msg`${Message.code(this.input)} is not a valid npm scope — use a lowercase name such as ${Message.code("@your-org")}`;
   }
+  override get message() {
+    return Message.plain(this.text);
+  }
 }
 
 export class ConflictingFlags extends Schema.TaggedError<
@@ -77,6 +87,9 @@ export class ConflictingFlags extends Schema.TaggedError<
   }
   get text(): Message.Message {
     return Message.msg`Pass ${Message.join(this.flags.map(Message.code), " or ")}, not both`;
+  }
+  override get message() {
+    return Message.plain(this.text);
   }
 }
 
@@ -103,6 +116,9 @@ export class MissingInput extends Schema.TaggedError<
         : Message.msg`. Available: ${choices(this.available)}`;
     return Message.msg`${given}${offered}\n  ${Message.code(this.usage)}`;
   }
+  override get message() {
+    return Message.plain(this.text);
+  }
 }
 
 // 1: a complete command, refused by the repo.
@@ -117,6 +133,9 @@ export class NoWorkspaceRoot extends Schema.TaggedError<
   get text(): Message.Message {
     return Message.msg`Could not find ${Message.code(WORKSPACE_MARKER)} in ${Message.path(this.start)} or any parent directory`;
   }
+  override get message() {
+    return Message.plain(this.text);
+  }
 }
 
 export class UnknownTemplate extends Schema.TaggedError<
@@ -127,7 +146,10 @@ export class UnknownTemplate extends Schema.TaggedError<
     return 1;
   }
   get text(): Message.Message {
-    return Message.msg`Unknown this.template ${Message.code(this.template)}. Available: ${choices(this.available)}`;
+    return Message.msg`Unknown template ${Message.code(this.template)}. Available: ${choices(this.available)}`;
+  }
+  override get message() {
+    return Message.plain(this.text);
   }
 }
 
@@ -141,6 +163,9 @@ export class NothingToChoose extends Schema.TaggedError<
   }
   get text(): Message.Message {
     return Message.msg`No ${this.what} found`;
+  }
+  override get message() {
+    return Message.plain(this.text);
   }
 }
 
@@ -164,6 +189,9 @@ export class PackageNotFound extends Schema.TaggedError<
       ? Message.msg`${missing}, and there are none to choose from`
       : Message.msg`${missing}. Available: ${choices(this.available)}`;
   }
+  override get message() {
+    return Message.plain(this.text);
+  }
 }
 
 export class AlreadyExists extends Schema.TaggedError<
@@ -175,6 +203,9 @@ export class AlreadyExists extends Schema.TaggedError<
   }
   get text(): Message.Message {
     return Message.msg`${Message.path(this.dir)} already exists`;
+  }
+  override get message() {
+    return Message.plain(this.text);
   }
 }
 
@@ -188,6 +219,9 @@ export class ProtectedPackage extends Schema.TaggedError<
   }
   get text(): Message.Message {
     return Message.msg`${Message.path(this.dir)} is this CLI — delete it by hand if you really mean to`;
+  }
+  override get message() {
+    return Message.plain(this.text);
   }
 }
 
@@ -209,6 +243,9 @@ export class HasDependents extends Schema.TaggedError<
     );
     return Message.msg`${Message.code(this.packageName)} is still a dependency. Remove it from these first:\n${list}`;
   }
+  override get message() {
+    return Message.plain(this.text);
+  }
 }
 
 export class ScopeUnset extends Schema.TaggedError<ScopeUnset, { readonly brand: unique symbol }>()(
@@ -220,6 +257,9 @@ export class ScopeUnset extends Schema.TaggedError<ScopeUnset, { readonly brand:
   }
   get text(): Message.Message {
     return Message.msg`Set the npm scope first: pass ${Message.code("--npm-scope @your-scope")}, or add ${scopeSetting("@your-scope")}`;
+  }
+  override get message() {
+    return Message.plain(this.text);
   }
 }
 
@@ -234,6 +274,9 @@ export class ScopeMismatch extends Schema.TaggedError<
   get text(): Message.Message {
     return Message.msg`This repo's npm scope is ${Message.code(this.configured)}, not ${Message.code(this.given)}: drop ${Message.code("--npm-scope")}, or change ${scopeSetting(this.configured)}`;
   }
+  override get message() {
+    return Message.plain(this.text);
+  }
 }
 
 /** Raised by the planner; `make-public` reports it as a success that changes nothing. */
@@ -247,6 +290,9 @@ export class AlreadyPublic extends Schema.TaggedError<
   get text(): Message.Message {
     return Message.msg`${Message.path(this.dir)} is already public`;
   }
+  override get message() {
+    return Message.plain(this.text);
+  }
 }
 
 export class DependsOnPrivate extends Schema.TaggedError<
@@ -259,6 +305,9 @@ export class DependsOnPrivate extends Schema.TaggedError<
   get text(): Message.Message {
     return Message.msg`${Message.path(this.dir)} depends on private workspace packages, make them public first: ${choices(this.dependencies)}`;
   }
+  override get message() {
+    return Message.plain(this.text);
+  }
 }
 
 export class MissingName extends Schema.TaggedError<
@@ -270,6 +319,9 @@ export class MissingName extends Schema.TaggedError<
   }
   get text(): Message.Message {
     return Message.msg`${Message.path(this.path)} has no ${Message.code('"name"')} field`;
+  }
+  override get message() {
+    return Message.plain(this.text);
   }
 }
 
@@ -284,15 +336,18 @@ export class InvalidManifest extends Schema.TaggedError<
   get text(): Message.Message {
     return Message.msg`${Message.path(this.path)} is not a valid manifest: ${this.issue}`;
   }
+  override get message() {
+    return Message.plain(this.text);
+  }
 }
 
 /** `pkg sync` found problems: each finding, and what it wrote before finding them. */
 export class OutOfSync extends Schema.TaggedError<OutOfSync, { readonly brand: unique symbol }>()(
   "OutOfSync",
   {
-    findings: Schema.Array(Finding),
+    findings: Schema.Array(Change.Finding),
     /** Empty under `--check`, which writes nothing. */
-    changes: Schema.Array(Change),
+    changes: Schema.Array(Change.Change),
   },
 ) {
   override get [Runtime.errorExitCode]() {
@@ -300,25 +355,24 @@ export class OutOfSync extends Schema.TaggedError<OutOfSync, { readonly brand: u
   }
   /** `[file]: problem`, the ones sync can repair first, each pointing at the command that does. */
   get text(): Message.Message {
-    const line = (finding: Finding) =>
-      Message.msg`[${Message.path(finding.path)}]: ${finding.problem}`;
+    const line = (finding: Change.Finding) =>
+      Message.msg`[${Message.path(finding.path, "label")}]: ${finding.problem}`;
     const fixable = this.findings
       .filter((finding) => finding.fixable)
       .map((finding) => Message.msg`${line(finding)} (run ${Message.code("vpr cli pkg sync")})`);
     const byHand = this.findings.filter((finding) => !finding.fixable).map(line);
-    const wrote = this.changes.flatMap((change) =>
-      change._tag === "Write" ? [Message.msg`[Wrote] ${Message.path(change.path)}`] : [],
-    );
     const count = this.findings.length;
     return Message.join(
       [
-        ...wrote,
         ...fixable,
         ...byHand,
         Message.msg`${Message.code("pkg sync")}: ${count} problem${count === 1 ? "" : "s"} found`,
       ],
       "\n  ",
     );
+  }
+  override get message() {
+    return Message.plain(this.text);
   }
 }
 
@@ -340,6 +394,9 @@ export class FileSystemFailure extends Schema.TaggedError<
   get text(): Message.Message {
     return Message.msg`Failed to ${this.operation} ${Message.path(this.path)}: ${describe(this.cause)}`;
   }
+  override get message() {
+    return Message.plain(this.text);
+  }
 }
 
 export class ProcessFailure extends Schema.TaggedError<
@@ -358,6 +415,9 @@ export class ProcessFailure extends Schema.TaggedError<
       ? Message.msg`Failed to run ${Message.code(this.command)}: ${describe(this.cause)}`
       : Message.msg`${Message.code(this.command)} exited with ${this.exitCode}`;
   }
+  override get message() {
+    return Message.plain(this.text);
+  }
 }
 
 export class UnexpectedOutput extends Schema.TaggedError<
@@ -368,7 +428,10 @@ export class UnexpectedOutput extends Schema.TaggedError<
     return 3;
   }
   get text(): Message.Message {
-    return Message.msg`${Message.code(this.command)} printed unexpected this.output: ${this.output}`;
+    return Message.msg`${Message.code(this.command)} printed unexpected output: ${this.output}`;
+  }
+  override get message() {
+    return Message.plain(this.text);
   }
 }
 

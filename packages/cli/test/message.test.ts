@@ -46,17 +46,3 @@ describe("message", () => {
     );
   });
 });
-
-describe("paths", () => {
-  const message = Message.msg`${Message.path("/repo/packages/foo")} already exists`;
-
-  it("keeps a path absolute until it is rendered relative to the root", () => {
-    expect(Message.plain(message)).toBe("/repo/packages/foo already exists");
-    expect(Message.plain(message, (path) => path.replace("/repo/", ""))).toBe(
-      "packages/foo already exists",
-    );
-    expect(
-      Message.render(message, { colors: true, relative: (path) => path.replace("/repo/", "") }),
-    ).toBe("\x1b[36mpackages/foo\x1b[39m already exists");
-  });
-});

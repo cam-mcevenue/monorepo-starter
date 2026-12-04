@@ -18,7 +18,8 @@ import { TerminalCapabilities } from "effect/cli";
  * | `danger`  | a destructive step                           | red           |
  *
  * A path is kept absolute in the message and shown relative to the repo root
- * when rendered, styled as `code`; without a root it renders as given.
+ * when rendered, styled as `code` unless it says otherwise; without a root it
+ * renders as given.
  */
 
 export type Style = "code" | "label" | "success" | "caution" | "info" | "danger";
@@ -31,6 +32,7 @@ export interface Styled {
 /** An absolute path, shown relative to the repo root when rendered. */
 export interface PathPart {
   readonly path: string;
+  readonly style: Style;
 }
 
 type Part = string | Styled | PathPart;
@@ -54,7 +56,10 @@ const partsOf = (value: Value): ReadonlyArray<Part> =>
 export const styled = (text: string, style: Style): Styled => ({ text, style });
 
 /** An absolute path inside a sentence, shown relative to the repo root. */
-export const path = (absolute: string): PathPart => ({ path: absolute });
+export const path = (absolute: string, style: Style = "code"): PathPart => ({
+  path: absolute,
+  style,
+});
 
 /** A name, path, flag or setting inside a sentence. */
 export const code = (text: string): Styled => styled(text, "code");
@@ -93,8 +98,6 @@ const asGiven: Relative = (absolute) => absolute;
 
 const textOf = (part: Styled | PathPart, relative: Relative) =>
   "path" in part ? relative(part.path) : part.text;
-
-const styleOf = (part: Styled | PathPart): Style => ("path" in part ? "code" : part.style);
 
 export const plain = (message: Message, relative: Relative = asGiven): string =>
   message.parts.map((part) => (typeof part === "string" ? part : textOf(part, relative))).join("");
@@ -137,7 +140,7 @@ export const render = (
       if (!options.colors) {
         return text;
       }
-      const [open, close] = SGR[styleOf(part)];
+      const [open, close] = SGR[part.style];
       return `${open}${text}${close}`;
     })
     .join("");

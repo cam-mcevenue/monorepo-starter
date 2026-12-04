@@ -333,6 +333,51 @@ describe("pkg add --public", () => {
 });
 
 describe("pkg make-public", () => {
+  const madePublic: Plan.MakePublicPlan = {
+    steps: [Plan.Step.Write({ path: "/repo/packages/foo/package.json", contents: "{}" })],
+    findings: [],
+    from: "@repo/foo",
+    to: "@acme/foo",
+  };
+
+  it.effect("reports the rename, as text on stdout", () =>
+    Effect.gen(function* () {
+      const { applied, installs, workspace } = stub({
+        npmScope: "@acme",
+        overrides: { planMakePublic: () => Effect.succeed(madePublic) },
+      });
+      expect(yield* run(workspace, ["pkg", "make-public", "foo"])).toBe(0);
+      expect(yield* stdout).toEqual(["[Made public] @repo/foo is now @acme/foo"]);
+      expect(applied).toEqual([madePublic]);
+      expect(installs()).toBe(1);
+    }),
+  );
+
+  it.effect("reports the rename, as JSON", () =>
+    Effect.gen(function* () {
+      const { workspace } = stub({
+        npmScope: "@acme",
+        overrides: { planMakePublic: () => Effect.succeed(madePublic) },
+      });
+      expect(yield* run(workspace, ["pkg", "make-public", "foo", "--no-install", "--json"])).toBe(
+        0,
+      );
+      expect(yield* json).toEqual({
+        _tag: "Success",
+        command: "pkg make-public",
+        root,
+        result: {
+          _tag: "MadePublic",
+          dryRun: false,
+          changes: [{ _tag: "Write", path: "/repo/packages/foo/package.json" }],
+          installed: false,
+          from: "@repo/foo",
+          to: "@acme/foo",
+        },
+      });
+    }),
+  );
+
   it.effect("on a package that is already public, succeeds and changes nothing", () =>
     Effect.gen(function* () {
       const { applied, installs, workspace } = stub({
@@ -475,6 +520,19 @@ describe("pkg sync", () => {
     }),
   );
 
+  it.effect("a failure after writing keeps what it wrote on stdout", () =>
+    Effect.gen(function* () {
+      const byHand: Plan.Plan = {
+        steps: outOfSync.steps,
+        findings: [{ path: manifest, problem: { parts: ["needs a decision"] }, fixable: false }],
+      };
+      const { workspace } = stub({ overrides: { planSync: Effect.succeed(byHand) } });
+      expect(yield* run(workspace, ["pkg", "sync"])).toBe(1);
+      expect(yield* stdout).toEqual(["[Wrote] packages/foo/package.json"]);
+      expect((yield* stderr).join("\n")).toContain("[packages/foo/package.json]: needs a decision");
+    }),
+  );
+
   it.effect("--check --json carries the findings in the failure", () =>
     Effect.gen(function* () {
       const { workspace } = stub({ overrides: { planSync: Effect.succeed(outOfSync) } });
@@ -499,7 +557,7 @@ describe("pkg sync", () => {
       expect(yield* run(workspace, ["pkg", "sync", "--check", "--json"])).toBe(0);
       expect(yield* json).toMatchObject({
         _tag: "Success",
-        result: { dryRun: true, changes: [], installed: false },
+        result: { dryRun: true, changes: [] },
       });
     }),
   );
@@ -515,6 +573,40 @@ describe("a command line that doesn't parse", () => {
         command: "pkg rm",
         error: { _tag: "UsageError", errors: [{ _tag: "UnrecognizedOption", option: "--bogus" }] },
       });
+    }),
+  );
+
+  it.effect("at the root, under --json, names no command", () =>
+    Effect.gen(function* () {
+      const { workspace } = stub();
+      expect(yield* run(workspace, ["--bogus", "--json"])).toBe(2);
+      expect(yield* json).not.toHaveProperty("command");
+    }),
+  );
+
+  it.effect.each([
+    { flag: "--json", json: true },
+    { flag: "--json=true", json: true },
+    { flag: "--json=yes", json: true },
+    { flag: "--json=false", json: false },
+  ])("$flag means the same whether or not the command line parses", ({ flag, json: wanted }) =>
+    Effect.gen(function* () {
+      const { workspace } = stub();
+      const isJson = Effect.map(stdout, (lines) => lines.length > 0 && lines[0]?.startsWith("{"));
+      yield* run(workspace, ["pkg", "rm", "foo", "--dry-run", flag]);
+      expect(yield* isJson).toBe(wanted);
+      const before = (yield* stdout).length;
+      yield* run(workspace, ["pkg", "rm", "--bogus", flag]);
+      const after = (yield* stdout).slice(before);
+      expect(after.length > 0 && (after[0] ?? "").startsWith("{")).toBe(wanted);
+    }),
+  );
+
+  it.effect("ignores a --json after a bare --", () =>
+    Effect.gen(function* () {
+      const { workspace } = stub();
+      expect(yield* run(workspace, ["pkg", "rm", "--bogus", "--", "--json"])).toBe(2);
+      expect((yield* stdout).join("\n")).not.toContain('"_tag"');
     }),
   );
 

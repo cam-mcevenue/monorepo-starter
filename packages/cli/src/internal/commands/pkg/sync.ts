@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Effect, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
 import * as RepoCliError from "../../../RepoCliError.ts";
 import * as Workspace from "../../../Workspace.ts";
@@ -8,16 +8,15 @@ import * as Result from "../../result.ts";
 import { changesOf } from "./apply.ts";
 import * as Options from "./options.ts";
 
-/** `dryRun` is `--check`; sync never relinks, so `installed` is always false. */
-export const SyncResult = Result.PlanOutcome;
-export type SyncResult = Result.PlanOutcome;
+/** `dryRun` is `--check`. Sync never relinks, so it carries no `installed`. */
+export const SyncResult = Schema.Struct({
+  dryRun: Result.PlanOutcome.fields.dryRun,
+  changes: Result.PlanOutcome.fields.changes,
+});
+export interface SyncResult extends Schema.Schema.Type<typeof SyncResult> {}
 
 const text: Output.Text<SyncResult> = (result) => ({
-  stdout: result.changes.flatMap((change) =>
-    change._tag === "Write"
-      ? [Message.msg`${Message.tag("Wrote", "success")} ${Message.path(change.path)}`]
-      : [],
-  ),
+  stdout: Output.wroteLines(result.changes),
   stderr: [],
 });
 
@@ -49,7 +48,7 @@ export const sync = Command.make(
           changes,
         });
       }
-      return { dryRun: check, changes, installed: false } satisfies SyncResult;
+      return { dryRun: check, changes } satisfies SyncResult;
     }).pipe(Output.command({ name: "pkg sync", result: SyncResult, text })),
 ).pipe(
   Command.withDescription(

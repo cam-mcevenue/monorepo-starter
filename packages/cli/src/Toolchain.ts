@@ -1,4 +1,4 @@
-import { Context, Effect, Layer, Schema, Stdio, Stream } from "effect";
+import { Context, Effect, Layer, Schema, Stdio, Stream, type PlatformError } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import * as RepoCliError from "./RepoCliError.ts";
 
@@ -34,15 +34,22 @@ export const make = Effect.gen(function* () {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const stdio = yield* Stdio.Stdio;
 
-  /** Run to completion, failing on a non-zero exit. */
-  const run = Effect.fnUntraced(function* (command: ChildProcess.Command, label: string) {
-    const exitCode = yield* spawner
-      .exitCode(command)
-      .pipe(Effect.mapError((cause) => new RepoCliError.ProcessFailure({ command: label, cause })));
-    if (exitCode !== 0) {
-      return yield* new RepoCliError.ProcessFailure({ command: label, exitCode });
+  /** Wait for a process's exit code, failing when it can't run or exits non-zero. */
+  const completed = Effect.fnUntraced(function* <R>(
+    exitCode: Effect.Effect<number, PlatformError.PlatformError, R>,
+    label: string,
+  ) {
+    const code = yield* exitCode.pipe(
+      Effect.mapError((cause) => new RepoCliError.ProcessFailure({ command: label, cause })),
+    );
+    if (code !== 0) {
+      return yield* new RepoCliError.ProcessFailure({ command: label, exitCode: code });
     }
   });
+
+  /** Run to completion, failing on a non-zero exit. */
+  const run = (command: ChildProcess.Command, label: string) =>
+    completed(spawner.exitCode(command), label);
 
   const listMembers = Effect.fn("Toolchain.listMembers")(function* (root: string) {
     const args = ["ls", "-r", "--depth", "-1", "--json"];
@@ -67,22 +74,21 @@ export const make = Effect.gen(function* () {
 
   /** stdout carries the CLI's result, so the install's own output goes to stderr. */
   const install = Effect.fn("Toolchain.install")(function* (root: string) {
-    const command = "vp install";
-    const exitCode = yield* Effect.scoped(
-      Effect.gen(function* () {
-        const handle = yield* spawner.spawn(
-          ChildProcess.make("vp", ["install"], { cwd: root, stdout: "pipe", stderr: "inherit" }),
-        );
-        const [, code] = yield* Effect.all(
-          [Stream.run(handle.stdout, stdio.stderr({ endOnDone: false })), handle.exitCode],
-          { concurrency: 2 },
-        );
-        return code;
-      }),
-    ).pipe(Effect.mapError((cause) => new RepoCliError.ProcessFailure({ command, cause })));
-    if (exitCode !== 0) {
-      return yield* new RepoCliError.ProcessFailure({ command, exitCode });
-    }
+    yield* completed(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const handle = yield* spawner.spawn(
+            ChildProcess.make("vp", ["install"], { cwd: root, stdout: "pipe", stderr: "inherit" }),
+          );
+          const [, code] = yield* Effect.all(
+            [Stream.run(handle.stdout, stdio.stderr({ endOnDone: false })), handle.exitCode],
+            { concurrency: 2 },
+          );
+          return code;
+        }),
+      ),
+      "vp install",
+    );
   });
 
   return Toolchain.of({ listMembers, format, install });

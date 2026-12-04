@@ -19,14 +19,12 @@ export const AddResult = Schema.Struct({
 export interface AddResult extends Schema.Schema.Type<typeof AddResult> {}
 
 const text: Output.Text<AddResult> = (result) =>
-  result.dryRun
-    ? { stdout: Output.dryRunLines(result.changes), stderr: [] }
-    : {
-        stdout: [
-          Message.msg`${Message.tag("Created", "success")} ${result.visibility} package ${Message.code(result.packageName)} at ${Message.path(result.packagePath)} from the template -> ${Message.path(result.template)}`,
-        ],
-        stderr: Output.installHint(result),
-      };
+  Output.planText(result, () => ({
+    stdout: [
+      Message.msg`${Message.tag("Created", "success")} ${result.visibility} package ${Message.code(result.packageName)} at ${Message.path(result.packagePath)} from the template -> ${Message.path(result.template)}`,
+    ],
+    stderr: Output.installHint(result),
+  }));
 
 export const add = Command.make(
   "add",

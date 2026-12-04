@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Predicate, Runtime } from "effect";
+import { CliError } from "effect/cli";
 import * as RepoCliError from "@repo/cli/RepoCliError";
 
 /**
@@ -41,4 +42,63 @@ describe("RepoCliError", () => {
     const found = errorClasses.find((error) => error.name === name);
     expect(found && Runtime.getErrorExitCode(found.value.prototype)).toBe(code);
   });
+
+  /** One instance of every error, so each one's sentence is rendered at least once. */
+  const samples: Record<string, RepoCliError.RepoCliError> = {
+    UsageError: new RepoCliError.UsageError({
+      errors: [new CliError.UnrecognizedOption({ option: "--bogus", suggestions: [] })],
+    }),
+    InvalidName: new RepoCliError.InvalidName({ input: "Bad_Name" }),
+    InvalidScope: new RepoCliError.InvalidScope({ input: "Bad" }),
+    ConflictingFlags: new RepoCliError.ConflictingFlags({ flags: ["--public", "--private"] }),
+    MissingInput: new RepoCliError.MissingInput({
+      flags: ["--yes"],
+      usage: "vpr cli pkg rm x --yes",
+    }),
+    NoWorkspaceRoot: new RepoCliError.NoWorkspaceRoot({ start: "/tmp" }),
+    UnknownTemplate: new RepoCliError.UnknownTemplate({
+      template: "nope",
+      available: ["pkg-effect"],
+    }),
+    NothingToChoose: new RepoCliError.NothingToChoose({ what: "templates" }),
+    PackageNotFound: new RepoCliError.PackageNotFound({ dir: "/repo/packages/x" }),
+    AlreadyExists: new RepoCliError.AlreadyExists({ dir: "/repo/packages/x" }),
+    ProtectedPackage: new RepoCliError.ProtectedPackage({ dir: "/repo/packages/cli" }),
+    HasDependents: new RepoCliError.HasDependents({
+      packageName: "@repo/x",
+      dependents: [{ path: "/repo/packages/y/package.json", field: "dependencies" }],
+    }),
+    ScopeUnset: new RepoCliError.ScopeUnset(),
+    ScopeMismatch: new RepoCliError.ScopeMismatch({ configured: "@a", given: "@b" }),
+    AlreadyPublic: new RepoCliError.AlreadyPublic({ dir: "/repo/packages/x" }),
+    DependsOnPrivate: new RepoCliError.DependsOnPrivate({
+      dir: "/repo/packages/x",
+      dependencies: ["@repo/y"],
+    }),
+    MissingName: new RepoCliError.MissingName({ path: "/repo/packages/x/package.json" }),
+    InvalidManifest: new RepoCliError.InvalidManifest({ path: "/repo/package.json", issue: "bad" }),
+    OutOfSync: new RepoCliError.OutOfSync({
+      findings: [{ path: "/repo/packages/x/package.json", problem: "out of sync", fixable: true }],
+      changes: [],
+    }),
+    FileSystemFailure: new RepoCliError.FileSystemFailure({
+      operation: "read",
+      path: "/repo/x",
+      cause: new Error("denied"),
+    }),
+    ProcessFailure: new RepoCliError.ProcessFailure({ command: "vp install", exitCode: 1 }),
+    UnexpectedOutput: new RepoCliError.UnexpectedOutput({ command: "pnpm ls", output: "?" }),
+  };
+
+  it("has a sample of every error class", () => {
+    expect(Object.keys(samples).sort()).toEqual(errorClasses.map(({ name }) => name).sort());
+  });
+
+  it.each(Object.entries(samples))(
+    "%s renders a sentence, and its message is that sentence",
+    (_name, error) => {
+      expect(error.message).not.toBe("");
+      expect(error.message).not.toMatch(/\bthis\./);
+    },
+  );
 });

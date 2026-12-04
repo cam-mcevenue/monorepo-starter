@@ -2,18 +2,18 @@ import { Effect, Path, Schema } from "effect";
 import * as Plan from "../../../Plan.ts";
 import * as RepoCliError from "../../../RepoCliError.ts";
 import * as Workspace from "../../../Workspace.ts";
-import type { Change } from "../../change.ts";
+import type * as Change from "../../change.ts";
 import type * as Result from "../../result.ts";
 
 /** Carrying out a plan, and reporting it as a result does. */
 
 /** A plan's steps as a result reports them: file contents left out. */
-export const changesOf = (steps: ReadonlyArray<Plan.Step>): ReadonlyArray<Change> =>
+export const changesOf = (steps: ReadonlyArray<Plan.Step>): ReadonlyArray<Change.Change> =>
   steps.map((step) =>
     Plan.Step.$match(step, {
-      Copy: ({ from, to }): Change => ({ _tag: "Copy", from, to }),
-      Remove: ({ path }): Change => ({ _tag: "Remove", path }),
-      Write: ({ path }): Change => ({ _tag: "Write", path }),
+      Copy: ({ from, to }): Change.Change => ({ _tag: "Copy", from, to }),
+      Remove: ({ path }): Change.Change => ({ _tag: "Remove", path }),
+      Write: ({ path }): Change.Change => ({ _tag: "Write", path }),
     }),
   );
 
