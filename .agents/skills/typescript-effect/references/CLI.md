@@ -8,7 +8,8 @@ Build them with Effect's CLI module. For its API (commands, flags, arguments, he
 
 - Every input should be expressible as a flag or flag value. Do not require arrow keys, menus, or timed prompts.
 - If flags are missing, **then** fall back to interactive mode—not the other way around.
-- Prompt only when someone can answer: stdin and stdout are both terminals, and `--json` is off. Otherwise fail fast, as below.
+- Prompt only when someone can answer: stdin and stdout are both terminals, and `--no-input` wasn't given. Otherwise fail fast, as below.
+- `--no-input` is the one flag that turns prompts off. `--json` chooses the output only: a program reading stdout means stdout isn't a terminal, so it never sees a prompt, and a person at a terminal can still answer one and get JSON at the end. Agents and CI pass `--json --no-input`.
 
 **Bad:** `mycli deploy` → `? Which environment? (use arrow keys)`  
 **Good:** `mycli deploy --env staging`
@@ -117,7 +118,7 @@ Verified against Effect 4.1.4; confirm in the installed package's `src/` per the
 - **Errors**: every error is a `Schema.TaggedError` in one errors module, which also exports their union as a type and as a schema: the schema is `Failure.error`'s, and a test checks every error class is in it. As in Effect's own `CliError` module, the union's name ends in `Error` and each case is named for what happened (`NotFound`, `InvalidUsage`, `ProcessExited`).
   - Each class defines its sentence once as `text` (styled parts, paths kept absolute), sets `message` to that text plain, and sets `[Runtime.errorExitCode]`, which `NodeRuntime.runMain` exits with. Write each class out: a function that builds the classes loses their constructor types without a cast.
   - The entry point prints every failure from `text`, relativising paths and styling for the terminal, so `CliError.userMessage` isn't needed.
-- **Prompts**: ask only when `TerminalCapabilities.canPrompt` is true (stdin and stdout are terminals, and `TERM` isn't `dumb`), as Effect's own fallback prompts do. In JSON mode, provide `TerminalCapabilities` with `canPrompt: false`, built with `Layer.effect` from the current value, so every prompt checks one thing.
+- **Prompts**: ask only when `TerminalCapabilities.canPrompt` is true (stdin and stdout are terminals, and `TERM` isn't `dumb`) and `--no-input` wasn't given, as Effect's own fallback prompts do. Read `--no-input` from the raw arguments, like `--json` (see Parse failures): whether anyone can answer is settled before the command line is parsed. Register it as a `GlobalFlag.Setting` too, so the parser accepts it and help lists it.
   - `Flag.withFallbackPrompt` / `Argument.withFallbackPrompt` prompt for a missing value with no code of your own, but they run while the command line is parsed, before the handler, and fail with Effect's `MissingOption` when nobody can answer. Use them for a plain value. When a prompt should come after a check (refuse an unknown target before asking for more) or the failure should carry the corrected invocation and valid choices, prompt in the handler instead.
 - **Subprocess output**: spawn with `stdout: "pipe"` and run its stdout into stderr, `Stream.run(handle.stdout, stdio.stderr({ endOnDone: false }))`, alongside `handle.exitCode`. `"inherit"` would write into the CLI's stdout.
 - **Parse failures**: Effect parses global flags first but passes their values only to handlers, and a command line that fails to parse never reaches one. So the entry point checks the raw arguments for `--json` itself, the way the flag reads it (`--json`, or `--json=` one of `true`, `1`, `y`, `yes`, `on`), stopping at a bare `--`. In JSON mode it:
