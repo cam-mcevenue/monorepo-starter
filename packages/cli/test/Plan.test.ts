@@ -2,10 +2,11 @@ import { describe, expect, it, layer } from "@effect/vitest";
 import * as path from "node:path";
 import { NodePath } from "@effect/platform-node";
 import { Effect, Path, Schema } from "effect";
-import * as Manifest from "@repo/cli/internal/manifest";
-import * as Message from "@repo/cli/internal/message";
+import * as Manifest from "@repo/cli/Manifest";
+import * as Message from "@repo/cli/Message";
 import * as Model from "@repo/cli/Model";
 import * as Plan from "@repo/cli/Plan";
+import * as Snapshot from "@repo/cli/Snapshot";
 
 /**
  * Fixtures describe a workspace by paths under a root; planners see them
@@ -23,10 +24,10 @@ const run = <A>(effect: Effect.Effect<A, never, Path.Path>) =>
 /** A member whose decoded view matches its JSON, as loading would build it. */
 const member = (
   dir: string,
-  kind: Plan.Member["kind"],
+  kind: Snapshot.Member["kind"],
   json: Manifest.JsonObject,
   buildConfig: string | undefined,
-): Plan.Member => ({
+): Snapshot.Member => ({
   dir: at(dir),
   kind,
   json,
@@ -42,7 +43,7 @@ const buildConfigFragment = `{
 }
 `;
 
-const snapshot = (...members: ReadonlyArray<Plan.Member>): Plan.Snapshot => ({
+const snapshot = (...members: ReadonlyArray<Snapshot.Member>): Snapshot.Snapshot => ({
   root: ROOT,
   members: [
     member(
@@ -63,7 +64,7 @@ const snapshot = (...members: ReadonlyArray<Plan.Member>): Plan.Snapshot => ({
   },
 });
 
-const publicPackage = (dir: string, json: Manifest.JsonObject = {}): Plan.Member =>
+const publicPackage = (dir: string, json: Manifest.JsonObject = {}): Snapshot.Member =>
   member(
     dir,
     "package",
@@ -81,16 +82,16 @@ const plainFindings = (
     problem: Message.plain(finding.problem),
   }));
 
-const synced = (snap: Plan.Snapshot) => run(Plan.sync(snap));
+const synced = (snap: Snapshot.Snapshot) => run(Plan.sync(snap));
 
-const findingsOf = (snap: Plan.Snapshot) => plainFindings(synced(snap).findings);
+const findingsOf = (snap: Snapshot.Snapshot) => plainFindings(synced(snap).findings);
 
-const writes = (snap: Plan.Snapshot) =>
+const writes = (snap: Snapshot.Snapshot) =>
   synced(snap).steps.flatMap((step) =>
     step._tag === "Write" ? [{ ...step, path: fromRoot(step.path) }] : [],
   );
 
-const editedManifest = (snap: Plan.Snapshot, dir: string) => {
+const editedManifest = (snap: Snapshot.Snapshot, dir: string) => {
   const edit = writes(snap).find((e) => e.path === `${dir}/package.json`);
   return edit === undefined ? undefined : JSON.parse(edit.contents);
 };
@@ -102,15 +103,15 @@ describe("Plan.sync", () => {
     const at = (
       dir: string,
       json: Manifest.JsonObject,
-      kind: Plan.Member["kind"] = "package",
-    ): Plan.Member => ({
+      kind: Snapshot.Member["kind"] = "package",
+    ): Snapshot.Member => ({
       dir: dir === "" ? root : win.join(root, dir),
       kind,
       json,
       manifest: Schema.decodeSync(Manifest.Manifest)(json),
       buildConfig: kind === "root" ? undefined : buildConfigFragment,
     });
-    const snap: Plan.Snapshot = {
+    const snap: Snapshot.Snapshot = {
       root,
       members: [
         at(
@@ -243,7 +244,7 @@ describe("Plan.sync", () => {
     dir: string,
     json: Manifest.JsonObject = {},
     buildConfig?: string,
-  ): Plan.Member =>
+  ): Snapshot.Member =>
     member(
       dir,
       "package",
@@ -304,7 +305,7 @@ describe("Plan.sync", () => {
   });
 
   it("asks for monorepoSettings.npmScope only once a public package exists", () => {
-    const unscoped = (...members: ReadonlyArray<Plan.Member>): Plan.Snapshot => {
+    const unscoped = (...members: ReadonlyArray<Snapshot.Member>): Snapshot.Snapshot => {
       const base = snapshot(...members);
       return {
         ...base,
@@ -347,7 +348,7 @@ const workspaceOf = (
   const all: Record<string, Manifest.JsonObject | string> = { "package.json": root, ...files };
   const text = (contents: Manifest.JsonObject | string) =>
     typeof contents === "string" ? contents : `${JSON.stringify(contents, null, 2)}\n`;
-  const sources: Plan.Sources = new Map(
+  const sources: Snapshot.Sources = new Map(
     Object.entries(all).map(([file, contents]) => [at(file), text(contents)]),
   );
   const members = Object.entries(all).flatMap(([file, contents]) =>
@@ -362,7 +363,7 @@ const workspaceOf = (
         ]
       : [],
   );
-  const snap: Plan.Snapshot = { root: ROOT, members, fragments: snapshot().fragments };
+  const snap: Snapshot.Snapshot = { root: ROOT, members, fragments: snapshot().fragments };
   return { snapshot: snap, sources };
 };
 
@@ -393,7 +394,7 @@ layer(Path.layer)("Plan.makePublic", (it) => {
         "packages/app/src/main.ts": 'import "@repo/foo/Thing";\nimport "@repo/foo-extra";\n',
       });
 
-      const plan = yield* Plan.makePublic(snap, sources, name("foo"));
+      const plan = yield* Plan.makePublic({ snapshot: snap, sources: sources, name: name("foo") });
 
       expect(plan).toMatchObject({ from: "@repo/foo", to: "@acme/foo" });
       const manifest = writtenJson(plan, "packages/foo/package.json");
@@ -422,15 +423,23 @@ layer(Path.layer)("Plan.makePublic", (it) => {
         { name: "monorepo", private: true },
       );
       const noScope = yield* Effect.flip(
-        Plan.makePublic(unscoped.snapshot, unscoped.sources, name("foo")),
+        Plan.makePublic({
+          snapshot: unscoped.snapshot,
+          sources: unscoped.sources,
+          name: name("foo"),
+        }),
       );
       expect(noScope._tag).toBe("ScopeUnset");
 
       const published = workspaceOf({ "packages/foo/package.json": { name: "@acme/foo" } });
       const already = yield* Effect.flip(
-        Plan.makePublic(published.snapshot, published.sources, name("foo")),
+        Plan.makePublic({
+          snapshot: published.snapshot,
+          sources: published.sources,
+          name: name("foo"),
+        }),
       );
-      expect(already).toMatchObject({ _tag: "AlreadyPublic", dir: "packages/foo" });
+      expect(already).toMatchObject({ _tag: "RefusedAlreadyPublic", dir: at("packages/foo") });
 
       const withPrivateDeps = workspaceOf({
         "packages/foo/package.json": {
@@ -443,7 +452,11 @@ layer(Path.layer)("Plan.makePublic", (it) => {
         "packages/b/package.json": { name: "@repo/b", private: true },
       });
       const blocked = yield* Effect.flip(
-        Plan.makePublic(withPrivateDeps.snapshot, withPrivateDeps.sources, name("foo")),
+        Plan.makePublic({
+          snapshot: withPrivateDeps.snapshot,
+          sources: withPrivateDeps.sources,
+          name: name("foo"),
+        }),
       );
       expect(blocked).toMatchObject({
         _tag: "DependsOnPrivate",
@@ -454,7 +467,7 @@ layer(Path.layer)("Plan.makePublic", (it) => {
 });
 
 layer(Path.layer)("Plan.create", (it) => {
-  const template: Plan.Template = {
+  const template: Snapshot.Template = {
     name: "pkg-lib",
     dir: "/repo/packages/cli/templates/pkg-lib",
     files: new Map([
@@ -469,7 +482,12 @@ layer(Path.layer)("Plan.create", (it) => {
   it.effect("private: copies, prunes, then repoints the name and the extends", () =>
     Effect.gen(function* () {
       const { snapshot: snap } = workspaceOf({});
-      const plan = yield* Plan.create(snap, template, name("widget"), "private");
+      const plan = yield* Plan.create({
+        snapshot: snap,
+        template,
+        name: name("widget"),
+        visibility: "private",
+      });
 
       expect(plan).toMatchObject({
         packageName: "@repo/widget",
@@ -493,7 +511,12 @@ layer(Path.layer)("Plan.create", (it) => {
   it.effect("public: names the copy into the scope and gives it a build config", () =>
     Effect.gen(function* () {
       const { snapshot: snap } = workspaceOf({});
-      const plan = yield* Plan.create(snap, template, name("widget"), "public");
+      const plan = yield* Plan.create({
+        snapshot: snap,
+        template,
+        name: name("widget"),
+        visibility: "public",
+      });
 
       expect(plan.packageName).toBe("@acme/widget");
       const manifest = writtenJson(plan, "packages/widget/package.json");
@@ -508,13 +531,23 @@ layer(Path.layer)("Plan.create", (it) => {
     Effect.gen(function* () {
       const taken = workspaceOf({ "packages/widget/package.json": { name: "@repo/widget" } });
       const exists = yield* Effect.flip(
-        Plan.create(taken.snapshot, template, name("widget"), "private"),
+        Plan.create({
+          snapshot: taken.snapshot,
+          template,
+          name: name("widget"),
+          visibility: "private",
+        }),
       );
       expect(exists._tag).toBe("AlreadyExists");
 
       const unscoped = workspaceOf({}, { name: "monorepo", private: true });
       const noScope = yield* Effect.flip(
-        Plan.create(unscoped.snapshot, template, name("widget"), "public"),
+        Plan.create({
+          snapshot: unscoped.snapshot,
+          template,
+          name: name("widget"),
+          visibility: "public",
+        }),
       );
       expect(noScope._tag).toBe("ScopeUnset");
     }),
@@ -536,17 +569,17 @@ layer(Path.layer)("Plan.remove", (it) => {
           peerDependencies: { "@acme/foo": "workspace:*" },
         },
       });
-      const refused = yield* Effect.flip(Plan.remove(snap, name("foo")));
+      const refused = yield* Effect.flip(Plan.remove({ snapshot: snap, name: name("foo") }));
       expect(refused).toMatchObject({
         _tag: "HasDependents",
         packageName: "@acme/foo",
         dependents: [
-          "packages/app/package.json (devDependencies)",
-          "packages/lib/package.json (peerDependencies)",
+          { path: at("packages/app/package.json"), field: "devDependencies" },
+          { path: at("packages/lib/package.json"), field: "peerDependencies" },
         ],
       });
 
-      const plan = yield* Plan.remove(snap, name("app"));
+      const plan = yield* Plan.remove({ snapshot: snap, name: name("app") });
       expect(plan).toMatchObject({ packageName: "@repo/app", wasPublic: false });
       expect(plan.steps[0]).toEqual({ _tag: "Remove", path: at("packages/app") });
     }),
@@ -555,8 +588,12 @@ layer(Path.layer)("Plan.remove", (it) => {
   it.effect("refuses the CLI itself, and a directory that is not a member", () =>
     Effect.gen(function* () {
       const { snapshot: snap } = workspaceOf({});
-      expect((yield* Effect.flip(Plan.remove(snap, name("cli"))))._tag).toBe("ProtectedPackage");
-      expect((yield* Effect.flip(Plan.remove(snap, name("ghost"))))._tag).toBe("PackageNotFound");
+      expect((yield* Effect.flip(Plan.remove({ snapshot: snap, name: name("cli") })))._tag).toBe(
+        "ProtectedPackage",
+      );
+      expect((yield* Effect.flip(Plan.remove({ snapshot: snap, name: name("ghost") })))._tag).toBe(
+        "PackageNotFound",
+      );
     }),
   );
 });
@@ -575,7 +612,12 @@ layer(Path.layer)("a scope given for a repo that has none", (it) => {
         { "packages/foo/package.json": { name: "@repo/foo", private: true } },
         unscopedRoot,
       );
-      const plan = yield* Plan.makePublic(snap, sources, name("foo"), scope);
+      const plan = yield* Plan.makePublic({
+        snapshot: snap,
+        sources: sources,
+        name: name("foo"),
+        scope,
+      });
       expect(plan.to).toBe("@given/foo");
       // The root script names the package, so the rename rewrote the root too.
       expect(writtenJson(plan, "package.json")).toEqual({
@@ -590,13 +632,19 @@ layer(Path.layer)("a scope given for a repo that has none", (it) => {
   it.effect("add names the package into it, and records it", () =>
     Effect.gen(function* () {
       const { snapshot: snap } = workspaceOf({}, { name: "monorepo", private: true });
-      const template: Plan.Template = {
+      const template: Snapshot.Template = {
         name: "pkg-lib",
         dir: "/repo/packages/cli/templates/pkg-lib",
         files: new Map([["package.json", '{ "name": "@repo/template", "private": true }']]),
         pruned: [],
       };
-      const plan = yield* Plan.create(snap, template, name("widget"), "public", scope);
+      const plan = yield* Plan.create({
+        snapshot: snap,
+        template,
+        name: name("widget"),
+        visibility: "public",
+        scope,
+      });
       expect(plan.packageName).toBe("@given/widget");
       expect(writtenJson(plan, "package.json").monorepoSettings).toEqual({ npmScope: "@given" });
     }),
@@ -607,7 +655,9 @@ layer(Path.layer)("a scope given for a repo that has none", (it) => {
       const { snapshot: snap, sources } = workspaceOf({
         "packages/foo/package.json": { name: "@repo/foo", private: true },
       });
-      const error = yield* Effect.flip(Plan.makePublic(snap, sources, name("foo"), scope));
+      const error = yield* Effect.flip(
+        Plan.makePublic({ snapshot: snap, sources: sources, name: name("foo"), scope }),
+      );
       expect(error).toMatchObject({ _tag: "ScopeMismatch", configured: "@acme", given: "@given" });
     }),
   );

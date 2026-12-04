@@ -1,0 +1,104 @@
+import { Effect, Path, Schema } from "effect";
+import { Command, Flag } from "effect/cli";
+import * as Model from "../../../Model.ts";
+import * as Plan from "../../../Plan.ts";
+import * as Workspace from "../../../Workspace.ts";
+import * as Message from "../../../Message.ts";
+import * as Interaction from "../../interaction.ts";
+import * as Output from "../../output.ts";
+import * as Prompt from "../../prompt.ts";
+import * as Result from "../../result.ts";
+import * as Apply from "./apply.ts";
+import * as Options from "./options.ts";
+
+export const RmResult = Schema.Union([
+  Schema.TaggedStruct("Removed", {
+    ...Result.PlanOutcome.fields,
+    ...Plan.PackageTarget.fields,
+    /** A public package may also be on npm, which removing it here leaves untouched. */
+    wasPublic: Schema.Boolean,
+  }),
+  /** Declined at the confirmation prompt: nothing was deleted. */
+  Schema.TaggedStruct("Aborted", Plan.PackageTarget.fields),
+]).pipe(Schema.toTaggedUnion("_tag"));
+export type RmResult = typeof RmResult.Type;
+
+const text: Output.Text<RmResult> = RmResult.match({
+  Aborted: () => ({
+    stdout: [Message.msg`${Message.tag("Aborted", "caution")} nothing deleted`],
+    stderr: [],
+  }),
+  Removed: (result) =>
+    Output.planText(result, () => ({
+      stdout: [
+        Message.msg`${Message.tag("Removed", "success")} ${Message.code(result.packageName)} at ${Message.path(result.packagePath)}`,
+      ],
+      stderr: [
+        ...(result.wasPublic
+          ? [
+              Message.msg`${Message.tag("Note", "caution")} any release already on npm is untouched; deprecate it there if needed`,
+            ]
+          : []),
+        ...Output.installHint(result),
+      ],
+    })),
+});
+
+export const rm = Command.make(
+  "rm",
+  {
+    name: Options.nameArgument,
+    yes: Flag.Boolean("yes").pipe(
+      Flag.withDescription("Skip the confirmation prompt"),
+      Flag.withAlias("y"),
+      Flag.withDefault(false),
+    ),
+    dryRun: Options.dryRunFlag,
+    install: Options.installFlag,
+  },
+  (options) =>
+    Effect.gen(function* () {
+      const workspace = yield* Workspace.Workspace;
+      const path = yield* Path.Path;
+      const usage = Options.usage({
+        command: "rm",
+        name: options.name,
+        parts: ["--yes"],
+        apply: options,
+      });
+      const name = yield* Model.decodePackageName(
+        yield* Prompt.resolveChoice({
+          provided: options.name,
+          flag: "<name>",
+          message: "Which package?",
+          choices: workspace.removablePackages,
+          what: "removable packages in packages/",
+          usage,
+        }),
+      );
+
+      // Planned before asking, so a "yes" is never followed by a refusal.
+      const plan = yield* workspace
+        .planRemove(name)
+        .pipe(Apply.listingAvailable(workspace.removablePackages));
+      const target = { packageName: plan.packageName, packagePath: plan.packagePath };
+      if (!options.yes && !options.dryRun) {
+        const interaction = yield* Interaction.Interaction;
+        const confirmed = yield* interaction.confirm({
+          message: `Delete ${plan.packageName} (${path.relative(workspace.root, plan.packagePath)})?`,
+          unanswerable: { flags: ["--yes"], usage },
+        });
+        if (!confirmed) {
+          return RmResult.cases.Aborted.make(target);
+        }
+      }
+      const outcome = yield* Apply.applyPlan(plan, options);
+      return RmResult.cases.Removed.make({ ...outcome, ...target, wasPublic: plan.wasPublic });
+    }).pipe(Output.command({ name: "pkg rm", result: RmResult, text })),
+).pipe(
+  Command.withDescription("Delete a package in packages/ that nothing depends on"),
+  Options.examples([
+    { args: "widget --yes", description: "Delete without the confirmation prompt" },
+    { args: "widget --dry-run", description: "Show what would be removed, and remove nothing" },
+  ]),
+);

@@ -1,0 +1,104 @@
+import { Effect, Option, Schema } from "effect";
+import { Command } from "effect/cli";
+import * as Model from "../../../Model.ts";
+import * as Workspace from "../../../Workspace.ts";
+import * as Message from "../../../Message.ts";
+import * as Output from "../../output.ts";
+import * as Prompt from "../../prompt.ts";
+import * as Result from "../../result.ts";
+import * as Apply from "./apply.ts";
+import * as Options from "./options.ts";
+
+export const MakePublicResult = Schema.Union([
+  Schema.TaggedStruct("MadePublic", {
+    ...Result.PlanOutcome.fields,
+    from: Schema.String,
+    to: Schema.String,
+  }),
+  /** Where a retry lands after a success: the planner refused, but nothing is left to do. */
+  Schema.TaggedStruct("AlreadyPublic", { path: Schema.String }),
+]).pipe(Schema.toTaggedUnion("_tag"));
+export type MakePublicResult = typeof MakePublicResult.Type;
+
+const text: Output.Text<MakePublicResult> = MakePublicResult.match({
+  AlreadyPublic: ({ path }) => ({
+    stdout: [
+      Message.msg`${Message.tag("Already public", "info")} ${Message.path(path)}; nothing to change`,
+    ],
+    stderr: [],
+  }),
+  MadePublic: (result) =>
+    Output.planText(result, () => ({
+      stdout: [
+        Message.msg`${Message.tag("Made public", "success")} ${Message.code(result.from)} is now ${Message.code(result.to)}`,
+      ],
+      stderr: Output.installHint(result),
+    })),
+});
+
+export const makePublic = Command.make(
+  "make-public",
+  {
+    name: Options.nameArgument,
+    npmScope: Options.npmScopeFlag,
+    dryRun: Options.dryRunFlag,
+    install: Options.installFlag,
+  },
+  (options) =>
+    Effect.gen(function* () {
+      const workspace = yield* Workspace.Workspace;
+      const usage = ({ needsScope }: { readonly needsScope: boolean }) =>
+        Options.usage({
+          command: "make-public",
+          name: options.name,
+          parts: [Options.scopeFlag({ provided: options.npmScope, needsScope })],
+          apply: options,
+        });
+      const name = yield* Model.decodePackageName(
+        yield* Prompt.resolveChoice({
+          provided: options.name,
+          flag: "<name>",
+          message: "Which package?",
+          choices: workspace.privatePackages,
+          what: "private packages in packages/",
+          usage: usage({ needsScope: false }),
+        }),
+      );
+      // Plan before asking for a scope, so an unknown or already public package
+      // is reported first; ask only when the planner says the repo needs one.
+      const given = Option.isSome(options.npmScope)
+        ? yield* Model.decodeNpmScope(options.npmScope.value)
+        : undefined;
+      return yield* workspace.planMakePublic({ name, scope: given }).pipe(
+        Effect.catchTag("ScopeUnset", () =>
+          Prompt.resolveScope({
+            provided: options.npmScope,
+            usage: usage({ needsScope: true }),
+          }).pipe(Effect.flatMap((scope) => workspace.planMakePublic({ name, scope }))),
+        ),
+        Apply.listingAvailable(workspace.privatePackages),
+        Effect.flatMap((plan) =>
+          Apply.applyPlan(plan, options).pipe(
+            Effect.map((outcome): MakePublicResult =>
+              MakePublicResult.cases.MadePublic.make({ ...outcome, from: plan.from, to: plan.to }),
+            ),
+          ),
+        ),
+        Effect.catchTag("RefusedAlreadyPublic", ({ dir }) =>
+          Effect.succeed<MakePublicResult>(
+            MakePublicResult.cases.AlreadyPublic.make({ path: dir }),
+          ),
+        ),
+      );
+    }).pipe(Output.command({ name: "pkg make-public", result: MakePublicResult, text })),
+).pipe(
+  Command.withDescription("Make a private package in packages/ publishable to npm"),
+  Options.examples([
+    { args: "widget", description: "Publish under the repo's npm scope" },
+    {
+      args: "widget --npm-scope @acme",
+      description: "Publish, setting the repo's scope if it has none",
+    },
+    { args: "widget --dry-run", description: "Show what would change, and change nothing" },
+  ]),
+);

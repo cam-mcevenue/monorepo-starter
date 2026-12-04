@@ -10,11 +10,34 @@ import type { OxlintConfig } from "vite-plus/lint";
  */
 export default {
   extends: [recommended],
+  // Added to the preset's own plugins, which it keeps.
+  plugins: ["import"],
   jsPlugins: [{ name: "vite-plus", specifier: "vite-plus/oxlint-plugin" }],
   rules: {
     "vite-plus/prefer-vite-plus-imports": "error",
     // Owned here rather than in tsconfig: this is what Oxlint reads.
     "effecttsgo/effect-fn-opportunity": "error",
+    // Modules never import each other in a cycle, inside a package or across packages.
+    "import/no-cycle": "error",
   },
+  overrides: [
+    {
+      // A test reaches a package by its name, so the `exports` map holds for it too.
+      files: ["**/test/**/*.ts", "**/*.test.ts"],
+      rules: {
+        "no-restricted-imports": [
+          "error",
+          {
+            patterns: [
+              {
+                regex: "^\\.{1,2}/(?:[^/]+/)*src(?:/|$)",
+                message: "Import the package by its name and public modules, not a path into src/.",
+              },
+            ],
+          },
+        ],
+      },
+    },
+  ],
   options: { typeAware: true, typeCheck: true },
 } satisfies OxlintConfig;

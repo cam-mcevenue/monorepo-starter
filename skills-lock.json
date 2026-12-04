@@ -365,8 +365,8 @@
       "sourceType": "github"
     },
     "typescript-effect": {
-      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
-      "computedHash": "cfab5c682cc4a8123612ac954d0b693c5f56738818292e0ce31f2e54c3e41ed3",
+      "commit": "c05044292039c79ff1413c461e9c533d54d3013e",
+      "computedHash": "c807a0df267761b0be32b920c110955534a28929b3f1284584dafad44f50eb8d",
       "skillPath": "skills/stack-typescript/typescript-effect/SKILL.md",
       "source": "cam-mcevenue/skills",
       "sourceType": "github"

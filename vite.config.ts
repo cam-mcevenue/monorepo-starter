@@ -1,16 +1,7 @@
 import { defineConfig } from "vite-plus";
-import * as path from "node:path";
 import lint from "./oxlint.config.ts";
 
 export default defineConfig({
-  resolve: {
-    alias: [
-      {
-        find: /^@repo\/cli\/(.*)$/,
-        replacement: path.resolve(import.meta.dirname, "packages/cli/src/$1.ts"),
-      },
-    ],
-  },
   fmt: {
     ignorePatterns: ["**/*.md"],
   },

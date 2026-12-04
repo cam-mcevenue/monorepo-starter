@@ -1,7 +1,7 @@
 import { NodeServices } from "@effect/platform-node";
 import { describe, expect, layer } from "@effect/vitest";
-import { Effect, FileSystem, Layer, Path } from "effect";
-import type { JsonObject } from "@repo/cli/internal/manifest";
+import { Effect, FileSystem, Layer, Path, Ref } from "effect";
+import type { JsonObject } from "@repo/cli/Manifest";
 import * as Model from "@repo/cli/Model";
 import * as Plan from "@repo/cli/Plan";
 import * as Toolchain from "@repo/cli/Toolchain";
@@ -36,13 +36,32 @@ const fixture = Effect.fnUntraced(function* (files: Record<string, JsonObject | 
   return { root, memberDirs };
 });
 
-const fakeToolchain = (memberDirs: ReadonlyArray<string>, formatted: Array<string>) =>
+/** What the fake toolchain saw: the files it formatted, and how often members were listed. */
+interface Observed {
+  readonly formatted: Ref.Ref<ReadonlyArray<string>>;
+  readonly listed: Ref.Ref<number>;
+}
+
+const makeObserved = Effect.gen(function* () {
+  return {
+    formatted: yield* Ref.make<ReadonlyArray<string>>([]),
+    listed: yield* Ref.make(0),
+  } satisfies Observed;
+});
+
+const fakeToolchain = (options: {
+  readonly memberDirs: ReadonlyArray<string>;
+  readonly observed: Observed;
+}) =>
   Layer.succeed(
     Toolchain.Toolchain,
     Toolchain.Toolchain.of({
       listMembers: (root) =>
-        Effect.succeed(memberDirs.map((dir) => (dir === "." ? root : `${root}/${dir}`))),
-      format: (_root, files) => Effect.sync(() => void formatted.push(...files)),
+        Ref.update(options.observed.listed, (count) => count + 1).pipe(
+          Effect.as(options.memberDirs.map((dir) => (dir === "." ? root : `${root}/${dir}`))),
+        ),
+      format: (_root, files) =>
+        Ref.update(options.observed.formatted, (formatted) => [...formatted, ...files]),
       install: () => Effect.void,
     }),
   );
@@ -51,14 +70,15 @@ const fakeToolchain = (memberDirs: ReadonlyArray<string>, formatted: Array<strin
 const inWorkspace = Effect.fnUntraced(function* <A, E, R>(
   files: Record<string, JsonObject | string>,
   use: (workspace: Workspace.Service, root: string) => Effect.Effect<A, E, R>,
-  formatted: Array<string> = [],
+  options: { readonly observed?: Observed } = {},
 ) {
   const { root, memberDirs } = yield* fixture(files);
+  const observed = options.observed ?? (yield* makeObserved);
   return yield* Effect.gen(function* () {
     return yield* use(yield* Workspace.Workspace, root);
   }).pipe(
     Effect.provide(
-      Workspace.layerAt(root).pipe(Layer.provide(fakeToolchain(memberDirs, formatted))),
+      Workspace.layerAt(root).pipe(Layer.provide(fakeToolchain({ memberDirs, observed }))),
     ),
   );
 });
@@ -77,7 +97,7 @@ layer(NodeServices.layer)("Workspace", (it) => {
   describe("planSync and apply", () => {
     it.effect("applies the plan, formats what it wrote, and a second plan is empty", () =>
       Effect.gen(function* () {
-        const formatted: Array<string> = [];
+        const observed = yield* makeObserved;
         yield* inWorkspace(
           {
             "packages/foo/package.json": {
@@ -92,14 +112,36 @@ layer(NodeServices.layer)("Workspace", (it) => {
             Effect.gen(function* () {
               const written = yield* workspace.apply(yield* workspace.planSync);
               expect(written).toContain(`${workspace.root}/packages/foo/tsconfig.build.json`);
-              expect(formatted).toEqual(written);
+              expect(yield* Ref.get(observed.formatted)).toEqual(written);
               expect(yield* read(root, "packages/foo/tsconfig.build.json")).toContain(
                 '{ "path": "../bar/tsconfig.build.json" }',
               );
               expect(yield* read(root, "packages/bar/tsconfig.build.json")).toContain("// keep me");
               expect((yield* workspace.planSync).steps).toEqual([]);
             }),
-          formatted,
+          { observed },
+        );
+      }),
+    );
+  });
+
+  describe("reading the workspace", () => {
+    it.effect("lists its members once per command, and again after writing", () =>
+      Effect.gen(function* () {
+        const observed = yield* makeObserved;
+        yield* inWorkspace(
+          { "packages/foo/package.json": { name: "@acme/foo", private: true } },
+          (workspace) =>
+            Effect.gen(function* () {
+              yield* workspace.npmScope;
+              yield* workspace.privatePackages;
+              const plan = yield* workspace.planSync;
+              expect(yield* Ref.get(observed.listed)).toBe(1);
+              yield* workspace.apply(plan);
+              yield* workspace.planSync;
+              expect(yield* Ref.get(observed.listed)).toBe(2);
+            }),
+          { observed },
         );
       }),
     );
@@ -110,11 +152,11 @@ layer(NodeServices.layer)("Workspace", (it) => {
       inWorkspace({}, (workspace, root) =>
         Effect.gen(function* () {
           const template = yield* workspace.template("pkg-effect");
-          const plan = yield* workspace.planCreate(
+          const plan = yield* workspace.planCreate({
             template,
-            Model.PackageName.make("widget"),
-            "public",
-          );
+            name: Model.PackageName.make("widget"),
+            visibility: "public",
+          });
           yield* workspace.apply(plan);
 
           expect(plan.packageName).toBe("@acme/widget");
@@ -140,7 +182,11 @@ layer(NodeServices.layer)("Workspace", (it) => {
           Effect.gen(function* () {
             const template = yield* workspace.template("pkg-effect");
             return yield* Effect.flip(
-              workspace.planCreate(template, Model.PackageName.make("widget"), "private"),
+              workspace.planCreate({
+                template,
+                name: Model.PackageName.make("widget"),
+                visibility: "private",
+              }),
             );
           }),
         );
@@ -164,7 +210,7 @@ layer(NodeServices.layer)("Workspace", (it) => {
   describe("apply", () => {
     it.effect("removes a copied directory again when a later step fails", () =>
       Effect.gen(function* () {
-        const formatted: Array<string> = [];
+        const observed = yield* makeObserved;
         yield* inWorkspace(
           { "seed/package.json": { name: "seed" } },
           (workspace, root) =>
@@ -179,11 +225,11 @@ layer(NodeServices.layer)("Workspace", (it) => {
                   findings: [],
                 }),
               );
-              expect(failure._tag).toBe("FileSystemFailure");
+              expect(failure._tag).toBe("FileSystemFailed");
               expect(yield* exists(root, "packages/copy")).toBe(false);
-              expect(formatted).toEqual([]);
+              expect(yield* Ref.get(observed.formatted)).toEqual([]);
             }),
-          formatted,
+          { observed },
         );
       }),
     );
