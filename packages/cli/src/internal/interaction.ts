@@ -1,6 +1,7 @@
 import { Context, Effect, FileSystem, Layer, Path, Terminal } from "effect";
-import { Prompt, TerminalCapabilities } from "effect/cli";
+import { Flag, GlobalFlag, Prompt, TerminalCapabilities } from "effect/cli";
 import * as RepoCliError from "../RepoCliError.ts";
+import * as Args from "./args.ts";
 
 /**
  * The capability to ask the person running the CLI for something. Commands
@@ -41,6 +42,21 @@ export interface Service {
 
 export class Interaction extends Context.Service<Interaction, Service>()("@repo/cli/Interaction") {}
 
+/**
+ * `--no-input`: never prompt; a question fails with `MissingInput` naming the
+ * flag to pass. The one flag that decides prompting, whatever the output
+ * (`--json` only chooses the format). Read from the raw arguments
+ * (`Args.read`), since whether anyone can answer is settled before the
+ * command line is parsed; this registration lets the parser accept it and
+ * help list it.
+ */
+export const NoInput = GlobalFlag.Setting(Args.NO_INPUT_FLAG)({
+  flag: Flag.Boolean(Args.NO_INPUT_FLAG).pipe(
+    Flag.withDescription("Never prompt: fail naming the flag to pass instead (for agents and CI)"),
+    Flag.withDefault(false),
+  ),
+});
+
 /** Effect's prompts, with Ctrl-C as `Cancelled`. */
 const interactive = Layer.effect(
   Interaction,
@@ -52,19 +68,30 @@ const interactive = Layer.effect(
         Effect.mapError(() => new RepoCliError.Cancelled()),
       );
     return Interaction.of({
-      select: (options) =>
-        run(
+      select: Effect.fn("Interaction.select")(function* <A>(options: {
+        readonly message: string;
+        readonly choices: ReadonlyArray<Choice<A>>;
+      }) {
+        return yield* run(
           Prompt.Select({
             message: options.message,
             choices: options.choices.map(({ title, value }) => ({ title, value })),
           }),
-        ),
-      text: (options) =>
-        Effect.andThen(
-          options.intro ?? Effect.void,
-          run(Prompt.String({ message: options.message, validate: options.validate })),
-        ),
-      confirm: (options) => run(Prompt.Confirm({ message: options.message, initial: false })),
+        );
+      }),
+      text: Effect.fn("Interaction.text")(function* <R>(options: {
+        readonly message: string;
+        readonly validate: (value: string) => Effect.Effect<string, string>;
+        readonly intro?: Effect.Effect<void, never, R>;
+      }) {
+        if (options.intro !== undefined) {
+          yield* options.intro;
+        }
+        return yield* run(Prompt.String({ message: options.message, validate: options.validate }));
+      }),
+      confirm: Effect.fn("Interaction.confirm")(function* (options: { readonly message: string }) {
+        return yield* run(Prompt.Confirm({ message: options.message, initial: false }));
+      }),
     });
   }),
 );
@@ -74,13 +101,14 @@ const interactive = Layer.effect(
  * run was given, such as `--json`, which a command's own usage can't see.
  */
 const nonInteractive = (given: ReadonlyArray<string>) => {
-  const refuse = ({ unanswerable }: { readonly unanswerable: Unanswerable }) =>
-    Effect.fail(
-      new RepoCliError.MissingInput({
-        ...unanswerable,
-        usage: [unanswerable.usage, ...given].join(" "),
-      }),
-    );
+  const refuse = Effect.fn("Interaction.refuse")(function* (options: {
+    readonly unanswerable: Unanswerable;
+  }) {
+    return yield* new RepoCliError.MissingInput({
+      ...options.unanswerable,
+      usage: [options.unanswerable.usage, ...given].join(" "),
+    });
+  });
   return Layer.succeed(
     Interaction,
     Interaction.of({ select: refuse, text: refuse, confirm: refuse }),
@@ -94,14 +122,10 @@ const nonInteractive = (given: ReadonlyArray<string>) => {
  * terminal, so it never sees a prompt. Both flags, when given, are kept in
  * the command a refusal suggests.
  */
-export const layer = (options: { readonly json: boolean; readonly noInput: boolean }) =>
+export const layer = (flags: Args.GlobalFlags) =>
   Layer.unwrap(
     Effect.gen(function* () {
       const { canPrompt } = yield* TerminalCapabilities.TerminalCapabilities;
-      const given = [
-        ...(options.json ? ["--json"] : []),
-        ...(options.noInput ? ["--no-input"] : []),
-      ];
-      return canPrompt && !options.noInput ? interactive : nonInteractive(given);
+      return canPrompt && !flags.noInput ? interactive : nonInteractive(Args.asGiven(flags));
     }),
   );

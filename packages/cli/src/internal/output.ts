@@ -1,9 +1,10 @@
-import { Console, Data, Effect, Path, Runtime, Schema } from "effect";
+import { Console, Data, Effect, Option, Path, Runtime, Schema, Stdio } from "effect";
 import { CliConfig, CliOutput, Flag, GlobalFlag, TerminalCapabilities } from "effect/cli";
 import * as RepoCliError from "../RepoCliError.ts";
 import * as Workspace from "../Workspace.ts";
 import * as Change from "./change.ts";
 import * as Message from "../Message.ts";
+import * as Args from "./args.ts";
 import * as Result from "./result.ts";
 
 /**
@@ -13,43 +14,11 @@ import * as Result from "./result.ts";
  * reaches the runtime as `Reported`, which carries only the exit code.
  */
 
-export const Json = GlobalFlag.Setting("json")({
-  flag: Flag.Boolean("json").pipe(
+export const Json = GlobalFlag.Setting(Args.JSON_FLAG)({
+  flag: Flag.Boolean(Args.JSON_FLAG).pipe(
     Flag.withDescription(
       "Print one JSON object on stdout, the result or the failure (pair with --no-input to never prompt)",
     ),
-    Flag.withDefault(false),
-  ),
-});
-
-/** The values Effect's boolean flags read as true, as in `--json=yes`. */
-const TRUE_VALUES: ReadonlySet<string> = new Set(["true", "1", "y", "yes", "on"]);
-
-/**
- * Whether `flag` was given among the raw arguments, before any `--`, read as
- * Effect's boolean flags read it (`--json`, `--json=yes`): known even when the
- * arguments fail to parse, and before any command runs.
- */
-export const flagRequested = (args: ReadonlyArray<string>, flag: string) => {
-  const end = args.indexOf("--");
-  return (end === -1 ? args : args.slice(0, end)).some(
-    (arg) =>
-      arg === flag ||
-      (arg.startsWith(`${flag}=`) && TRUE_VALUES.has(arg.slice(flag.length + 1).toLowerCase())),
-  );
-};
-
-/**
- * `--no-input`: never prompt; a question fails with `MissingInput` naming the
- * flag to pass. The one flag that decides prompting, whatever the output
- * (`--json` only chooses the format). Read from the raw arguments
- * (`flagRequested`), since whether anyone can answer is settled before the
- * command line is parsed; this registration lets the parser accept it and
- * help list it.
- */
-export const NoInput = GlobalFlag.Setting("no-input")({
-  flag: Flag.Boolean("no-input").pipe(
-    Flag.withDescription("Never prompt: fail naming the flag to pass instead (for agents and CI)"),
     Flag.withDefault(false),
   ),
 });
@@ -77,15 +46,27 @@ export interface Lines {
 /** How text mode shows a command's result. */
 export type Text<A> = (result: A) => Lines;
 
+/**
+ * Colour for what goes to stderr. Effect's `canColor` reads stdout, so stderr
+ * must be a terminal as well: piped, it gets no escape codes. `Stdio` is read
+ * optionally, since Effect's presenter can't require services.
+ */
+const colorOnStderr = Effect.gen(function* () {
+  const { canColor } = yield* TerminalCapabilities.TerminalCapabilities;
+  const stdio = yield* Effect.serviceOption(Stdio.Stdio);
+  return canColor && Option.isSome(stdio) && (yield* stdio.value.stderrIsTerminal);
+});
+
 const printJson = (value: unknown) => Console.log(JSON.stringify(value, null, 2));
 
 const printLines = Effect.fnUntraced(function* (lines: Lines, relative: Message.Relative) {
   const { canColor } = yield* TerminalCapabilities.TerminalCapabilities;
+  const stderrColor = yield* colorOnStderr;
   for (const line of lines.stdout) {
     yield* Console.log(Message.render(line, { colors: canColor, relative }));
   }
   for (const line of lines.stderr) {
-    yield* Console.error(Message.render(line, { colors: canColor, relative }));
+    yield* Console.error(Message.render(line, { colors: stderrColor, relative }));
   }
 });
 
@@ -123,7 +104,7 @@ export const fail = Effect.fnUntraced(function* (
     if (Schema.is(RepoCliError.OutOfSync)(error)) {
       yield* printLines({ stdout: wroteLines(error.changes), stderr: [] }, relative);
     }
-    const { canColor } = yield* TerminalCapabilities.TerminalCapabilities;
+    const canColor = yield* colorOnStderr;
     const heading = canColor ? "\x1b[1m\x1b[31mERROR\x1b[0m" : "ERROR";
     yield* Console.error(
       `\n${heading}\n  ${Message.render(error.text, { colors: canColor, relative })}`,
@@ -219,7 +200,7 @@ export const presenter = (options: { readonly json: boolean }) =>
         : options.json
           ? Effect.void
           : Effect.gen(function* () {
-              const { canColor } = yield* TerminalCapabilities.TerminalCapabilities;
+              const canColor = yield* colorOnStderr;
               const formatter = CliOutput.defaultFormatter({ colors: canColor });
               yield* Console.error(formatter.formatHelpDoc(event.helpDoc));
               if (event._tag === "InvalidInvocation") {

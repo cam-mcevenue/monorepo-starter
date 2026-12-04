@@ -122,6 +122,27 @@ export class MissingInput extends Schema.TaggedError<
   }
 }
 
+/** A command group run on its own, such as `pkg` with no `add`, `rm`, …. */
+export class MissingSubcommand extends Schema.TaggedError<
+  MissingSubcommand,
+  { readonly brand: unique symbol }
+>()("MissingSubcommand", {
+  /** The group's command with a `<command>` placeholder. */
+  usage: Schema.String,
+  /** The commands the group offers. */
+  available: Schema.Array(Schema.String),
+}) {
+  override get [Runtime.errorExitCode]() {
+    return 2;
+  }
+  get text() {
+    return Message.msg`no command given. Available: ${choices(this.available)}\n  ${Message.code(this.usage)}`;
+  }
+  override get message() {
+    return Message.plain(this.text);
+  }
+}
+
 // 1: a complete command, refused by the repo.
 
 export class NoWorkspaceRoot extends Schema.TaggedError<
@@ -472,6 +493,7 @@ export const RepoCliError = Schema.Union([
   InvalidScope,
   ConflictingFlags,
   MissingInput,
+  MissingSubcommand,
   NoWorkspaceRoot,
   UnknownTemplate,
   NothingToChoose,

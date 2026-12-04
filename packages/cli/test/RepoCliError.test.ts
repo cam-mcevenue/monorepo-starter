@@ -33,6 +33,7 @@ describe("RepoCliError", () => {
     { name: "NoWorkspaceRoot", code: 1 },
     { name: "OutOfSync", code: 1 },
     { name: "MissingInput", code: 2 },
+    { name: "MissingSubcommand", code: 2 },
     { name: "InvalidName", code: 2 },
     { name: "ConflictingFlags", code: 2 },
     { name: "InvalidUsage", code: 2 },
@@ -56,6 +57,10 @@ describe("RepoCliError", () => {
     MissingInput: new RepoCliError.MissingInput({
       flags: ["--yes"],
       usage: "vpr cli pkg rm x --yes",
+    }),
+    MissingSubcommand: new RepoCliError.MissingSubcommand({
+      usage: "vpr cli pkg <command>",
+      available: ["add"],
     }),
     NoWorkspaceRoot: new RepoCliError.NoWorkspaceRoot({ start: "/tmp" }),
     UnknownTemplate: new RepoCliError.UnknownTemplate({

@@ -1,6 +1,7 @@
 import { Effect, Layer, Schema } from "effect";
 import { CliError, Command } from "effect/cli";
 import { pkg } from "./internal/commands/pkg.ts";
+import * as Args from "./internal/args.ts";
 import * as Interaction from "./internal/interaction.ts";
 import * as Output from "./internal/output.ts";
 import * as RepoCliError from "./RepoCliError.ts";
@@ -10,7 +11,11 @@ import * as Workspace from "./Workspace.ts";
  * This repo's dev CLI. Add commands here as the repo grows — it is tooling for
  * working IN the monorepo, not a product surface.
  */
-export const cli = Command.make("cli").pipe(
+export const cli = Command.make("cli", {}, () =>
+  Effect.fail(
+    new RepoCliError.MissingSubcommand({ usage: "vpr cli <command>", available: [pkg.name] }),
+  ),
+).pipe(
   Command.withDescription("Repo tooling"),
   Command.withExamples(({ commandPath }) => [
     {
@@ -20,7 +25,7 @@ export const cli = Command.make("cli").pipe(
   ]),
   Command.withSubcommands([pkg]),
   // After the subcommands, so the setting they read counts as provided.
-  Command.withGlobalFlags([Output.Json, Output.NoInput]),
+  Command.withGlobalFlags([Output.Json, Interaction.NoInput]),
 );
 
 const VERSION = "0.0.0";
@@ -37,12 +42,12 @@ export const main = <RIn>(options: {
   readonly args: ReadonlyArray<string>;
   readonly layer: Layer.Layer<Workspace.Workspace, RepoCliError.RepoCliError, RIn>;
 }) => {
-  const json = Output.flagRequested(options.args, "--json");
-  const noInput = Output.flagRequested(options.args, "--no-input");
+  const flags = Args.read(options.args);
+  const { json } = flags;
   const output = Layer.mergeAll(
     Output.presenter({ json }),
     Output.builtIns,
-    Interaction.layer({ json, noInput }),
+    Interaction.layer(flags),
   );
   return Command.runWith(cli, { version: VERSION, renderErrors: !json })(options.args).pipe(
     Effect.provide(Layer.merge(options.layer, output)),

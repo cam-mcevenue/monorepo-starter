@@ -78,7 +78,19 @@ const stub = (
   return { applied, scopes, installs: () => installs, workspace };
 };
 
-/** A terminal whose input has already ended, as when someone presses Ctrl-C at a prompt. */
+interface RunOptions {
+  /** stdin and stdout are terminals, so a prompt can be answered. */
+  readonly terminal?: boolean;
+  /** The terminal's input ends at the first prompt. */
+  readonly cancelled?: boolean;
+  /** stdout is a colour terminal; stderr stays piped. */
+  readonly colors?: boolean;
+}
+
+/**
+ * A terminal whose input has already ended. Effect's Node terminal ends its
+ * input on Ctrl-C, so this is what a prompt sees when someone presses it.
+ */
 const cancellingTerminal = Layer.succeed(
   Terminal.Terminal,
   Terminal.make({
@@ -99,7 +111,7 @@ const cancellingTerminal = Layer.succeed(
 const runIn = (
   layer: Layer.Layer<Workspace.Workspace, RepoCliError.RepoCliError>,
   args: ReadonlyArray<string>,
-  options: { readonly terminal?: boolean; readonly cancelled?: boolean } = {},
+  options: RunOptions = {},
 ) =>
   main({ args, layer }).pipe(
     Effect.provide(
@@ -109,7 +121,7 @@ const runIn = (
         Stdio.layerTest({}),
         // Plain output, whatever the test runner does to colour; a prompt only at a "terminal".
         Layer.succeed(TerminalCapabilities.TerminalCapabilities, {
-          canColor: false,
+          canColor: options.colors ?? false,
           canAnimate: false,
           canPrompt: options.terminal ?? false,
         }),
@@ -122,11 +134,8 @@ const runIn = (
   );
 
 /** Run the CLI on `args` over the stub workspace. */
-const run = (
-  workspace: Workspace.Service,
-  args: ReadonlyArray<string>,
-  options: { readonly terminal?: boolean; readonly cancelled?: boolean } = {},
-) => runIn(Layer.succeed(Workspace.Workspace, workspace), args, options);
+const run = (workspace: Workspace.Service, args: ReadonlyArray<string>, options: RunOptions = {}) =>
+  runIn(Layer.succeed(Workspace.Workspace, workspace), args, options);
 
 const stdout = Effect.map(TestConsole.logLines, (lines) => lines.map(String));
 const stderr = Effect.map(TestConsole.errorLines, (lines) => lines.map(String));
@@ -214,15 +223,17 @@ describe("pkg rm", () => {
     }),
   );
 
-  it.effect("Ctrl-C at the confirmation prints Cancelled., exits 130, and deletes nothing", () =>
-    Effect.gen(function* () {
-      const { applied, workspace } = stub();
-      expect(yield* run(workspace, ["pkg", "rm", "foo"], { terminal: true, cancelled: true })).toBe(
-        130,
-      );
-      expect(yield* stderr).toEqual(["Cancelled."]);
-      expect(applied).toEqual([]);
-    }),
+  it.effect(
+    "Ctrl-C at the confirmation (input ends) prints Cancelled., exits 130, deletes nothing",
+    () =>
+      Effect.gen(function* () {
+        const { applied, workspace } = stub();
+        expect(
+          yield* run(workspace, ["pkg", "rm", "foo"], { terminal: true, cancelled: true }),
+        ).toBe(130);
+        expect(yield* stderr).toEqual(["Cancelled."]);
+        expect(applied).toEqual([]);
+      }),
   );
 
   it.effect("--no-input never prompts, even at a terminal", () =>
@@ -624,6 +635,72 @@ describe("pkg sync", () => {
         _tag: "Success",
         result: { dryRun: true, changes: [] },
       });
+    }),
+  );
+});
+
+describe("a group with no command", () => {
+  it.effect("fails listing its commands, exiting 2", () =>
+    Effect.gen(function* () {
+      const { workspace } = stub();
+      expect(yield* run(workspace, ["pkg"])).toBe(2);
+      expect(yield* stdout).toEqual([]);
+      expect((yield* stderr).join("\n")).toContain("add, make-public, sync, rm");
+    }),
+  );
+
+  it.effect("under --json is one MissingSubcommand envelope", () =>
+    Effect.gen(function* () {
+      const { workspace } = stub();
+      expect(yield* run(workspace, ["pkg", "--json"])).toBe(2);
+      expect(yield* json).toMatchObject({
+        _tag: "Failure",
+        error: {
+          _tag: "MissingSubcommand",
+          usage: "vpr cli pkg <command>",
+          available: ["add", "make-public", "sync", "rm"],
+        },
+      });
+    }),
+  );
+
+  it.effect("at the root, fails listing its commands", () =>
+    Effect.gen(function* () {
+      const { workspace } = stub();
+      expect(yield* run(workspace, ["--json"])).toBe(2);
+      expect(yield* json).toMatchObject({
+        error: { _tag: "MissingSubcommand", usage: "vpr cli <command>", available: ["pkg"] },
+      });
+    }),
+  );
+});
+
+describe("--no-input, read from the raw arguments", () => {
+  it.effect.each([
+    { flag: "--no-input", asks: false },
+    { flag: "--no-input=yes", asks: false },
+    { flag: "--no-input=false", asks: true },
+  ])("$flag at a terminal: asks is $asks", ({ flag, asks }) =>
+    Effect.gen(function* () {
+      const { workspace } = stub();
+      // Asking meets an ended input, so a question shows as Cancelled (130).
+      const code = yield* run(workspace, ["pkg", "rm", "foo", flag], {
+        terminal: true,
+        cancelled: true,
+      });
+      expect(code).toBe(asks ? 130 : 2);
+    }),
+  );
+});
+
+describe("colour", () => {
+  it.effect("stays off stderr when only stdout is a colour terminal", () =>
+    Effect.gen(function* () {
+      const { workspace } = stub();
+      expect(yield* run(workspace, ["pkg", "rm", "nope-x", "--no-input"], { colors: true })).toBe(
+        2,
+      );
+      expect((yield* stderr).join("\n")).not.toContain("\x1b[");
     }),
   );
 });
