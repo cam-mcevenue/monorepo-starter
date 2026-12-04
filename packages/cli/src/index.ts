@@ -44,7 +44,7 @@ export const main = <RIn>(options: {
       help.errors.length === 0
         ? Effect.void
         : json
-          ? Output.fail(new RepoCliError.UsageError({ errors: help.errors }), {
+          ? Output.fail(new RepoCliError.InvalidUsage({ errors: help.errors }), {
               // The path without the root's own name; none when the root itself failed.
               ...(help.commandPath.length > 1
                 ? { command: help.commandPath.slice(1).join(" ") }

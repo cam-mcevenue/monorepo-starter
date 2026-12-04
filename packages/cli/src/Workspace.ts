@@ -20,7 +20,7 @@ const MARKER = "pnpm-workspace.yaml";
 
 /** Failures reading the workspace from disk. */
 export type LoadError =
-  | RepoCliError.FileSystemFailure
+  | RepoCliError.FileSystemFailed
   | RepoCliError.InvalidManifest
   | Toolchain.Failed
   | RepoCliError.UnexpectedOutput;
@@ -29,12 +29,12 @@ export interface Service {
   /** Absolute path of the workspace root, with symlinks resolved. */
   readonly root: string;
   /** Template names `pkg add` offers. */
-  readonly templates: Effect.Effect<ReadonlyArray<string>, RepoCliError.FileSystemFailure>;
+  readonly templates: Effect.Effect<ReadonlyArray<string>, RepoCliError.FileSystemFailed>;
   readonly template: (
     name: string,
   ) => Effect.Effect<
     Snapshot.Template,
-    RepoCliError.UnknownTemplate | RepoCliError.FileSystemFailure
+    RepoCliError.UnknownTemplate | RepoCliError.FileSystemFailed
   >;
   /** The root manifest's `monorepoSettings.npmScope`, when one is set. */
   readonly npmScope: Effect.Effect<string | undefined, LoadError>;
@@ -62,7 +62,7 @@ export interface Service {
    */
   readonly apply: (
     plan: Plan.Plan,
-  ) => Effect.Effect<ReadonlyArray<string>, RepoCliError.FileSystemFailure | Toolchain.Failed>;
+  ) => Effect.Effect<ReadonlyArray<string>, RepoCliError.FileSystemFailed | Toolchain.Failed>;
   /** Relink the workspace after members were added, renamed or removed. */
   readonly install: Effect.Effect<void, Toolchain.Failed>;
 }
@@ -86,7 +86,7 @@ export const make = Effect.fnUntraced(function* (given: string) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const toolchain = yield* Toolchain.Toolchain;
-  const root = yield* fs.realPath(given).pipe(RepoCliError.fileSystemFailure("resolve", given));
+  const root = yield* fs.realPath(given).pipe(RepoCliError.fileSystemFailed("resolve", given));
 
   /** Planners take the same platform path service the disk work uses. */
   const withPath = Effect.provideService(Path.Path, path);
@@ -96,13 +96,13 @@ export const make = Effect.fnUntraced(function* (given: string) {
   const templatesDir = path.resolve(import.meta.dirname, "../templates");
 
   const readManifest = Effect.fnUntraced(function* (file: string) {
-    const text = yield* fs.readFileString(file).pipe(RepoCliError.fileSystemFailure("read", file));
+    const text = yield* fs.readFileString(file).pipe(RepoCliError.fileSystemFailed("read", file));
     return yield* decodeText(text, file);
   });
 
   const readIfExists = Effect.fnUntraced(function* (file: string) {
-    return (yield* fs.exists(file).pipe(RepoCliError.fileSystemFailure("stat", file)))
-      ? yield* fs.readFileString(file).pipe(RepoCliError.fileSystemFailure("read", file))
+    return (yield* fs.exists(file).pipe(RepoCliError.fileSystemFailed("stat", file)))
+      ? yield* fs.readFileString(file).pipe(RepoCliError.fileSystemFailed("read", file))
       : undefined;
   });
 
@@ -110,7 +110,7 @@ export const make = Effect.fnUntraced(function* (given: string) {
   const readSnapshot = Effect.fn("Workspace.readSnapshot")(function* () {
     const templates = yield* fs
       .realPath(templatesDir)
-      .pipe(RepoCliError.fileSystemFailure("resolve", templatesDir));
+      .pipe(RepoCliError.fileSystemFailed("resolve", templatesDir));
 
     const members: Array<Snapshot.Member> = [];
     for (const dir of yield* toolchain.listMembers(root)) {
@@ -134,7 +134,7 @@ export const make = Effect.fnUntraced(function* (given: string) {
       fragments: {
         buildConfig: yield* fs
           .readFileString(buildConfigFragment)
-          .pipe(RepoCliError.fileSystemFailure("read", buildConfigFragment)),
+          .pipe(RepoCliError.fileSystemFailed("read", buildConfigFragment)),
         manifest: (yield* readManifest(path.join(fragmentsDir, "package.public.json"))).json,
       },
     };
@@ -148,24 +148,24 @@ export const make = Effect.fnUntraced(function* (given: string) {
     extensions: ReadonlyArray<string>,
     under = "",
     found: Walked = { files: new Map(), pruned: [] },
-  ): Effect.Effect<Walked, RepoCliError.FileSystemFailure> =>
+  ): Effect.Effect<Walked, RepoCliError.FileSystemFailed> =>
     Effect.gen(function* () {
       for (const entry of yield* fs
         .readDirectory(dir)
-        .pipe(RepoCliError.fileSystemFailure("read", dir))) {
+        .pipe(RepoCliError.fileSystemFailed("read", dir))) {
         const relative = under === "" ? entry : path.join(under, entry);
         if (prune.has(entry)) {
           found.pruned.push(relative);
           continue;
         }
         const full = path.join(dir, entry);
-        const info = yield* fs.stat(full).pipe(RepoCliError.fileSystemFailure("stat", full));
+        const info = yield* fs.stat(full).pipe(RepoCliError.fileSystemFailed("stat", full));
         if (info.type === "Directory") {
           yield* walk(full, prune, extensions, relative, found);
         } else if (Rename.hasExtension(entry, extensions)) {
           found.files.set(
             relative,
-            yield* fs.readFileString(full).pipe(RepoCliError.fileSystemFailure("read", full)),
+            yield* fs.readFileString(full).pipe(RepoCliError.fileSystemFailed("read", full)),
           );
         }
       }
@@ -209,11 +209,11 @@ export const make = Effect.fnUntraced(function* (given: string) {
   const templates = Effect.gen(function* () {
     const entries = yield* fs
       .readDirectory(templatesDir)
-      .pipe(RepoCliError.fileSystemFailure("read", templatesDir));
+      .pipe(RepoCliError.fileSystemFailed("read", templatesDir));
     const found: Array<string> = [];
     for (const entry of [...entries].sort()) {
       const manifest = path.join(templatesDir, entry, "package.json");
-      if (yield* fs.exists(manifest).pipe(RepoCliError.fileSystemFailure("stat", manifest))) {
+      if (yield* fs.exists(manifest).pipe(RepoCliError.fileSystemFailed("stat", manifest))) {
         found.push(entry);
       }
     }
@@ -235,7 +235,7 @@ export const make = Effect.fnUntraced(function* (given: string) {
   ) {
     // A directory that is not a workspace member still blocks the copy.
     const target = path.join(root, Snapshot.PACKAGES_DIR, input.name);
-    if (yield* fs.exists(target).pipe(RepoCliError.fileSystemFailure("stat", target))) {
+    if (yield* fs.exists(target).pipe(RepoCliError.fileSystemFailed("stat", target))) {
       return yield* new RepoCliError.AlreadyExists({ dir: target });
     }
     return yield* Plan.create({ ...input, snapshot: yield* load() }).pipe(withPath);
@@ -261,16 +261,16 @@ export const make = Effect.fnUntraced(function* (given: string) {
       Plan.Step.$match({
         Copy: ({ from, to }) => {
           copied.push(to);
-          return fs.copy(from, to).pipe(RepoCliError.fileSystemFailure("copy", from));
+          return fs.copy(from, to).pipe(RepoCliError.fileSystemFailed("copy", from));
         },
         Remove: (step) =>
           fs
             .remove(step.path, { recursive: true, force: true })
-            .pipe(RepoCliError.fileSystemFailure("remove", step.path)),
+            .pipe(RepoCliError.fileSystemFailed("remove", step.path)),
         Write: (step) =>
           fs
             .writeFileString(step.path, step.contents)
-            .pipe(RepoCliError.fileSystemFailure("write", step.path)),
+            .pipe(RepoCliError.fileSystemFailed("write", step.path)),
       }),
       { discard: true },
     );
@@ -319,7 +319,7 @@ const findRoot = Effect.fn("Workspace.findRoot")(function* (start: string) {
   let current = path.resolve(start);
   for (;;) {
     const marker = path.join(current, MARKER);
-    if (yield* fs.exists(marker).pipe(RepoCliError.fileSystemFailure("stat", marker))) {
+    if (yield* fs.exists(marker).pipe(RepoCliError.fileSystemFailed("stat", marker))) {
       return current;
     }
     const parent = path.dirname(current);

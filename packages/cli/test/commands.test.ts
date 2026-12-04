@@ -564,14 +564,17 @@ describe("pkg sync", () => {
 });
 
 describe("a command line that doesn't parse", () => {
-  it.effect("under --json is one UsageError on stdout, with no help text, exiting 2", () =>
+  it.effect("under --json is one InvalidUsage on stdout, with no help text, exiting 2", () =>
     Effect.gen(function* () {
       const { workspace } = stub();
       expect(yield* run(workspace, ["pkg", "rm", "--bogus", "--json"])).toBe(2);
       expect(yield* json).toMatchObject({
         _tag: "Failure",
         command: "pkg rm",
-        error: { _tag: "UsageError", errors: [{ _tag: "UnrecognizedOption", option: "--bogus" }] },
+        error: {
+          _tag: "InvalidUsage",
+          errors: [{ _tag: "UnrecognizedOption", option: "--bogus" }],
+        },
       });
     }),
   );

@@ -219,7 +219,7 @@ layer(NodeServices.layer)("Workspace", (it) => {
                   findings: [],
                 }),
               );
-              expect(failure._tag).toBe("FileSystemFailure");
+              expect(failure._tag).toBe("FileSystemFailed");
               expect(yield* exists(root, "packages/copy")).toBe(false);
               expect(formatted).toEqual([]);
             }),

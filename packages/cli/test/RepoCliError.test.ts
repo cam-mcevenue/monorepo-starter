@@ -35,8 +35,8 @@ describe("RepoCliError", () => {
     { name: "MissingInput", code: 2 },
     { name: "InvalidName", code: 2 },
     { name: "ConflictingFlags", code: 2 },
-    { name: "UsageError", code: 2 },
-    { name: "FileSystemFailure", code: 3 },
+    { name: "InvalidUsage", code: 2 },
+    { name: "FileSystemFailed", code: 3 },
     { name: "ProcessNotStarted", code: 3 },
     { name: "ProcessExited", code: 3 },
   ])("$name exits with $code", ({ name, code }) => {
@@ -46,7 +46,7 @@ describe("RepoCliError", () => {
 
   /** One instance of every error, so each one's sentence is rendered at least once. */
   const samples: Record<string, RepoCliError.RepoCliError> = {
-    UsageError: new RepoCliError.UsageError({
+    InvalidUsage: new RepoCliError.InvalidUsage({
       errors: [new CliError.UnrecognizedOption({ option: "--bogus", suggestions: [] })],
     }),
     InvalidName: new RepoCliError.InvalidName({ input: "Bad_Name" }),
@@ -85,7 +85,7 @@ describe("RepoCliError", () => {
       findings: [{ path: "/repo/packages/x/package.json", problem: "out of sync", fixable: true }],
       changes: [],
     }),
-    FileSystemFailure: new RepoCliError.FileSystemFailure({
+    FileSystemFailed: new RepoCliError.FileSystemFailed({
       operation: "read",
       path: "/repo/x",
       cause: new Error("denied"),

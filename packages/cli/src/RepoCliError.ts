@@ -27,10 +27,10 @@ const choices = (available: ReadonlyArray<string>) =>
 // 2: the command line alone is malformed or incomplete.
 
 /** Effect's own parse and validation errors, for a command line that doesn't parse. */
-export class UsageError extends Schema.TaggedError<UsageError, { readonly brand: unique symbol }>()(
-  "UsageError",
-  { errors: Schema.Array(CliError.NonShowHelpErrors) },
-) {
+export class InvalidUsage extends Schema.TaggedError<
+  InvalidUsage,
+  { readonly brand: unique symbol }
+>()("InvalidUsage", { errors: Schema.Array(CliError.NonShowHelpErrors) }) {
   override get [Runtime.errorExitCode]() {
     return 2;
   }
@@ -381,10 +381,10 @@ export class OutOfSync extends Schema.TaggedError<OutOfSync, { readonly brand: u
 
 const describe = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
 
-export class FileSystemFailure extends Schema.TaggedError<
-  FileSystemFailure,
+export class FileSystemFailed extends Schema.TaggedError<
+  FileSystemFailed,
   { readonly brand: unique symbol }
->()("FileSystemFailure", {
+>()("FileSystemFailed", {
   operation: Schema.String,
   path: Schema.String,
   cause: Schema.Defect(),
@@ -449,7 +449,7 @@ export class UnexpectedOutput extends Schema.TaggedError<
 
 /** Every error the CLI can report. */
 export const RepoCliError = Schema.Union([
-  UsageError,
+  InvalidUsage,
   InvalidName,
   InvalidScope,
   ConflictingFlags,
@@ -468,7 +468,7 @@ export const RepoCliError = Schema.Union([
   MissingName,
   InvalidManifest,
   OutOfSync,
-  FileSystemFailure,
+  FileSystemFailed,
   ProcessNotStarted,
   ProcessExited,
   UnexpectedOutput,
@@ -476,9 +476,9 @@ export const RepoCliError = Schema.Union([
 export type RepoCliError = typeof RepoCliError.Type;
 
 /** Name a filesystem failure by what was being done, and to which path. */
-export const fileSystemFailure =
+export const fileSystemFailed =
   (operation: string, path: string) =>
   <A, R>(
     effect: Effect.Effect<A, PlatformError.PlatformError, R>,
-  ): Effect.Effect<A, FileSystemFailure, R> =>
-    Effect.mapError(effect, (cause) => new FileSystemFailure({ operation, path, cause }));
+  ): Effect.Effect<A, FileSystemFailed, R> =>
+    Effect.mapError(effect, (cause) => new FileSystemFailed({ operation, path, cause }));
