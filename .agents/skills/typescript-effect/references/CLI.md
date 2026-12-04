@@ -94,6 +94,7 @@ stdout carries the **answer**: what a pipe or `$(…)` should capture. stderr ca
 
 - Under `--json`, stdout holds exactly one object: the envelope, success or failure.
 - A subprocess the CLI runs (an install, a build) writes to stderr, so it can't corrupt stdout.
+- Colour each stream by its own terminal. Effect's `canColor` decides for stdout; for stderr apply the same rules (`TERM=dumb` and `NO_COLOR` off, a truthy `FORCE_COLOR` on, otherwise stderr is a terminal), so `mycli … | jq` keeps colour on a terminal stderr and a piped stderr gets no escape codes.
 
 ## Exit codes
 
@@ -128,7 +129,7 @@ Verified against Effect 4.1.4; confirm in the installed package's `src/` per the
   - encodes the failure's `errors` (Effect's CLI errors are `Schema.TaggedError` too) into a usage-error case such as `InvalidUsage`, exit code 2, with no `command` when the root itself failed to parse;
   - fails with an error carrying `[Runtime.errorExitCode]` and `[Runtime.errorReported] = false`, so `runMain` exits with the code and logs nothing more.
 
-  Test that this check and the global flag always agree, for each spelling, on a command line that parses and one that doesn't.
+  Test that this check and the global flag always agree, for each spelling, on a command line that parses; for a flag that changes how a failure prints, such as `--json`, also on one that doesn't.
 
 ## When reviewing an existing CLI
 
