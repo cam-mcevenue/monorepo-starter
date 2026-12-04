@@ -37,7 +37,7 @@ export class UsageError extends Schema.TaggedError<UsageError, { readonly brand:
   override get [Runtime.errorExitCode]() {
     return 2;
   }
-  get text(): Message.Message {
+  get text() {
     return Message.join(
       this.errors.map((error) => error.message),
       "\n  ",
@@ -55,7 +55,7 @@ export class InvalidName extends Schema.TaggedError<
   override get [Runtime.errorExitCode]() {
     return 2;
   }
-  get text(): Message.Message {
+  get text() {
     return Message.msg`${Message.code(this.input)} is not a valid package name — ${nameHint}`;
   }
   override get message() {
@@ -70,7 +70,7 @@ export class InvalidScope extends Schema.TaggedError<
   override get [Runtime.errorExitCode]() {
     return 2;
   }
-  get text(): Message.Message {
+  get text() {
     return Message.msg`${Message.code(this.input)} is not a valid npm scope — use a lowercase name such as ${Message.code("@your-org")}`;
   }
   override get message() {
@@ -85,7 +85,7 @@ export class ConflictingFlags extends Schema.TaggedError<
   override get [Runtime.errorExitCode]() {
     return 2;
   }
-  get text(): Message.Message {
+  get text() {
     return Message.msg`Pass ${Message.join(this.flags.map(Message.code), " or ")}, not both`;
   }
   override get message() {
@@ -108,7 +108,7 @@ export class MissingInput extends Schema.TaggedError<
   override get [Runtime.errorExitCode]() {
     return 2;
   }
-  get text(): Message.Message {
+  get text() {
     const given = Message.msg`no prompt can be answered here, so pass ${Message.join(this.flags.map(Message.code), " or ")}`;
     const offered =
       this.available === undefined
@@ -130,7 +130,7 @@ export class NoWorkspaceRoot extends Schema.TaggedError<
   override get [Runtime.errorExitCode]() {
     return 1;
   }
-  get text(): Message.Message {
+  get text() {
     return Message.msg`Could not find ${Message.code(WORKSPACE_MARKER)} in ${Message.path(this.start)} or any parent directory`;
   }
   override get message() {
@@ -145,7 +145,7 @@ export class UnknownTemplate extends Schema.TaggedError<
   override get [Runtime.errorExitCode]() {
     return 1;
   }
-  get text(): Message.Message {
+  get text() {
     return Message.msg`Unknown template ${Message.code(this.template)}. Available: ${choices(this.available)}`;
   }
   override get message() {
@@ -161,7 +161,7 @@ export class NothingToChoose extends Schema.TaggedError<
   override get [Runtime.errorExitCode]() {
     return 1;
   }
-  get text(): Message.Message {
+  get text() {
     return Message.msg`No ${this.what} found`;
   }
   override get message() {
@@ -180,7 +180,7 @@ export class PackageNotFound extends Schema.TaggedError<
   override get [Runtime.errorExitCode]() {
     return 1;
   }
-  get text(): Message.Message {
+  get text() {
     const missing = Message.msg`${Message.path(this.dir)} is not a workspace package`;
     if (this.available === undefined) {
       return missing;
@@ -201,7 +201,7 @@ export class AlreadyExists extends Schema.TaggedError<
   override get [Runtime.errorExitCode]() {
     return 1;
   }
-  get text(): Message.Message {
+  get text() {
     return Message.msg`${Message.path(this.dir)} already exists`;
   }
   override get message() {
@@ -217,7 +217,7 @@ export class ProtectedPackage extends Schema.TaggedError<
   override get [Runtime.errorExitCode]() {
     return 1;
   }
-  get text(): Message.Message {
+  get text() {
     return Message.msg`${Message.path(this.dir)} is this CLI — delete it by hand if you really mean to`;
   }
   override get message() {
@@ -236,7 +236,7 @@ export class HasDependents extends Schema.TaggedError<
   override get [Runtime.errorExitCode]() {
     return 1;
   }
-  get text(): Message.Message {
+  get text() {
     const list = Message.join(
       this.dependents.map(({ path, field }) => Message.msg`  ${Message.path(path)} (${field})`),
       "\n",
@@ -255,7 +255,7 @@ export class ScopeUnset extends Schema.TaggedError<ScopeUnset, { readonly brand:
   override get [Runtime.errorExitCode]() {
     return 1;
   }
-  get text(): Message.Message {
+  get text() {
     return Message.msg`Set the npm scope first: pass ${Message.code("--npm-scope @your-scope")}, or add ${scopeSetting("@your-scope")}`;
   }
   override get message() {
@@ -271,7 +271,7 @@ export class ScopeMismatch extends Schema.TaggedError<
   override get [Runtime.errorExitCode]() {
     return 1;
   }
-  get text(): Message.Message {
+  get text() {
     return Message.msg`This repo's npm scope is ${Message.code(this.configured)}, not ${Message.code(this.given)}: drop ${Message.code("--npm-scope")}, or change ${scopeSetting(this.configured)}`;
   }
   override get message() {
@@ -287,7 +287,7 @@ export class AlreadyPublic extends Schema.TaggedError<
   override get [Runtime.errorExitCode]() {
     return 1;
   }
-  get text(): Message.Message {
+  get text() {
     return Message.msg`${Message.path(this.dir)} is already public`;
   }
   override get message() {
@@ -302,7 +302,7 @@ export class DependsOnPrivate extends Schema.TaggedError<
   override get [Runtime.errorExitCode]() {
     return 1;
   }
-  get text(): Message.Message {
+  get text() {
     return Message.msg`${Message.path(this.dir)} depends on private workspace packages, make them public first: ${choices(this.dependencies)}`;
   }
   override get message() {
@@ -317,7 +317,7 @@ export class MissingName extends Schema.TaggedError<
   override get [Runtime.errorExitCode]() {
     return 1;
   }
-  get text(): Message.Message {
+  get text() {
     return Message.msg`${Message.path(this.path)} has no ${Message.code('"name"')} field`;
   }
   override get message() {
@@ -333,7 +333,7 @@ export class InvalidManifest extends Schema.TaggedError<
   override get [Runtime.errorExitCode]() {
     return 1;
   }
-  get text(): Message.Message {
+  get text() {
     return Message.msg`${Message.path(this.path)} is not a valid manifest: ${this.issue}`;
   }
   override get message() {
@@ -354,7 +354,7 @@ export class OutOfSync extends Schema.TaggedError<OutOfSync, { readonly brand: u
     return 1;
   }
   /** `[file]: problem`, the ones sync can repair first, each pointing at the command that does. */
-  get text(): Message.Message {
+  get text() {
     const line = (finding: Change.Finding) =>
       Message.msg`[${Message.path(finding.path, "label")}]: ${finding.problem}`;
     const fixable = this.findings
@@ -391,7 +391,7 @@ export class FileSystemFailure extends Schema.TaggedError<
   override get [Runtime.errorExitCode]() {
     return 3;
   }
-  get text(): Message.Message {
+  get text() {
     return Message.msg`Failed to ${this.operation} ${Message.path(this.path)}: ${describe(this.cause)}`;
   }
   override get message() {
@@ -410,7 +410,7 @@ export class ProcessFailure extends Schema.TaggedError<
   override get [Runtime.errorExitCode]() {
     return 3;
   }
-  get text(): Message.Message {
+  get text() {
     return this.exitCode === undefined
       ? Message.msg`Failed to run ${Message.code(this.command)}: ${describe(this.cause)}`
       : Message.msg`${Message.code(this.command)} exited with ${this.exitCode}`;
@@ -427,7 +427,7 @@ export class UnexpectedOutput extends Schema.TaggedError<
   override get [Runtime.errorExitCode]() {
     return 3;
   }
-  get text(): Message.Message {
+  get text() {
     return Message.msg`${Message.code(this.command)} printed unexpected output: ${this.output}`;
   }
   override get message() {
