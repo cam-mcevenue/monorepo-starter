@@ -12,6 +12,6 @@ Use [[tdd]] where possible, at pre-agreed seams.
 
 Run typechecking regularly, single test files regularly, and the full test suite once at the end.
 
-Once done, review the work with [[code-review]].
+Once done, review the work with [[code-review]]. A finding whose fix leaves its test red is a bug: work it with [[diagnosing-bugs]].
 
 Commit your work to the current branch.
