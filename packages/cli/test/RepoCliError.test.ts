@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Predicate, Runtime } from "effect";
 import { CliError } from "effect/cli";
+import * as CliKitError from "@repo/cli/CliKitError";
 import * as RepoCliError from "@repo/cli/RepoCliError";
 
 /**
@@ -20,6 +21,10 @@ describe("RepoCliError", () => {
 
   it.each(errorClasses)("$name is in the RepoCliError union", ({ value }) => {
     expect(Object.values(RepoCliError.RepoCliError.cases)).toContain(value);
+  });
+
+  it.each(errorClasses)("$name takes its exit code from a CliKit wrapper", ({ value }) => {
+    expect(CliKitError.isCliKitError(value.prototype)).toBe(true);
   });
 
   it.each(errorClasses)("$name declares exit code 1, 2, 3 or 130", ({ value }) => {
