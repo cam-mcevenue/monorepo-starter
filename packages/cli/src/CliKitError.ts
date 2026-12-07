@@ -25,16 +25,16 @@ import * as Message from "./Message.ts";
 
 /**
  * Why a run failed: `usage`, the command line alone is wrong; `refused`, a
- * complete command the tool declined; `broken`, something underneath failed;
+ * complete command the tool declined; `failed`, something underneath failed;
  * `cancelled`, the person stopped it.
  */
-export type ExitKind = "usage" | "refused" | "broken" | "cancelled";
+export type ExitKind = "usage" | "refused" | "failed" | "cancelled";
 
 /** Each kind's exit code. */
 export const exitCodes = {
   usage: 2,
   refused: 1,
-  broken: 3,
+  failed: 3,
   cancelled: 130,
 } as const satisfies Record<ExitKind, number>;
 
@@ -85,6 +85,6 @@ export const usage = wrap("usage");
 /** A complete command the tool declined: exit 1. */
 export const refused = wrap("refused");
 /** Something underneath failed: exit 3. */
-export const broken = wrap("broken");
+export const failed = wrap("failed");
 /** The person stopped it: exit 130. */
 export const cancelled = wrap("cancelled");

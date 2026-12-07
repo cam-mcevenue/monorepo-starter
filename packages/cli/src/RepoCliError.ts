@@ -9,8 +9,8 @@ import * as Message from "./Message.ts";
  *
  * Each error takes its exit kind from a `CliKitError` wrapper: `usage` when
  * the command line alone is malformed or incomplete, `refused` when a
- * complete command was refused by the repo, `broken` when something
- * underneath broke, and `cancelled` when the person stopped a prompt.
+ * complete command was refused by the repo, `failed` when something
+ * underneath failed, and `cancelled` when the person stopped a prompt.
  *
  * Each error writes its sentence once, as `text`, which the CLI renders on a
  * terminal, plain in JSON, and relative to the repo root where it names a path.
@@ -293,11 +293,11 @@ export class Cancelled extends CliKitError.cancelled(
   }
 }
 
-// broken: something underneath broke.
+// failed: something underneath failed.
 
 const describe = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
 
-export class FileSystemFailed extends CliKitError.broken(
+export class FileSystemFailed extends CliKitError.failed(
   Schema.TaggedError<FileSystemFailed, { readonly brand: unique symbol }>()("FileSystemFailed", {
     operation: Schema.String,
     path: Schema.String,
@@ -310,7 +310,7 @@ export class FileSystemFailed extends CliKitError.broken(
 }
 
 /** A process the CLI runs could not be started, or its output could not be read. */
-export class ProcessNotStarted extends CliKitError.broken(
+export class ProcessNotStarted extends CliKitError.failed(
   Schema.TaggedError<ProcessNotStarted, { readonly brand: unique symbol }>()("ProcessNotStarted", {
     command: Schema.String,
     cause: Schema.Defect(),
@@ -322,7 +322,7 @@ export class ProcessNotStarted extends CliKitError.broken(
 }
 
 /** A process the CLI runs exited with a non-zero code. */
-export class ProcessExited extends CliKitError.broken(
+export class ProcessExited extends CliKitError.failed(
   Schema.TaggedError<ProcessExited, { readonly brand: unique symbol }>()("ProcessExited", {
     command: Schema.String,
     exitCode: Schema.Int,
@@ -333,7 +333,7 @@ export class ProcessExited extends CliKitError.broken(
   }
 }
 
-export class UnexpectedOutput extends CliKitError.broken(
+export class UnexpectedOutput extends CliKitError.failed(
   Schema.TaggedError<UnexpectedOutput, { readonly brand: unique symbol }>()("UnexpectedOutput", {
     command: Schema.String,
     output: Schema.String,

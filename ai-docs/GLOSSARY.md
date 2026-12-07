@@ -9,7 +9,7 @@ The base every command-line tool in this repo is built on: how a run starts, pri
 _Avoid_: CLI core, framework, CLI base
 
 **Exit kind**:
-Which of four reasons a run failed for, each with one exit code: `usage` (2, the command line alone is wrong), `refused` (1, a complete command the tool declined), `broken` (3, something underneath failed) and `cancelled` (130, the person stopped it).
+Which of four reasons a run ended without success, each with one exit code: `usage` (2, the command line alone is wrong), `refused` (1, a complete command the tool declined), `failed` (3, something underneath failed: the tool tried and couldn't, where `refused` could and wouldn't) and `cancelled` (130, the person stopped it).
 _Avoid_: error category, error level
 
 **Invocation**:

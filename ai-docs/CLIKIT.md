@@ -6,7 +6,7 @@ Designed in issue #12; built by its sub-issues #13–#20. Until those land, the 
 
 ## Errors
 
-**Exit codes are Effect's.** CliKit reads an error's code with `Runtime.getErrorExitCode` and adds no second mechanism. Its four **exit kinds** are names for the codes it produces itself: `usage` 2, `refused` 1, `broken` 3, `cancelled` 130.
+**Exit codes are Effect's.** CliKit reads an error's code with `Runtime.getErrorExitCode` and adds no second mechanism. Its four **exit kinds** are names for the codes it produces itself: `usage` 2, `refused` 1, `failed` 3, `cancelled` 130.
 
 **Which code a typed failure exits with**, first match wins:
 
@@ -19,7 +19,7 @@ A defect is always `Unexpected`, exit 3, with the stack on stderr. An interrupti
 **Adding an error**, in the order to reach for them:
 
 1. A plain `Schema.TaggedError`: exit 1, its own `message`.
-2. A CliKit wrapper (`CliKitError.usage`, `.refused`, `.broken`, `.cancelled`) over Effect's class, for a CLI-owned error that wants a styled sentence or another kind. The wrapper sets the exit code and `kind`, makes `message` the plain sentence, and makes `text` required:
+2. A CliKit wrapper (`CliKitError.usage`, `.refused`, `.failed`, `.cancelled`) over Effect's class, for a CLI-owned error that wants a styled sentence or another kind. The wrapper sets the exit code and `kind`, makes `message` the plain sentence, and makes `text` required:
 
    ```ts
    class AlreadyExists extends CliKitError.refused(
