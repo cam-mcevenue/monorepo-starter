@@ -104,7 +104,7 @@ export const note = Effect.fnUntraced(function* (message: Message.Message) {
  * styled `text`, else its `message`. An error outside the CLI's union is
  * reported by its tag and that sentence.
  */
-const describe = (
+const reportable = (
   error: unknown,
 ): { readonly text: Message.Message; readonly reported: Result.Failure["error"] } => {
   const text = CliKitError.isCliKitError(error)
@@ -128,7 +128,7 @@ export const fail = Effect.fnUntraced(function* (
   error: unknown,
   context: { readonly command?: string; readonly root?: string; readonly json: boolean },
 ) {
-  const { text, reported } = describe(error);
+  const { text, reported } = reportable(error);
   const path = yield* Path.Path;
   const relative: Message.Relative = (absolute) =>
     context.root === undefined ? absolute : path.relative(context.root, absolute);

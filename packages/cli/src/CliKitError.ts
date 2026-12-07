@@ -48,7 +48,9 @@ export interface CliKitError extends Error {
   readonly text: Message.Message;
 }
 
-export const isCliKitError = (u: unknown): u is CliKitError => Predicate.hasProperty(u, TypeId);
+/** An error made with one of the wrappers below, which alone set `TypeId`. */
+export const isCliKitError = (u: unknown): u is CliKitError =>
+  Predicate.isError(u) && Predicate.hasProperty(u, TypeId);
 
 /** The constructor a wrapper extends: any error class, such as `Schema.TaggedError`'s. */
 // oxlint-disable-next-line typescript/no-explicit-any -- a mixin's base must take `...args: any[]`

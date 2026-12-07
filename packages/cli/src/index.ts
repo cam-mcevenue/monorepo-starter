@@ -36,8 +36,9 @@ const VERSION = "0.0.0";
  * typed failure is printed, as text or under `--json` as one envelope, and
  * ends the run as `Output.Reported` with its exit code: the commands print
  * their own, and this prints the rest — a command line that doesn't parse, or
- * a workspace that can't be loaded, whatever error that layer fails with. `--json` is read from the raw arguments here, since
- * Effect only hands the parsed flag to a command that runs.
+ * a workspace that can't be loaded, whatever error that layer fails with.
+ * `--json` is read from the raw arguments here, since Effect only hands the
+ * parsed flag to a command that runs.
  */
 export const main = <E, RIn>(options: {
   readonly args: ReadonlyArray<string>;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Predicate, Runtime } from "effect";
+import { Predicate, Runtime, Schema } from "effect";
 import { CliError } from "effect/cli";
 import * as CliKitError from "@repo/cli/CliKitError";
 import * as RepoCliError from "@repo/cli/RepoCliError";
@@ -9,6 +9,17 @@ import * as RepoCliError from "@repo/cli/RepoCliError";
  * class is in the union `Failure.error` is decoded with, and each says which
  * exit code it ends the run with.
  */
+
+/**
+ * Type-level: a wrapped error must say its sentence. If a wrapper ever stops
+ * requiring `text`, this suppression becomes unused and `vpr check` fails.
+ */
+// @ts-expect-error a wrapped error must say its sentence, as `text`
+class WithoutText extends CliKitError.refused(
+  Schema.TaggedError<WithoutText, { readonly brand: unique symbol }>()("WithoutText", {}),
+) {}
+/** Exported only so the class above counts as used. */
+export type WrappedWithoutText = WithoutText;
 
 const errorClasses = Object.entries(RepoCliError).flatMap(([name, value]) =>
   Predicate.isFunction(value) && value.prototype instanceof Error ? [{ name, value }] : [],
