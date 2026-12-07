@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Cause, Effect, Layer, Runtime, Schema } from "effect";
-import { Argument, Command, Flag } from "effect/cli";
+import { Argument, Command, Flag, GlobalFlag } from "effect/cli";
 import * as CliKit from "@repo/cli/clikit/CliKit";
 import * as CliKitError from "@repo/cli/clikit/CliKitError";
 import * as Interaction from "@repo/cli/clikit/Interaction";
@@ -122,6 +122,14 @@ const deploy = Command.make(
     ),
 );
 
+/**
+ * A global flag that takes a value, which Effect reads anywhere on the line,
+ * so its value can come before a subcommand spelled the same.
+ */
+const Profile = GlobalFlag.Setting("profile")({
+  flag: Flag.String("profile").pipe(Flag.withDefault("dev")),
+});
+
 const toy = Command.make("toy").pipe(
   Command.withSubcommands([
     greet,
@@ -149,6 +157,7 @@ const toy = Command.make("toy").pipe(
     Command.make("bare"),
     deep,
   ]),
+  Command.withGlobalFlags([Profile]),
 );
 
 const run = (args: ReadonlyArray<string>, exitKinds?: CliKit.ExitKinds<typeof toy>) =>
@@ -224,6 +233,16 @@ describe("a prompted parameter", () => {
           "no prompt can be answered here, so pass <target>\n  toy deploy --json <target> --tag <image-tag>",
         flags: ["<target>"],
         usage: "toy deploy --json <target> --tag <image-tag>",
+      });
+    }),
+  );
+
+  it.effect("keeps a global flag's value spelled like the subcommand after it", () =>
+    Effect.gen(function* () {
+      expect(yield* run(["--profile", "deploy", "--json", "deploy", "--tag", "v1"])).toBe(2);
+      expect(yield* json).toMatchObject({
+        _tag: "MissingInput",
+        usage: "toy deploy --profile deploy --json --tag v1 <target>",
       });
     }),
   );
