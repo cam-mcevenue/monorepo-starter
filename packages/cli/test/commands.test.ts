@@ -23,7 +23,7 @@ import { exitCode, json, type Machine, stderr, stdout } from "./harness.ts";
  * becomes unused and `vpr check` fails. Type-only, so nothing resolves at runtime.
  */
 // @ts-expect-error internals are not importable across the package boundary
-export type BoundaryGuard = typeof import("@repo/cli/internal/commands/repo");
+export type BoundaryGuard = typeof import("@repo/cli/internal/commands/pkg");
 // @ts-expect-error CliKit's internals are not importable across the package boundary
 export type CliKitBoundaryGuard = typeof import("@repo/cli/clikit/internal/report");
 // @ts-expect-error the repo's internals are not importable across the package boundary

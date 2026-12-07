@@ -1,5 +1,5 @@
 import { Command } from "effect/cli";
-import { pkg } from "./repo/pkg.ts";
+import { pkg } from "./pkg.ts";
 
 /**
  * Commands about the repo, noun before verb: `repo pkg add` and its siblings

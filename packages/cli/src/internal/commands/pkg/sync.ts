@@ -1,10 +1,10 @@
 import { Effect, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
-import * as CliKitError from "../../../../clikit/CliKitError.ts";
-import * as Change from "../../../../repo/Change.ts";
-import * as Repo from "../../../../repo/Repo.ts";
-import * as Message from "../../../../clikit/Message.ts";
-import * as Output from "../../../../clikit/Output.ts";
+import * as CliKitError from "../../../clikit/CliKitError.ts";
+import * as Change from "../../../repo/Change.ts";
+import * as Repo from "../../../repo/Repo.ts";
+import * as Message from "../../../clikit/Message.ts";
+import * as Output from "../../../clikit/Output.ts";
 import * as PlanOutput from "./plan-output.ts";
 import { changesOf } from "./apply.ts";
 import * as Options from "./options.ts";

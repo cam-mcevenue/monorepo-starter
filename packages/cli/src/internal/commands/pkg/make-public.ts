@@ -1,10 +1,10 @@
 import { Effect, Option, Schema } from "effect";
 import { Command } from "effect/cli";
-import * as Model from "../../../../repo/Model.ts";
-import * as Repo from "../../../../repo/Repo.ts";
-import * as Message from "../../../../clikit/Message.ts";
-import * as Output from "../../../../clikit/Output.ts";
-import * as Interaction from "../../../../clikit/Interaction.ts";
+import * as Model from "../../../repo/Model.ts";
+import * as Repo from "../../../repo/Repo.ts";
+import * as Message from "../../../clikit/Message.ts";
+import * as Output from "../../../clikit/Output.ts";
+import * as Interaction from "../../../clikit/Interaction.ts";
 import * as Prompt from "./prompt.ts";
 import * as PlanOutput from "./plan-output.ts";
 import * as Apply from "./apply.ts";

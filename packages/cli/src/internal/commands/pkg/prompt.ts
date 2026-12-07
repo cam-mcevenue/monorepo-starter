@@ -1,10 +1,10 @@
 import { Effect, Option } from "effect";
-import * as Model from "../../../../repo/Model.ts";
-import * as Message from "../../../../clikit/Message.ts";
-import * as RepoError from "../../../../repo/RepoError.ts";
-import * as Repo from "../../../../repo/Repo.ts";
-import * as Interaction from "../../../../clikit/Interaction.ts";
-import * as Output from "../../../../clikit/Output.ts";
+import * as Model from "../../../repo/Model.ts";
+import * as Message from "../../../clikit/Message.ts";
+import * as RepoError from "../../../repo/RepoError.ts";
+import * as Repo from "../../../repo/Repo.ts";
+import * as Interaction from "../../../clikit/Interaction.ts";
+import * as Output from "../../../clikit/Output.ts";
 
 /**
  * The `pkg` commands' own questions: a new package's name, and a scope
