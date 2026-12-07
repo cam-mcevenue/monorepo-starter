@@ -1,15 +1,14 @@
 import { Effect, Option } from "effect";
-import * as Model from "../Model.ts";
-import * as Message from "../Message.ts";
-import * as RepoCliError from "../RepoCliError.ts";
-import * as Workspace from "../Workspace.ts";
-import * as Interaction from "../Interaction.ts";
-import * as Output from "../Output.ts";
+import * as Model from "../../../Model.ts";
+import * as Message from "../../../clikit/Message.ts";
+import * as WorkspaceError from "../../../WorkspaceError.ts";
+import * as Workspace from "../../../Workspace.ts";
+import * as Interaction from "../../../clikit/Interaction.ts";
+import * as Output from "../../../clikit/Output.ts";
 
 /**
- * The `pkg` commands' questions that are more than a value given or asked
- * for, which `Interaction.orAsk` covers: a choice read from the workspace,
- * and a scope asked only when the repo has none.
+ * The `pkg` commands' own questions: a new package's name, and a scope
+ * asked only when the repo has none.
  */
 
 /** The question for a new package's name, `<name>`. */
@@ -18,32 +17,9 @@ export const packageName: Interaction.Text = {
   flag: "<name>",
   validate: (value) =>
     Model.decodePackageName(value).pipe(
-      Effect.mapError(() => Message.plain(Message.msg`Invalid name — ${RepoCliError.nameHint}`)),
+      Effect.mapError(() => Message.plain(Message.msg`Invalid name — ${WorkspaceError.nameHint}`)),
     ),
 };
-
-/** Pick one of a list, failing when it is empty or nobody can pick. */
-export const resolveChoice = Effect.fnUntraced(function* (options: {
-  readonly provided: Option.Option<string>;
-  readonly flag: string;
-  readonly message: string;
-  readonly choices: Effect.Effect<ReadonlyArray<string>, Workspace.LoadError>;
-  readonly what: string;
-}) {
-  if (Option.isSome(options.provided)) {
-    return options.provided.value;
-  }
-  const available = yield* options.choices;
-  if (available.length === 0) {
-    return yield* new RepoCliError.NothingToChoose({ what: options.what });
-  }
-  const interaction = yield* Interaction.Interaction;
-  return yield* interaction.select({
-    message: options.message,
-    flag: options.flag,
-    choices: available.map((choice) => ({ title: choice, value: choice })),
-  });
-});
 
 const SCOPE_EXPLAINER = Message.msg`Public packages publish to npm under a scope, such as ${Message.code("@your-org")}.
 This repo has none set yet, so pkg will add

@@ -1,4 +1,5 @@
 import { Flag, GlobalFlag } from "effect/cli";
+import { splitAtEnd } from "./internal/arguments.ts";
 
 /**
  * The run mode: how one run behaves whatever its command, whether it prints
@@ -42,9 +43,8 @@ const TRUE_VALUES: ReadonlySet<string> = new Set(["true", "1", "y", "yes", "on"]
 
 /** Whether `--<name>` was given before any `--`, read as Effect's boolean flags read it. */
 const isGiven = (options: { readonly args: ReadonlyArray<string>; readonly name: string }) => {
-  const end = options.args.indexOf("--");
   const flag = `--${options.name}`;
-  return (end === -1 ? options.args : options.args.slice(0, end)).some(
+  return splitAtEnd(options.args).before.some(
     (arg) =>
       arg === flag ||
       (arg.startsWith(`${flag}=`) && TRUE_VALUES.has(arg.slice(flag.length + 1).toLowerCase())),

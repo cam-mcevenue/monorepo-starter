@@ -1,7 +1,7 @@
 import { Schema } from "effect";
-import * as Message from "../../../Message.ts";
+import * as Message from "../../../clikit/Message.ts";
 import * as Change from "../../change.ts";
-import type * as Output from "../../../Output.ts";
+import type * as Output from "../../../clikit/Output.ts";
 
 /** How the `pkg` commands that apply a plan report it: the result's shape, and its text. */
 

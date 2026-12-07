@@ -1,6 +1,6 @@
 import { Effect, Path, Schema } from "effect";
 import * as Plan from "../../../Plan.ts";
-import * as RepoCliError from "../../../RepoCliError.ts";
+import * as WorkspaceError from "../../../WorkspaceError.ts";
 import * as Snapshot from "../../../Snapshot.ts";
 import * as Workspace from "../../../Workspace.ts";
 import type * as Change from "../../change.ts";
@@ -43,9 +43,9 @@ export const applyPlan = Effect.fnUntraced(function* (
  */
 export const listingAvailable =
   (choices: Effect.Effect<ReadonlyArray<string>, Workspace.LoadError>) =>
-  <A, E, R>(effect: Effect.Effect<A, E | RepoCliError.PackageNotFound, R>) =>
+  <A, E, R>(effect: Effect.Effect<A, E | WorkspaceError.PackageNotFound, R>) =>
     effect.pipe(
-      Effect.catchIf(Schema.is(RepoCliError.PackageNotFound), (error) =>
+      Effect.catchIf(Schema.is(WorkspaceError.PackageNotFound), (error) =>
         Effect.gen(function* () {
           const path = yield* Path.Path;
           const workspace = yield* Workspace.Workspace;
@@ -53,7 +53,7 @@ export const listingAvailable =
             return yield* error;
           }
           const available = yield* choices;
-          return yield* new RepoCliError.PackageNotFound({ dir: error.dir, available });
+          return yield* new WorkspaceError.PackageNotFound({ dir: error.dir, available });
         }),
       ),
     );

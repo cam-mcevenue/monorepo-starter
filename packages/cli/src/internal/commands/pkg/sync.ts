@@ -1,12 +1,45 @@
 import { Effect, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
-import * as RepoCliError from "../../../RepoCliError.ts";
+import * as CliKitError from "../../../clikit/CliKitError.ts";
+import * as Change from "../../change.ts";
 import * as Workspace from "../../../Workspace.ts";
-import * as Message from "../../../Message.ts";
-import * as Output from "../../../Output.ts";
+import * as Message from "../../../clikit/Message.ts";
+import * as Output from "../../../clikit/Output.ts";
 import * as PlanOutput from "./plan-output.ts";
 import { changesOf } from "./apply.ts";
 import * as Options from "./options.ts";
+
+/** `pkg sync` found problems: each finding, and what it wrote before finding them. */
+export class OutOfSync extends CliKitError.refused(
+  Schema.TaggedError<OutOfSync, { readonly brand: unique symbol }>()("OutOfSync", {
+    findings: Schema.Array(Change.Finding),
+    /** Empty under `--check`, which writes nothing. */
+    changes: Schema.Array(Change.Change),
+  }),
+) {
+  /** What sync wrote before finding problems: still the answer, so it goes to stdout. */
+  get [CliKitError.partialResult]() {
+    return PlanOutput.wroteLines(this.changes);
+  }
+  /** `[file]: problem`, the ones sync can repair first, each pointing at the command that does. */
+  get text() {
+    const line = (finding: Change.Finding) =>
+      Message.msg`[${Message.path(finding.path, "label")}]: ${finding.problem}`;
+    const fixable = this.findings
+      .filter((finding) => finding.fixable)
+      .map((finding) => Message.msg`${line(finding)} (run ${Message.code("vpr cli pkg sync")})`);
+    const byHand = this.findings.filter((finding) => !finding.fixable).map(line);
+    const count = this.findings.length;
+    return Message.join(
+      [
+        ...fixable,
+        ...byHand,
+        Message.msg`${Message.code("pkg sync")}: ${count} problem${count === 1 ? "" : "s"} found`,
+      ],
+      "\n  ",
+    );
+  }
+}
 
 /** `dryRun` is `--check`. Sync never relinks, so it carries no `installed`. */
 export const SyncResult = Schema.Struct({
@@ -39,7 +72,7 @@ export const sync = Command.make(
         yield* workspace.apply(plan);
       }
       if (findings.length > 0) {
-        return yield* new RepoCliError.OutOfSync({
+        return yield* new OutOfSync({
           findings: findings.map(({ path, problem, fixable }) => ({
             path,
             problem: Message.plain(problem),

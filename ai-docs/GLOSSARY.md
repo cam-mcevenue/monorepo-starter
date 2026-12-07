@@ -16,6 +16,10 @@ _Avoid_: error category, error level
 The words a person types to start the tool, such as `vpr cli`, which every suggested command begins with.
 _Avoid_: binary name, prefix
 
+**Repo**:
+The repository the dev CLI works in: one root, its packages, and how they depend on each other.
+_Avoid_: workspace, monorepo, project
+
 **Run mode**:
 How one run behaves whatever its command: whether it prints JSON (`--json`) and whether it may prompt (`--no-input`).
 _Avoid_: global flags, output mode

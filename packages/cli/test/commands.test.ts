@@ -2,9 +2,9 @@ import { describe, expect, it } from "@effect/vitest";
 import { Context, Data, Effect, Layer, Schema, SchemaGetter } from "effect";
 import { CliError } from "effect/cli";
 import { cli } from "@repo/cli";
-import * as CliKit from "@repo/cli/CliKit";
+import * as CliKit from "@repo/cli/clikit/CliKit";
 import * as Plan from "@repo/cli/Plan";
-import * as RepoCliError from "@repo/cli/RepoCliError";
+import * as WorkspaceError from "@repo/cli/WorkspaceError";
 import * as Snapshot from "@repo/cli/Snapshot";
 import * as Workspace from "@repo/cli/Workspace";
 import { exitCode, json, type Machine, stderr, stdout } from "./harness.ts";
@@ -17,12 +17,15 @@ import { exitCode, json, type Machine, stderr, stdout } from "./harness.ts";
  */
 
 /**
- * Guards the package boundary: `src/internal` must stay unreachable from
- * outside. If the `exports` map ever stops blocking it, this suppression
- * becomes unused and `vpr check` fails. Type-only, so nothing resolves at runtime.
+ * Guards the package boundary: `src/internal`, where the `pkg` commands live,
+ * and CliKit's own `internal` must stay unreachable from outside. If the
+ * `exports` map ever stops blocking either, its suppression becomes unused
+ * and `vpr check` fails. Type-only, so nothing resolves at runtime.
  */
 // @ts-expect-error internals are not importable across the package boundary
-export type BoundaryGuard = typeof import("@repo/cli/internal/run-mode");
+export type BoundaryGuard = typeof import("@repo/cli/internal/commands/pkg");
+// @ts-expect-error CliKit's internals are not importable across the package boundary
+export type CliKitBoundaryGuard = typeof import("@repo/cli/clikit/internal/report");
 
 const root = "/repo";
 
@@ -192,7 +195,7 @@ describe("pkg rm", () => {
       const { applied, workspace } = stub({
         overrides: {
           planRemove: () =>
-            Effect.fail(new RepoCliError.PackageNotFound({ dir: "/repo/packages/nope" })),
+            Effect.fail(new WorkspaceError.PackageNotFound({ dir: "/repo/packages/nope" })),
         },
       });
       expect(yield* run(workspace, ["pkg", "rm", "nope", "--yes", "--json"])).toBe(1);
@@ -418,7 +421,7 @@ describe("pkg make-public", () => {
         npmScope: "@acme",
         overrides: {
           planMakePublic: () =>
-            Effect.fail(new RepoCliError.RefusedAlreadyPublic({ dir: "/repo/packages/foo" })),
+            Effect.fail(new WorkspaceError.RefusedAlreadyPublic({ dir: "/repo/packages/foo" })),
         },
       });
       expect(yield* run(workspace, ["pkg", "make-public", "foo"])).toBe(0);
@@ -434,7 +437,7 @@ describe("pkg make-public", () => {
         npmScope: "@acme",
         overrides: {
           planMakePublic: () =>
-            Effect.fail(new RepoCliError.RefusedAlreadyPublic({ dir: "/repo/packages/foo" })),
+            Effect.fail(new WorkspaceError.RefusedAlreadyPublic({ dir: "/repo/packages/foo" })),
         },
       });
       expect(yield* run(workspace, ["pkg", "make-public", "foo", "--json"])).toBe(0);
@@ -450,7 +453,7 @@ describe("pkg make-public", () => {
       const { workspace } = stub({
         overrides: {
           planMakePublic: () =>
-            Effect.fail(new RepoCliError.PackageNotFound({ dir: "/repo/packages/nope" })),
+            Effect.fail(new WorkspaceError.PackageNotFound({ dir: "/repo/packages/nope" })),
         },
       });
       expect(yield* run(workspace, ["pkg", "make-public", "nope", "--json"])).toBe(1);
@@ -466,7 +469,9 @@ describe("pkg make-public", () => {
       const { workspace } = stub({
         overrides: {
           planMakePublic: ({ scope }) =>
-            scope === undefined ? Effect.fail(new RepoCliError.ScopeUnset()) : Effect.die("unused"),
+            scope === undefined
+              ? Effect.fail(new WorkspaceError.ScopeUnset())
+              : Effect.die("unused"),
         },
       });
       expect(yield* run(workspace, ["pkg", "make-public", "foo", "--dry-run", "--json"])).toBe(2);
@@ -485,7 +490,7 @@ describe("pkg make-public", () => {
         overrides: {
           privatePackages: Effect.succeed(["bar"]),
           planMakePublic: () =>
-            Effect.fail(new RepoCliError.PackageNotFound({ dir: "/repo/packages/nope" })),
+            Effect.fail(new WorkspaceError.PackageNotFound({ dir: "/repo/packages/nope" })),
         },
       });
       expect(yield* run(workspace, ["pkg", "make-public", "nope", "--json"])).toBe(1);
@@ -502,7 +507,7 @@ describe("pkg make-public", () => {
         npmScope: "@acme",
         overrides: {
           planMakePublic: () =>
-            Effect.fail(new RepoCliError.PackageNotFound({ dir: "/repo/package.json" })),
+            Effect.fail(new WorkspaceError.PackageNotFound({ dir: "/repo/package.json" })),
         },
       });
       expect(yield* run(workspace, ["pkg", "make-public", "foo", "--json"])).toBe(1);
@@ -734,7 +739,7 @@ describe("a workspace that can't be loaded", () => {
     Effect.gen(function* () {
       const failing = Layer.effect(
         Workspace.Workspace,
-        Effect.fail(new RepoCliError.NoWorkspaceRoot({ start: "/nowhere" })),
+        Effect.fail(new WorkspaceError.NoWorkspaceRoot({ start: "/nowhere" })),
       );
       expect(yield* runIn(failing, ["pkg", "sync", "--json"])).toBe(1);
       const output = yield* json;

@@ -21,6 +21,48 @@ export default {
     "import/no-cycle": "error",
   },
   overrides: [
+    // CliKit imports nothing outside its own folder, so it stays a move away
+    // from a package of its own: no parent directory, no workspace package.
+    {
+      files: ["packages/cli/src/clikit/*.ts"],
+      rules: {
+        "no-restricted-imports": [
+          "error",
+          {
+            patterns: [
+              {
+                regex: "^\\.\\./",
+                message: "CliKit imports nothing outside packages/cli/src/clikit.",
+              },
+              {
+                regex: "^@repo/",
+                message: "CliKit imports nothing outside packages/cli/src/clikit.",
+              },
+            ],
+          },
+        ],
+      },
+    },
+    {
+      files: ["packages/cli/src/clikit/internal/*.ts"],
+      rules: {
+        "no-restricted-imports": [
+          "error",
+          {
+            patterns: [
+              {
+                regex: "^\\.\\./\\.\\./",
+                message: "CliKit imports nothing outside packages/cli/src/clikit.",
+              },
+              {
+                regex: "^@repo/",
+                message: "CliKit imports nothing outside packages/cli/src/clikit.",
+              },
+            ],
+          },
+        ],
+      },
+    },
     {
       // A test reaches a package by its name, so the `exports` map holds for it too.
       files: ["**/test/**/*.ts", "**/*.test.ts"],
