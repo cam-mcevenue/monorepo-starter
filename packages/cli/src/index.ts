@@ -1,10 +1,10 @@
 import { Effect, Layer, Schema } from "effect";
 import { CliError, Command } from "effect/cli";
 import { pkg } from "./internal/commands/pkg.ts";
-import * as Args from "./internal/args.ts";
 import * as Group from "./internal/commands/group.ts";
 import * as Interaction from "./internal/interaction.ts";
 import * as Output from "./internal/output.ts";
+import * as RunMode from "./internal/run-mode.ts";
 import * as RepoCliError from "./RepoCliError.ts";
 import * as Workspace from "./Workspace.ts";
 
@@ -26,29 +26,30 @@ export const cli = Command.make(
   ]),
   Command.withSubcommands([pkg]),
   // After the subcommands, so the setting they read counts as provided.
-  Command.withGlobalFlags([Output.Json, Interaction.NoInput]),
+  Command.withGlobalFlags(RunMode.settings),
 );
 
 const VERSION = "0.0.0";
 
 /**
  * Run the CLI on `args` with `layer` (the workspace and what it needs). Every
- * failure is printed, as text or under `--json` as one envelope, and ends the
- * run as `Output.Reported` with its exit code: the commands print their own,
- * and this prints the rest — a command line that doesn't parse, or a workspace
- * that can't be loaded. `--json` is read from the raw arguments here, since
- * Effect only hands the parsed flag to a command that runs.
+ * typed failure is printed, as text or under `--json` as one envelope, and
+ * ends the run as `Output.Reported` with its exit code: the commands print
+ * their own, and this prints the rest — a command line that doesn't parse, or
+ * a workspace that can't be loaded, whatever error that layer fails with.
+ * `--json` is read from the raw arguments here, since Effect only hands the
+ * parsed flag to a command that runs.
  */
-export const main = <RIn>(options: {
+export const main = <E, RIn>(options: {
   readonly args: ReadonlyArray<string>;
-  readonly layer: Layer.Layer<Workspace.Workspace, RepoCliError.RepoCliError, RIn>;
+  readonly layer: Layer.Layer<Workspace.Workspace, E, RIn>;
 }) => {
-  const flags = Args.read(options.args);
-  const { json } = flags;
+  const mode = RunMode.read(options.args);
+  const { json } = mode;
   const output = Layer.mergeAll(
     Output.presenter({ json }),
     Output.builtIns,
-    Interaction.layer(flags),
+    Interaction.layer(mode),
   );
   return Command.runWith(cli, { version: VERSION, renderErrors: !json })(options.args).pipe(
     Effect.provide(Layer.merge(options.layer, output)),
@@ -66,6 +67,10 @@ export const main = <RIn>(options: {
           : // The presenter has printed the help and the errors, on stderr.
             Effect.fail(new Output.Reported({ exitCode: 2, error: undefined })),
     ),
-    Effect.catchIf(Schema.is(RepoCliError.RepoCliError), (error) => Output.fail(error, { json })),
+    // Every typed failure not yet printed, whoever raised it.
+    Effect.catchIf(
+      (error) => !(error instanceof Output.Reported),
+      (error) => Output.fail(error, { json }),
+    ),
   );
 };

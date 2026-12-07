@@ -1,13 +1,11 @@
 import { Effect } from "effect";
 import * as RepoCliError from "../../RepoCliError.ts";
-import * as Args from "../args.ts";
-import * as Interaction from "../interaction.ts";
-import * as Output from "../output.ts";
+import * as RunMode from "../run-mode.ts";
 
 /**
  * The handler for a command group run without one of its commands, such as
  * `vpr cli pkg`: fails with `MissingSubcommand`, listing the group's commands
- * and the command to run, with the global flags as given.
+ * and the command to run, with the run mode's flags as given.
  */
 export const withoutCommand =
   (options: {
@@ -17,9 +15,9 @@ export const withoutCommand =
   }) =>
   () =>
     Effect.gen(function* () {
-      const flags = { json: yield* Output.Json, noInput: yield* Interaction.NoInput };
+      const mode = { json: yield* RunMode.Json, noInput: yield* RunMode.NoInput };
       return yield* new RepoCliError.MissingSubcommand({
-        usage: ["vpr", ...options.path, "<command>", ...Args.toArguments(flags)].join(" "),
+        usage: ["vpr", ...options.path, "<command>", ...RunMode.toArguments(mode)].join(" "),
         available: options.commands.map((command) => command.name),
       });
     });

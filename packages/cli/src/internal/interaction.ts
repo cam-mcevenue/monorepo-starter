@@ -1,7 +1,7 @@
 import { Context, Effect, FileSystem, Layer, Path, Terminal } from "effect";
-import { Flag, GlobalFlag, Prompt, TerminalCapabilities } from "effect/cli";
+import { Prompt, TerminalCapabilities } from "effect/cli";
 import * as RepoCliError from "../RepoCliError.ts";
-import * as Args from "./args.ts";
+import * as RunMode from "./run-mode.ts";
 
 /**
  * The capability to ask the person running the CLI for something. Commands
@@ -41,21 +41,6 @@ export interface Service {
 }
 
 export class Interaction extends Context.Service<Interaction, Service>()("@repo/cli/Interaction") {}
-
-/**
- * `--no-input`: never prompt; a question fails with `MissingInput` naming the
- * flag to pass. The one flag that decides prompting, whatever the output
- * (`--json` only chooses the format). Read from the raw arguments
- * (`Args.read`), since whether anyone can answer is settled before the
- * command line is parsed; this registration lets the parser accept it and
- * help list it.
- */
-export const NoInput = GlobalFlag.Setting(Args.NO_INPUT_FLAG)({
-  flag: Flag.Boolean(Args.NO_INPUT_FLAG).pipe(
-    Flag.withDescription("Never prompt: fail naming the flag to pass instead (for agents and CI)"),
-    Flag.withDefault(false),
-  ),
-});
 
 /** Effect's prompts, with Ctrl-C as `Cancelled`. */
 const interactive = Layer.effect(
@@ -97,7 +82,7 @@ const interactive = Layer.effect(
 );
 
 /**
- * Every question fails with `MissingInput`. `given` are the global flags the
+ * Every question fails with `MissingInput`. `given` are the run mode's flags the
  * run was given, such as `--json`, which a command's own usage can't see.
  */
 const nonInteractive = (given: ReadonlyArray<string>) => {
@@ -124,10 +109,10 @@ const nonInteractive = (given: ReadonlyArray<string>) => {
  * terminal, so it never sees a prompt. Both flags, when given, are kept in
  * the command a refusal suggests.
  */
-export const layer = (flags: Args.GlobalFlags) =>
+export const layer = (mode: RunMode.RunMode) =>
   Layer.unwrap(
     Effect.gen(function* () {
       const { canPrompt } = yield* TerminalCapabilities.TerminalCapabilities;
-      return canPrompt && !flags.noInput ? interactive : nonInteractive(Args.toArguments(flags));
+      return canPrompt && !mode.noInput ? interactive : nonInteractive(RunMode.toArguments(mode));
     }),
   );

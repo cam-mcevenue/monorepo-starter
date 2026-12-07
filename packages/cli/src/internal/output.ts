@@ -1,10 +1,22 @@
-import { Config, Console, Data, Effect, Option, Path, Runtime, Schema, Stdio } from "effect";
-import { CliConfig, CliOutput, Flag, GlobalFlag, TerminalCapabilities } from "effect/cli";
+import {
+  Config,
+  Console,
+  Data,
+  Effect,
+  Option,
+  Path,
+  Predicate,
+  Runtime,
+  Schema,
+  Stdio,
+} from "effect";
+import { CliConfig, CliOutput, GlobalFlag, TerminalCapabilities } from "effect/cli";
+import * as CliKitError from "../CliKitError.ts";
 import * as RepoCliError from "../RepoCliError.ts";
 import * as Workspace from "../Workspace.ts";
 import * as Change from "./change.ts";
 import * as Message from "../Message.ts";
-import * as Args from "./args.ts";
+import * as RunMode from "./run-mode.ts";
 import * as Result from "./result.ts";
 
 /**
@@ -14,20 +26,11 @@ import * as Result from "./result.ts";
  * reaches the runtime as `Reported`, which carries only the exit code.
  */
 
-export const Json = GlobalFlag.Setting(Args.JSON_FLAG)({
-  flag: Flag.Boolean(Args.JSON_FLAG).pipe(
-    Flag.withDescription(
-      "Print one JSON object on stdout, the result or the failure (pair with --no-input to never prompt)",
-    ),
-    Flag.withDefault(false),
-  ),
-});
-
 /** A failure already printed. `runMain` exits with its code and logs nothing more. */
 export class Reported extends Data.TaggedError("Reported")<{
   readonly exitCode: number;
   /** What was printed, kept for tests and debugging. */
-  readonly error: RepoCliError.RepoCliError | undefined;
+  readonly error: unknown;
 }> {
   override get [Runtime.errorExitCode]() {
     return this.exitCode;
@@ -96,11 +99,36 @@ export const note = Effect.fnUntraced(function* (message: Message.Message) {
   );
 });
 
-/** Print a failure, as text on stderr or as an envelope on stdout, and end the run with its code. */
+/**
+ * What a failure says, and what `--json` reports it as: a CliKit error's
+ * styled `text`, else its `message`. An error outside the CLI's union is
+ * reported by its tag and that sentence.
+ */
+const reportable = (
+  error: unknown,
+): { readonly text: Message.Message; readonly reported: Result.Failure["error"] } => {
+  const text = CliKitError.isCliKitError(error)
+    ? error.text
+    : Message.msg`${Predicate.isError(error) ? error.message : String(error)}`;
+  if (Schema.is(RepoCliError.RepoCliError)(error)) {
+    return { text, reported: error };
+  }
+  const tag =
+    Predicate.hasProperty(error, "_tag") && Predicate.isString(error._tag)
+      ? { _tag: error._tag }
+      : {};
+  return { text, reported: { ...tag, message: Message.plain(text) } };
+};
+
+/**
+ * Print a failure, as text on stderr or as an envelope on stdout, and end the
+ * run with its code: Effect's own `Runtime.errorExitCode`, 1 when it has none.
+ */
 export const fail = Effect.fnUntraced(function* (
-  error: RepoCliError.RepoCliError,
+  error: unknown,
   context: { readonly command?: string; readonly root?: string; readonly json: boolean },
 ) {
+  const { text, reported } = reportable(error);
   const path = yield* Path.Path;
   const relative: Message.Relative = (absolute) =>
     context.root === undefined ? absolute : path.relative(context.root, absolute);
@@ -109,13 +137,13 @@ export const fail = Effect.fnUntraced(function* (
       _tag: "Failure",
       ...(context.command === undefined ? {} : { command: context.command }),
       ...(context.root === undefined ? {} : { root: context.root }),
-      message: Message.plain(error.text, relative),
-      error,
+      message: Message.plain(text, relative),
+      error: reported,
     };
     yield* printJson(yield* Schema.encodeEffect(Result.Failure)(failure).pipe(Effect.orDie));
   } else if (Schema.is(RepoCliError.Cancelled)(error)) {
     // Nothing went wrong: the person stopped it.
-    yield* Console.error(Message.plain(error.text));
+    yield* Console.error(Message.plain(text));
   } else {
     // What sync wrote before finding problems is still the answer.
     if (Schema.is(RepoCliError.OutOfSync)(error)) {
@@ -124,7 +152,7 @@ export const fail = Effect.fnUntraced(function* (
     const stderrColor = yield* colorOnStderr;
     const heading = stderrColor ? "\x1b[1m\x1b[31mERROR\x1b[0m" : "ERROR";
     yield* Console.error(
-      `\n${heading}\n  ${Message.render(error.text, { colors: stderrColor, relative })}`,
+      `\n${heading}\n  ${Message.render(text, { colors: stderrColor, relative })}`,
     );
   }
   return yield* new Reported({ exitCode: Runtime.getErrorExitCode(error), error });
@@ -132,7 +160,8 @@ export const fail = Effect.fnUntraced(function* (
 
 /**
  * Run a command's handler and print what it returns, under `name` (such as
- * `pkg add`). Its failures are printed too; defects pass through untouched.
+ * `pkg add`). Its typed failures are printed too, whoever raised them;
+ * defects pass through untouched.
  */
 export const command =
   <S extends Schema.Top>(options: {
@@ -142,15 +171,12 @@ export const command =
   }) =>
   <E, R>(handler: Effect.Effect<S["Type"], E, R>) =>
     Effect.gen(function* () {
-      const json = yield* Json;
+      const json = yield* RunMode.Json;
       const workspace = yield* Workspace.Workspace;
       const path = yield* Path.Path;
       const root = workspace.root;
-      // Only our errors are printed; anything else, such as a quit prompt, passes through.
       const result = yield* handler.pipe(
-        Effect.catchIf(Schema.is(RepoCliError.RepoCliError), (error) =>
-          fail(error, { command: options.name, root, json }),
-        ),
+        Effect.catch((error) => fail(error, { command: options.name, root, json })),
       );
       if (json) {
         const success = {

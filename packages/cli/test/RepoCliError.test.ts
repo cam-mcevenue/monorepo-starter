@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Predicate, Runtime } from "effect";
+import { Predicate, Runtime, Schema } from "effect";
 import { CliError } from "effect/cli";
+import * as CliKitError from "@repo/cli/CliKitError";
 import * as RepoCliError from "@repo/cli/RepoCliError";
 
 /**
@@ -8,6 +9,17 @@ import * as RepoCliError from "@repo/cli/RepoCliError";
  * class is in the union `Failure.error` is decoded with, and each says which
  * exit code it ends the run with.
  */
+
+/**
+ * Type-level: a wrapped error must say its sentence. If a wrapper ever stops
+ * requiring `text`, this suppression becomes unused and `vpr check` fails.
+ */
+// @ts-expect-error a wrapped error must say its sentence, as `text`
+class WithoutText extends CliKitError.refused(
+  Schema.TaggedError<WithoutText, { readonly brand: unique symbol }>()("WithoutText", {}),
+) {}
+/** Exported only so the class above counts as used. */
+export type WrappedWithoutText = WithoutText;
 
 const errorClasses = Object.entries(RepoCliError).flatMap(([name, value]) =>
   Predicate.isFunction(value) && value.prototype instanceof Error ? [{ name, value }] : [],
@@ -20,6 +32,10 @@ describe("RepoCliError", () => {
 
   it.each(errorClasses)("$name is in the RepoCliError union", ({ value }) => {
     expect(Object.values(RepoCliError.RepoCliError.cases)).toContain(value);
+  });
+
+  it.each(errorClasses)("$name takes its exit code from a CliKit wrapper", ({ value }) => {
+    expect(CliKitError.isCliKitError(value.prototype)).toBe(true);
   });
 
   it.each(errorClasses)("$name declares exit code 1, 2, 3 or 130", ({ value }) => {
@@ -35,7 +51,6 @@ describe("RepoCliError", () => {
     { name: "MissingInput", code: 2 },
     { name: "MissingSubcommand", code: 2 },
     { name: "InvalidName", code: 2 },
-    { name: "ConflictingFlags", code: 2 },
     { name: "InvalidUsage", code: 2 },
     { name: "FileSystemFailed", code: 3 },
     { name: "ProcessNotStarted", code: 3 },
@@ -53,7 +68,6 @@ describe("RepoCliError", () => {
     }),
     InvalidName: new RepoCliError.InvalidName({ input: "Bad_Name" }),
     InvalidScope: new RepoCliError.InvalidScope({ input: "Bad" }),
-    ConflictingFlags: new RepoCliError.ConflictingFlags({ flags: ["--public", "--private"] }),
     MissingInput: new RepoCliError.MissingInput({
       flags: ["--yes"],
       usage: "vpr cli pkg rm x --yes",
