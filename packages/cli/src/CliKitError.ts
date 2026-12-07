@@ -1,4 +1,4 @@
-import { Predicate, Runtime } from "effect";
+import { Predicate, Runtime, Schema } from "effect";
 import * as Message from "./Message.ts";
 
 /**
@@ -106,3 +106,18 @@ export const refused = wrap("refused");
 export const failed = wrap("failed");
 /** The person stopped it: exit 130. */
 export const cancelled = wrap("cancelled");
+
+/**
+ * A defect: a failure that isn't a typed error, or a thrown exception. A bug
+ * in the CLI or what it runs, so `failed`, with the stack on stderr.
+ */
+export class Unexpected extends failed(
+  Schema.TaggedError<Unexpected, { readonly brand: unique symbol }>()("Unexpected", {
+    cause: Schema.Defect(),
+  }),
+) {
+  get text() {
+    const cause = this.cause instanceof Error ? this.cause.message : String(this.cause);
+    return Message.msg`Unexpected failure: ${cause}`;
+  }
+}

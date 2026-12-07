@@ -3,7 +3,7 @@ import { Command, Flag } from "effect/cli";
 import * as RepoCliError from "../../../RepoCliError.ts";
 import * as Workspace from "../../../Workspace.ts";
 import * as Message from "../../../Message.ts";
-import * as Output from "../../output.ts";
+import * as Output from "../../../Output.ts";
 import * as PlanOutput from "./plan-output.ts";
 import { changesOf } from "./apply.ts";
 import * as Options from "./options.ts";

@@ -112,6 +112,7 @@ An error's code is Effect's own `Runtime.errorExitCode`, which `Runtime.getError
 - A CLI's own errors set `Runtime.errorExitCode`. A library that wants to support CLIs can set it too, without depending on any CLI.
 - When a few errors from code the CLI doesn't own should exit differently (a lost connection as 3), reclassify them by `_tag` in one place at the entry point, for the whole CLI. When one error means different things in different commands, remap it in that command with `Effect.catchTag`.
 - A defect (a thrown exception, `Effect.die`) is not a typed failure: report it as an unexpected failure, exit 3.
+- A run that fails and dies at once reaches the entry point as defects only: `Command.runWith` catches selectively around each handler, which turns the typed failure into a `Die` too. Read the cause at the entry point, not at the handler that raised it.
 
 Codes follow the shell's conventions: 0 success, 1 general error, 2 misuse, 3–125 for the application, 126 and above reserved by the shell (126 can't execute, 127 not found, 128+N killed by signal N, so 130 is Ctrl-C). A library's own codes belong in 3–125.
 

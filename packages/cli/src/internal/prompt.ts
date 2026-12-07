@@ -4,7 +4,7 @@ import * as Message from "../Message.ts";
 import * as RepoCliError from "../RepoCliError.ts";
 import * as Workspace from "../Workspace.ts";
 import * as Interaction from "./interaction.ts";
-import * as Output from "./output.ts";
+import * as Output from "../Output.ts";
 
 /**
  * Resolving what a command wasn't given: the flag's value when it was, else

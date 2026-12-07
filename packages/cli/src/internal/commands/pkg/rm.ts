@@ -5,7 +5,7 @@ import * as Plan from "../../../Plan.ts";
 import * as Workspace from "../../../Workspace.ts";
 import * as Message from "../../../Message.ts";
 import * as Interaction from "../../interaction.ts";
-import * as Output from "../../output.ts";
+import * as Output from "../../../Output.ts";
 import * as Prompt from "../../prompt.ts";
 import * as PlanOutput from "./plan-output.ts";
 import * as Apply from "./apply.ts";

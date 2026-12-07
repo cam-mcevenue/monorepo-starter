@@ -78,8 +78,8 @@
       "sourceType": "github"
     },
     "implement": {
-      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
-      "computedHash": "fd8fa09e3bc56cfbe6ecd0b12aa6a648ef54f78c7a4ee082325b13c3f550ac9e",
+      "commit": "82e0fa18f1d2c107a3c58b9ec8c38f5716638aac",
+      "computedHash": "284bee36f08273a1d4e76d6c99f885145721e369f51adebe35be059006013ee6",
       "skillPath": "skills/engineering/implement/SKILL.md",
       "source": "cam-mcevenue/skills",
       "sourceType": "github"
@@ -113,8 +113,8 @@
       "sourceType": "github"
     },
     "mode-engineering": {
-      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
-      "computedHash": "e7b38300340fd4f287cc37e821fda5dbafd1898f97874365f42e04449dcb9ef1",
+      "commit": "82e0fa18f1d2c107a3c58b9ec8c38f5716638aac",
+      "computedHash": "a2123e446a5dfdfb28dd63d1c0514775805d28e7d5be3e2611a5d815bc4b7fda",
       "skillPath": "skills/engineering/mode-engineering/SKILL.md",
       "source": "cam-mcevenue/skills",
       "sourceType": "github"
@@ -365,8 +365,8 @@
       "sourceType": "github"
     },
     "typescript-effect": {
-      "commit": "dbb3eb46629973aa0603460fa523342314f4d9e4",
-      "computedHash": "f9c0d338b5a67e83bd29c2534b2bf09b8a3020502842a5da671e5e952a685cc7",
+      "commit": "82e0fa18f1d2c107a3c58b9ec8c38f5716638aac",
+      "computedHash": "bb1ea9bcd64d6efcf031381830630c0398b01086e7dbb6e1d8374a1c43602c84",
       "skillPath": "skills/stack-typescript/typescript-effect/SKILL.md",
       "source": "cam-mcevenue/skills",
       "sourceType": "github"

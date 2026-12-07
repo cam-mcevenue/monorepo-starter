@@ -37,7 +37,7 @@ These add to the principles in [[mode-base]], under its rules.
 - **Make Operations Idempotent.** Commands, lifecycle steps or loops that run amid crashes and retries.
 - **Migrate Callers Then Delete Legacy APIs.** A new internal API while old callers still exist.
 - **Separate Before Serializing Shared State.** Concurrent actors might write the same file, branch, key or object.
-- **Fix Root Causes.** Debugging.
+- **Fix Root Causes.** Debugging, including a test still red after your fix, or output you didn't predict.
 - **Test Behavior, Not Implementation.** Writing, changing or keeping a test.
 
 ## Playbooks
