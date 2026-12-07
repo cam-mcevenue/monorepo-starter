@@ -88,6 +88,8 @@ const toy = Command.make("toy").pipe(
         Cause.combine(Cause.fail(new ToyRefused()), Cause.die(new Error("cleanup broke"))),
       ),
     ),
+    // A leaf defined without a handler: a programming bug.
+    Command.make("bare"),
     deep,
   ]),
 );
@@ -102,6 +104,22 @@ const run = (args: ReadonlyArray<string>, exitKinds?: CliKit.ExitKinds<typeof to
       ...(exitKinds === undefined ? {} : { exitKinds }),
     }),
   );
+
+/** The root's subcommands, in the order it lists them. */
+const rootCommands = [
+  "greet",
+  "misuse",
+  "refuse",
+  "fault",
+  "stop",
+  "plain",
+  "teapot",
+  "crash",
+  "halt",
+  "spill",
+  "bare",
+  "deep",
+];
 
 describe("a result", () => {
   it.effect("prints as text on stdout, exiting 0", () =>
@@ -220,6 +238,97 @@ describe("exit codes", () => {
   it.effect("exitKinds reaches an error from a nested group", () =>
     Effect.gen(function* () {
       expect(yield* run(["deep", "down"], { Deep: "cancelled" })).toBe(130);
+    }),
+  );
+});
+
+describe("a group without a subcommand", () => {
+  it.effect("at the root exits 2 with the error on stderr, not a help dump", () =>
+    Effect.gen(function* () {
+      expect(yield* run([])).toBe(2);
+      expect(yield* stdout).toEqual([]);
+      const errors = (yield* stderr).join("\n");
+      expect(errors).toContain(`no command given. Available: ${rootCommands.join(", ")}`);
+      expect(errors).toContain("toy <command>");
+      expect(errors).not.toContain("USAGE");
+    }),
+  );
+
+  it.effect("at the root under --json is one MissingSubcommand", () =>
+    Effect.gen(function* () {
+      expect(yield* run(["--json"])).toBe(2);
+      expect(yield* json).toEqual({
+        _tag: "MissingSubcommand",
+        message: `no command given. Available: ${rootCommands.join(", ")}\n  toy <command> --json`,
+        usage: "toy <command> --json",
+        available: rootCommands,
+      });
+    }),
+  );
+
+  it.effect("nested exits 2 listing its own subcommands", () =>
+    Effect.gen(function* () {
+      expect(yield* run(["deep"])).toBe(2);
+      expect(yield* stdout).toEqual([]);
+      const errors = (yield* stderr).join("\n");
+      expect(errors).toContain("no command given. Available: down");
+      expect(errors).toContain("toy deep <command>");
+      expect(errors).not.toContain("USAGE");
+    }),
+  );
+
+  it.effect("nested under --json keeps the arguments as given", () =>
+    Effect.gen(function* () {
+      expect(yield* run(["--no-input", "deep", "--json"])).toBe(2);
+      expect(yield* json).toMatchObject({
+        _tag: "MissingSubcommand",
+        usage: "toy deep <command> --no-input --json",
+        available: ["down"],
+      });
+    }),
+  );
+
+  it.effect("starts its command with the invocation given to run", () =>
+    Effect.gen(function* () {
+      const code = yield* exitCode(
+        CliKit.run({
+          command: toy,
+          invocation: "npx toy",
+          version: "1.2.3",
+          args: ["deep", "--json"],
+          layer: Layer.empty,
+        }),
+      );
+      expect(code).toBe(2);
+      expect(yield* json).toMatchObject({ usage: "npx toy deep <command> --json" });
+    }),
+  );
+
+  it.effect.each([
+    { args: ["--help"], path: "toy" },
+    { args: ["--help", "--json"], path: "toy" },
+    { args: ["deep", "--help"], path: "toy deep" },
+    { args: ["deep", "--help", "--json"], path: "toy deep" },
+  ])("$args prints help on stdout and exits 0", ({ args, path }) =>
+    Effect.gen(function* () {
+      expect(yield* run(args)).toBe(0);
+      expect((yield* stdout).join("\n")).toContain(`${path} <subcommand>`);
+    }),
+  );
+});
+
+describe("a leaf with no handler", () => {
+  it.effect("exits 3 as Unexpected", () =>
+    Effect.gen(function* () {
+      expect(yield* run(["bare"])).toBe(3);
+      expect((yield* stderr).join("\n")).toContain("Unexpected failure");
+    }),
+  );
+
+  it.effect("under --json is one Unexpected", () =>
+    Effect.gen(function* () {
+      expect(yield* run(["bare", "--json"])).toBe(3);
+      expect(yield* json).toMatchObject({ _tag: "Unexpected" });
     }),
   );
 });
