@@ -35,7 +35,7 @@ A defect is always `Unexpected`, exit 3, with the stack on stderr. An interrupti
 4. The `exitKinds` map, for errors from code the CLI doesn't own.
 5. `Effect.catchTag` in one command, when an error means something different there.
 
-**The sentence.** `text` is a `Message`: parts marked by meaning (`code`, `path`, status tags), with paths kept absolute and rendered at the edge. A wrapped error prints its `text`; any other error prints its `message`.
+**The sentence.** CliKit prints the first sentence an error has: its `text` (a wrapped error), then Effect's `[CliError.userMessage]`, then its `message`. A library can set `CliError.userMessage` to give its errors a sentence for users without depending on CliKit, as it sets `Runtime.errorExitCode` for a code. `text` is a `Message`: parts marked by meaning (`code`, `path`, status tags), with paths kept absolute and rendered at the edge.
 
 **Encoding.** Under `--json` an error is encoded with its own class, plus its plain sentence as `message`. A tagged error that isn't a `Schema` class is reported as `_tag` and `message` only, never by serializing its fields. An error can also carry lines for stdout, for a failure that still has a partial result.
 
