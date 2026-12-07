@@ -91,7 +91,7 @@ export const run = <Name extends string, Input, ContextInput, E, R, ROut, LE, RI
   const withoutHandler = Effect.fnUntraced(function* (commandPath: ReadonlyArray<string>) {
     const subcommands = Option.match(CommandSpec.resolve(options.command, commandPath), {
       onNone: () => [],
-      onSome: (spec) => spec.subcommands.filter((subcommand) => !subcommand.unlisted),
+      onSome: (spec) => spec.subcommands,
     });
     if (subcommands.length === 0) {
       return yield* Effect.die(
@@ -105,7 +105,10 @@ export const run = <Name extends string, Input, ContextInput, E, R, ROut, LE, RI
         args: options.args,
         next: ["<command>"],
       }),
-      available: subcommands.map((subcommand) => subcommand.name),
+      // As help lists them: an unlisted subcommand still runs, but isn't offered.
+      available: subcommands
+        .filter((subcommand) => !subcommand.unlisted)
+        .map((subcommand) => subcommand.name),
     });
   });
   const root = options.command.pipe(Command.withGlobalFlags(RunMode.settings));

@@ -22,13 +22,14 @@ export const make = (options: {
 }): string => {
   const path = options.commandPath.slice(1);
   const end = options.args.indexOf("--");
+  const rest: Array<string> = [];
   let matched = 0;
-  const rest = options.args.filter((arg, index) => {
-    const isPathWord = (end === -1 || index < end) && arg === path[matched];
-    if (isPathWord) {
+  for (const [index, arg] of options.args.entries()) {
+    if ((end === -1 || index < end) && arg === path[matched]) {
       matched += 1;
+    } else {
+      rest.push(arg);
     }
-    return !isPathWord;
-  });
+  }
   return [options.invocation, ...path, ...(options.next ?? []), ...rest].join(" ");
 };

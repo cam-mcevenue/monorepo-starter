@@ -98,15 +98,15 @@ export const fail = Effect.fnUntraced(function* (
 export type HeldHelp = Ref.Ref<Option.Option<HelpDoc.HelpDoc>>;
 
 /** A command's help, and any parse errors, on stderr: commentary on a failure. */
-const printHelp = Effect.fnUntraced(function* (
-  helpDoc: HelpDoc.HelpDoc,
-  errors: ReadonlyArray<CliError.NonShowHelpErrors>,
-) {
+const printHelp = Effect.fnUntraced(function* (options: {
+  readonly helpDoc: HelpDoc.HelpDoc;
+  readonly errors: ReadonlyArray<CliError.NonShowHelpErrors>;
+}) {
   const stderrColor = yield* Print.colorOnStderr;
   const formatter = CliOutput.defaultFormatter({ colors: stderrColor });
-  yield* Console.error(formatter.formatHelpDoc(helpDoc));
-  if (errors.length > 0) {
-    yield* Console.error(formatter.formatErrors(errors));
+  yield* Console.error(formatter.formatHelpDoc(options.helpDoc));
+  if (options.errors.length > 0) {
+    yield* Console.error(formatter.formatErrors(options.errors));
   }
 });
 
@@ -126,14 +126,17 @@ export const presenter = (options: { readonly json: boolean; readonly heldHelp: 
           ? Effect.void
           : event._tag === "Help"
             ? Ref.set(options.heldHelp, Option.some(event.helpDoc))
-            : printHelp(event.helpDoc, event.errors),
+            : printHelp({ helpDoc: event.helpDoc, errors: event.errors }),
   });
 
 /** The held help on stderr, for a command line that didn't parse: it shows what's accepted. */
 export const printHeldHelp = (heldHelp: HeldHelp) =>
   Ref.get(heldHelp).pipe(
     Effect.flatMap(
-      Option.match({ onNone: () => Effect.void, onSome: (helpDoc) => printHelp(helpDoc, []) }),
+      Option.match({
+        onNone: () => Effect.void,
+        onSome: (helpDoc) => printHelp({ helpDoc, errors: [] }),
+      }),
     ),
   );
 

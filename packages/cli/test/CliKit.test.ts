@@ -105,7 +105,8 @@ const run = (args: ReadonlyArray<string>, exitKinds?: CliKit.ExitKinds<typeof to
     }),
   );
 
-const leaves = [
+/** The root's subcommands, in the order it lists them. */
+const rootCommands = [
   "greet",
   "misuse",
   "refuse",
@@ -247,7 +248,7 @@ describe("a group without a subcommand", () => {
       expect(yield* run([])).toBe(2);
       expect(yield* stdout).toEqual([]);
       const errors = (yield* stderr).join("\n");
-      expect(errors).toContain(`no command given. Available: ${leaves.join(", ")}`);
+      expect(errors).toContain(`no command given. Available: ${rootCommands.join(", ")}`);
       expect(errors).toContain("toy <command>");
       expect(errors).not.toContain("USAGE");
     }),
@@ -258,9 +259,9 @@ describe("a group without a subcommand", () => {
       expect(yield* run(["--json"])).toBe(2);
       expect(yield* json).toEqual({
         _tag: "MissingSubcommand",
-        message: `no command given. Available: ${leaves.join(", ")}\n  toy <command> --json`,
+        message: `no command given. Available: ${rootCommands.join(", ")}\n  toy <command> --json`,
         usage: "toy <command> --json",
-        available: leaves,
+        available: rootCommands,
       });
     }),
   );
