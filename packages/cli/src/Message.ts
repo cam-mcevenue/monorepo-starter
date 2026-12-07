@@ -16,9 +16,9 @@ import { Predicate } from "effect";
  * | `info`    | a status tag for what to do next             | bold cyan     |
  * | `danger`  | a destructive step                           | red           |
  *
- * A path is kept absolute in the message and shown relative to the current directory
- * when rendered, styled as `code` unless it says otherwise; without a root it
- * renders as given.
+ * A path is kept absolute in the message and shown relative to the current
+ * directory when rendered, styled as `code` unless it says otherwise; rendered
+ * without a `Relative`, it shows as given.
  */
 
 export type Style = "code" | "label" | "success" | "caution" | "info" | "danger";
@@ -42,7 +42,8 @@ export interface Message {
 
 type Value = string | number | Styled | PathPart | Message;
 
-const is = (value: unknown): value is Message =>
+/** Whether `value` is a message, as built by `msg`. */
+export const is = (value: unknown): value is Message =>
   Predicate.hasProperty(value, "parts") && Array.isArray(value.parts);
 
 const partsOf = (value: Value): ReadonlyArray<Part> =>

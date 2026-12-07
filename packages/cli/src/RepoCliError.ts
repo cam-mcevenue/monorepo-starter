@@ -6,7 +6,8 @@ import * as PlanOutput from "./internal/commands/pkg/plan-output.ts";
 import * as Message from "./Message.ts";
 
 /**
- * Every way the CLI can fail.
+ * The errors the CLI itself raises. Any other typed failure, such as a
+ * library's own `Schema.TaggedError`, is reported as it is.
  *
  * Each error takes its exit kind from a `CliKitError` wrapper: `usage` when
  * the command line alone is malformed or incomplete, `refused` when a

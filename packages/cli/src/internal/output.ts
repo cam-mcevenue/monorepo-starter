@@ -121,9 +121,9 @@ const sentence = (error: unknown): Message.Message => {
 const encodeError = Effect.fnUntraced(function* (error: unknown, message: string) {
   const own = Predicate.isObject(error) ? error.constructor : undefined;
   if (Schema.isSchema(own)) {
-    // Rebuilt from its AST as a codec that needs no services: an error class
-    // encodes from its own fields, and one that needed a service would fail
-    // here as a defect rather than leave `unknown` in every command's type.
+    // Rebuilt from its AST as a codec that needs no services, which `isSchema`
+    // can't tell: an error class encodes from its own fields. Stated here once,
+    // rather than leaving `unknown` in every command's requirements.
     const codec = Schema.make<Schema.Codec<unknown, unknown>>(own.ast);
     const encoded = yield* Schema.encodeUnknownEffect(codec)(error).pipe(Effect.orDie);
     return Predicate.isObject(encoded) ? { ...encoded, message } : { message };

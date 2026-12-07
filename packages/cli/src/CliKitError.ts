@@ -66,7 +66,9 @@ export interface HasPartialResult {
 }
 
 export const hasPartialResult = (u: unknown): u is HasPartialResult =>
-  Predicate.hasProperty(u, partialResult) && Array.isArray(u[partialResult]);
+  Predicate.hasProperty(u, partialResult) &&
+  Array.isArray(u[partialResult]) &&
+  u[partialResult].every(Message.is);
 
 /**
  * The constructor a wrapper extends: any error class, such as
