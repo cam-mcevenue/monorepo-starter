@@ -18,8 +18,7 @@ export type Lines = Print.Lines;
 export type Text<A> = (result: A) => Lines;
 
 /** Commentary on stderr, such as what a prompt is about to ask. */
-export const note = (message: Message.Message) =>
-  Print.printLines({ stdout: [], stderr: [message] });
+export const note = (message: Message.Message) => Print.lines({ stdout: [], stderr: [message] });
 
 /**
  * Run a command's handler and print what it returns: under `--json` the
@@ -33,9 +32,9 @@ export const command =
       const json = yield* RunMode.Json;
       const result = yield* handler;
       if (json) {
-        return yield* Print.printJson(
+        return yield* Print.json(
           yield* Schema.encodeUnknownEffect(options.result)(result).pipe(Effect.orDie),
         );
       }
-      yield* Print.printLines(options.text(result));
+      yield* Print.lines(options.text(result));
     });

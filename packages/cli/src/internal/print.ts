@@ -44,9 +44,9 @@ export const fromCurrentDirectory = Effect.map(Path.Path, (path): Message.Relati
   return (absolute) => path.relative(cwd, absolute);
 });
 
-export const printJson = (value: unknown) => Console.log(JSON.stringify(value, null, 2));
+export const json = (value: unknown) => Console.log(JSON.stringify(value, null, 2));
 
-export const printLines = Effect.fnUntraced(function* (lines: Lines) {
+export const lines = Effect.fnUntraced(function* (lines: Lines) {
   const relative = yield* fromCurrentDirectory;
   const stdoutColor = (yield* TerminalCapabilities.TerminalCapabilities).canColor;
   const stderrColor = yield* colorOnStderr;

@@ -72,13 +72,13 @@ export const fail = Effect.fnUntraced(function* (
 ) {
   const text = sentence(error);
   if (context.json) {
-    yield* Print.printJson(yield* encodeError(error, Message.plain(text)));
+    yield* Print.json(yield* encodeError(error, Message.plain(text)));
   } else if (CliKitError.isCliKitError(error) && error.kind === "cancelled") {
     // Nothing went wrong: the person stopped it.
     yield* Console.error(Message.plain(text));
   } else {
     if (CliKitError.hasPartialResult(error)) {
-      yield* Print.printLines({ stdout: error[CliKitError.partialResult], stderr: [] });
+      yield* Print.lines({ stdout: error[CliKitError.partialResult], stderr: [] });
     }
     const relative = yield* Print.fromCurrentDirectory;
     const stderrColor = yield* Print.colorOnStderr;
