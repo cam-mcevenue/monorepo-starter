@@ -7,7 +7,7 @@ import { sync } from "./pkg/sync.ts";
 
 /**
  * `pkg add`, `make-public`, `sync` and `rm`. Each builds a plan through the
- * workspace, applies it or under `--dry-run` only reports it, and returns a
+ * repo, applies it or under `--dry-run` only reports it, and returns a
  * result the output module prints as text or JSON.
  */
 const commands = [add, makePublic, sync, rm];

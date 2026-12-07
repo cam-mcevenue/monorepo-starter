@@ -1,9 +1,9 @@
 import { Effect, Path, Schema } from "effect";
-import * as Plan from "../../../Plan.ts";
-import * as WorkspaceError from "../../../WorkspaceError.ts";
-import * as Snapshot from "../../../Snapshot.ts";
-import * as Workspace from "../../../Workspace.ts";
-import type * as Change from "../../change.ts";
+import * as Plan from "../../../repo/Plan.ts";
+import * as RepoError from "../../../repo/RepoError.ts";
+import * as Snapshot from "../../../repo/Snapshot.ts";
+import * as Repo from "../../../repo/Repo.ts";
+import type * as Change from "../../../repo/Change.ts";
 import type * as PlanOutput from "./plan-output.ts";
 import type * as Options from "./options.ts";
 
@@ -28,10 +28,10 @@ export const applyPlan = Effect.fnUntraced(function* (
   if (options.dryRun) {
     return { dryRun: true, changes, installed: false } satisfies PlanOutput.PlanOutcome;
   }
-  const workspace = yield* Workspace.Workspace;
-  yield* workspace.apply(plan);
+  const repo = yield* Repo.Repo;
+  yield* repo.apply(plan);
   if (options.install) {
-    yield* workspace.install;
+    yield* repo.install;
   }
   return { dryRun: false, changes, installed: options.install } satisfies PlanOutput.PlanOutcome;
 });
@@ -42,18 +42,18 @@ export const applyPlan = Effect.fnUntraced(function* (
  * can't narrow the caller's error type, which this leaves open.
  */
 export const listingAvailable =
-  (choices: Effect.Effect<ReadonlyArray<string>, Workspace.LoadError>) =>
-  <A, E, R>(effect: Effect.Effect<A, E | WorkspaceError.PackageNotFound, R>) =>
+  (choices: Effect.Effect<ReadonlyArray<string>, Repo.LoadError>) =>
+  <A, E, R>(effect: Effect.Effect<A, E | RepoError.PackageNotFound, R>) =>
     effect.pipe(
-      Effect.catchIf(Schema.is(WorkspaceError.PackageNotFound), (error) =>
+      Effect.catchIf(Schema.is(RepoError.PackageNotFound), (error) =>
         Effect.gen(function* () {
           const path = yield* Path.Path;
-          const workspace = yield* Workspace.Workspace;
-          if (path.dirname(error.dir) !== path.join(workspace.root, Snapshot.PACKAGES_DIR)) {
+          const repo = yield* Repo.Repo;
+          if (path.dirname(error.dir) !== path.join(repo.root, Snapshot.PACKAGES_DIR)) {
             return yield* error;
           }
           const available = yield* choices;
-          return yield* new WorkspaceError.PackageNotFound({ dir: error.dir, available });
+          return yield* new RepoError.PackageNotFound({ dir: error.dir, available });
         }),
       ),
     );

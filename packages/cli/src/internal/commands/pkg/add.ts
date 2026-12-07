@@ -2,9 +2,9 @@ import { Effect, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
 import * as CliKit from "../../../clikit/CliKit.ts";
 import * as Interaction from "../../../clikit/Interaction.ts";
-import * as Model from "../../../Model.ts";
-import * as Plan from "../../../Plan.ts";
-import * as Workspace from "../../../Workspace.ts";
+import * as Model from "../../../repo/Model.ts";
+import * as Plan from "../../../repo/Plan.ts";
+import * as Repo from "../../../repo/Repo.ts";
 import * as Message from "../../../clikit/Message.ts";
 import * as Output from "../../../clikit/Output.ts";
 import * as Prompt from "./prompt.ts";
@@ -40,7 +40,7 @@ export const add = Command.make(
     ),
     visibility: Flag.Literals("visibility", ["public", "private"]).pipe(
       Flag.withDescription(
-        "public: published to npm, in the repo's npm scope; private: workspace-only (the default)",
+        "public: published to npm, in the repo's npm scope; private: used only inside the repo (the default)",
       ),
       Flag.withDefault("private"),
     ),
@@ -50,17 +50,17 @@ export const add = Command.make(
   },
   (options) =>
     Effect.gen(function* () {
-      const workspace = yield* Workspace.Workspace;
+      const repo = yield* Repo.Repo;
       const interaction = yield* Interaction.Interaction;
       const templateName = yield* Interaction.resolveChoice({
         provided: options.template,
         flag: "--template",
         message: "Which template?",
-        choices: workspace.templates,
+        choices: repo.templates,
         what: "templates",
       });
       // Load it now, so an unknown template is refused before the other prompts.
-      const template = yield* workspace.template(templateName);
+      const template = yield* repo.template(templateName);
       const name = yield* Model.decodePackageName(
         yield* interaction.orAsk(options.name, Prompt.packageName),
       );
@@ -68,7 +68,7 @@ export const add = Command.make(
       const scope =
         visibility === "public" ? yield* Prompt.resolveScope(options.npmScope) : undefined;
 
-      const plan = yield* workspace.planCreate({ template, name, visibility, scope });
+      const plan = yield* repo.planCreate({ template, name, visibility, scope });
       const outcome = yield* applyPlan(plan, options);
       return {
         ...outcome,
@@ -83,7 +83,7 @@ export const add = Command.make(
   Options.examples([
     {
       args: "widget --template pkg-effect",
-      description: "Add a workspace-only package",
+      description: "Add a private package",
     },
     {
       args: "widget --template pkg-effect --visibility public --npm-scope @acme",

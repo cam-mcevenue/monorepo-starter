@@ -3,29 +3,31 @@ import { Context, Data, Effect, Layer, Schema, SchemaGetter } from "effect";
 import { CliError } from "effect/cli";
 import { cli } from "@repo/cli";
 import * as CliKit from "@repo/cli/clikit/CliKit";
-import * as Plan from "@repo/cli/Plan";
-import * as WorkspaceError from "@repo/cli/WorkspaceError";
-import * as Snapshot from "@repo/cli/Snapshot";
-import * as Workspace from "@repo/cli/Workspace";
+import * as Plan from "@repo/cli/repo/Plan";
+import * as RepoError from "@repo/cli/repo/RepoError";
+import * as Snapshot from "@repo/cli/repo/Snapshot";
+import * as Repo from "@repo/cli/repo/Repo";
 import { exitCode, json, type Machine, stderr, stdout } from "./harness.ts";
 
 /**
- * The CLI as `bin.ts` runs it, over a stub workspace, so these test its own
+ * The CLI as `bin.ts` runs it, over a stub repo, so these test its own
  * decisions: when to prompt, refuse, apply, print or install, what reaches
  * stdout and stderr, and the exit code. stdin is not a terminal unless a test
  * says so, as under an agent or the task runner.
  */
 
 /**
- * Guards the package boundary: `src/internal`, where the `pkg` commands live,
- * and CliKit's own `internal` must stay unreachable from outside. If the
- * `exports` map ever stops blocking either, its suppression becomes unused
- * and `vpr check` fails. Type-only, so nothing resolves at runtime.
+ * Guards the package boundary: `src/internal`, where the commands live, and
+ * the `internal` folders of CliKit and the repo must stay unreachable from
+ * outside. If the `exports` map ever stops blocking one, its suppression
+ * becomes unused and `vpr check` fails. Type-only, so nothing resolves at runtime.
  */
 // @ts-expect-error internals are not importable across the package boundary
 export type BoundaryGuard = typeof import("@repo/cli/internal/commands/pkg");
 // @ts-expect-error CliKit's internals are not importable across the package boundary
 export type CliKitBoundaryGuard = typeof import("@repo/cli/clikit/internal/report");
+// @ts-expect-error the repo's internals are not importable across the package boundary
+export type RepoBoundaryGuard = typeof import("@repo/cli/repo/internal/rename");
 
 const root = "/repo";
 
@@ -55,7 +57,7 @@ const stub = (
   options: {
     readonly npmScope?: string;
     /** Replaces the matching methods of the stub. */
-    readonly overrides?: Partial<Workspace.Service>;
+    readonly overrides?: Partial<Repo.Service>;
   } = {},
 ) => {
   const applied: Array<Plan.Plan> = [];
@@ -63,7 +65,7 @@ const stub = (
   const scopes: Array<string | undefined> = [];
   let installs = 0;
   const unused = Effect.die("not used by this test");
-  const workspace = Workspace.Workspace.of({
+  const repo = Repo.Repo.of({
     root,
     templates: Effect.succeed(["pkg-effect"]),
     template: () => Effect.succeed(template),
@@ -78,12 +80,12 @@ const stub = (
     install: Effect.sync(() => void installs++),
     ...options.overrides,
   });
-  return { applied, scopes, installs: () => installs, workspace };
+  return { applied, scopes, installs: () => installs, repo };
 };
 
 /** Run the CLI on `args` over `layer`, from the repo root unless `machine` says otherwise. */
 const runIn = <E>(
-  layer: Layer.Layer<Workspace.Workspace, E>,
+  layer: Layer.Layer<Repo.Repo, E>,
   args: ReadonlyArray<string>,
   machine: Machine = {},
 ) =>
@@ -92,16 +94,16 @@ const runIn = <E>(
     cwd: machine.cwd ?? root,
   });
 
-/** Run the CLI on `args` over the stub workspace. */
-const run = (workspace: Workspace.Service, args: ReadonlyArray<string>, machine: Machine = {}) =>
-  runIn(Layer.succeed(Workspace.Workspace, workspace), args, machine);
+/** Run the CLI on `args` over the stub repo. */
+const run = (repo: Repo.Service, args: ReadonlyArray<string>, machine: Machine = {}) =>
+  runIn(Layer.succeed(Repo.Repo, repo), args, machine);
 
-describe("pkg rm", () => {
+describe("repo pkg rm", () => {
   it.effect("without --yes and without a terminal, refuses with the command to run", () =>
     Effect.gen(function* () {
-      const { applied, workspace } = stub();
-      expect(yield* run(workspace, ["pkg", "rm", "foo"])).toBe(2);
-      expect((yield* stderr).join("\n")).toContain("vpr cli pkg rm foo --yes");
+      const { applied, repo } = stub();
+      expect(yield* run(repo, ["repo", "pkg", "rm", "foo"])).toBe(2);
+      expect((yield* stderr).join("\n")).toContain("vpr cli repo pkg rm foo --yes");
       expect(yield* stdout).toEqual([]);
       expect(applied).toEqual([]);
     }),
@@ -109,21 +111,22 @@ describe("pkg rm", () => {
 
   it.effect("the same refusal under --json is the error alone, with its sentence", () =>
     Effect.gen(function* () {
-      const { workspace } = stub();
-      expect(yield* run(workspace, ["pkg", "rm", "foo", "--json"])).toBe(2);
+      const { repo } = stub();
+      expect(yield* run(repo, ["repo", "pkg", "rm", "foo", "--json"])).toBe(2);
       expect(yield* json).toEqual({
-        message: "no prompt can be answered here, so pass --yes\n  vpr cli pkg rm foo --json --yes",
+        message:
+          "no prompt can be answered here, so pass --yes\n  vpr cli repo pkg rm foo --json --yes",
         _tag: "MissingInput",
         flags: ["--yes"],
-        usage: "vpr cli pkg rm foo --json --yes",
+        usage: "vpr cli repo pkg rm foo --json --yes",
       });
     }),
   );
 
   it.effect("--dry-run prints the plan and neither applies nor installs", () =>
     Effect.gen(function* () {
-      const { applied, installs, workspace } = stub();
-      expect(yield* run(workspace, ["pkg", "rm", "foo", "--dry-run"])).toBe(0);
+      const { applied, installs, repo } = stub();
+      expect(yield* run(repo, ["repo", "pkg", "rm", "foo", "--dry-run"])).toBe(0);
       expect(yield* stdout).toEqual(["[Dry run] nothing written. Would:", "  remove packages/foo"]);
       expect(applied).toEqual([]);
       expect(installs()).toBe(0);
@@ -132,8 +135,8 @@ describe("pkg rm", () => {
 
   it.effect("--dry-run --json reports the same plan as a result, with absolute paths", () =>
     Effect.gen(function* () {
-      const { workspace } = stub();
-      expect(yield* run(workspace, ["pkg", "rm", "foo", "--dry-run", "--json"])).toBe(0);
+      const { repo } = stub();
+      expect(yield* run(repo, ["repo", "pkg", "rm", "foo", "--dry-run", "--json"])).toBe(0);
       expect(yield* json).toEqual({
         _tag: "Removed",
         dryRun: true,
@@ -148,8 +151,8 @@ describe("pkg rm", () => {
 
   it.effect("--yes applies the plan, installs, and says what it removed", () =>
     Effect.gen(function* () {
-      const { applied, installs, workspace } = stub();
-      expect(yield* run(workspace, ["pkg", "rm", "foo", "--yes"])).toBe(0);
+      const { applied, installs, repo } = stub();
+      expect(yield* run(repo, ["repo", "pkg", "rm", "foo", "--yes"])).toBe(0);
       expect(applied).toEqual([removePlan]);
       expect(installs()).toBe(1);
       expect(yield* stdout).toEqual(["[Removed] @repo/foo at packages/foo"]);
@@ -159,12 +162,12 @@ describe("pkg rm", () => {
 
   it.effect("--no-install applies the plan and says on stderr what is left to do", () =>
     Effect.gen(function* () {
-      const { applied, installs, workspace } = stub();
-      expect(yield* run(workspace, ["pkg", "rm", "foo", "--yes", "--no-install"])).toBe(0);
+      const { applied, installs, repo } = stub();
+      expect(yield* run(repo, ["repo", "pkg", "rm", "foo", "--yes", "--no-install"])).toBe(0);
       expect(applied).toEqual([removePlan]);
       expect(installs()).toBe(0);
       expect(yield* stdout).toEqual(["[Removed] @repo/foo at packages/foo"]);
-      expect(yield* stderr).toEqual(["[Next] run vp install to relink the workspace"]);
+      expect(yield* stderr).toEqual(["[Next] run vp install to relink the repo's packages"]);
     }),
   );
 
@@ -172,9 +175,9 @@ describe("pkg rm", () => {
     "Ctrl-C at the confirmation (input ends) prints Cancelled., exits 130, deletes nothing",
     () =>
       Effect.gen(function* () {
-        const { applied, workspace } = stub();
+        const { applied, repo } = stub();
         expect(
-          yield* run(workspace, ["pkg", "rm", "foo"], { terminal: true, cancelled: true }),
+          yield* run(repo, ["repo", "pkg", "rm", "foo"], { terminal: true, cancelled: true }),
         ).toBe(130);
         expect(yield* stderr).toEqual(["Cancelled."]);
         expect(applied).toEqual([]);
@@ -183,24 +186,26 @@ describe("pkg rm", () => {
 
   it.effect("--no-input never prompts, even at a terminal", () =>
     Effect.gen(function* () {
-      const { applied, workspace } = stub();
-      expect(yield* run(workspace, ["pkg", "rm", "foo", "--no-input"], { terminal: true })).toBe(2);
-      expect((yield* stderr).join("\n")).toContain("vpr cli pkg rm foo --no-input --yes");
+      const { applied, repo } = stub();
+      expect(yield* run(repo, ["repo", "pkg", "rm", "foo", "--no-input"], { terminal: true })).toBe(
+        2,
+      );
+      expect((yield* stderr).join("\n")).toContain("vpr cli repo pkg rm foo --no-input --yes");
       expect(applied).toEqual([]);
     }),
   );
 
   it.effect("of a package that does not exist, fails listing the packages it could remove", () =>
     Effect.gen(function* () {
-      const { applied, workspace } = stub({
+      const { applied, repo } = stub({
         overrides: {
           planRemove: () =>
-            Effect.fail(new WorkspaceError.PackageNotFound({ dir: "/repo/packages/nope" })),
+            Effect.fail(new RepoError.PackageNotFound({ dir: "/repo/packages/nope" })),
         },
       });
-      expect(yield* run(workspace, ["pkg", "rm", "nope", "--yes", "--json"])).toBe(1);
+      expect(yield* run(repo, ["repo", "pkg", "rm", "nope", "--yes", "--json"])).toBe(1);
       expect(yield* json).toMatchObject({
-        message: "/repo/packages/nope is not a workspace package. Available: foo",
+        message: "/repo/packages/nope is not a package in the repo. Available: foo",
         _tag: "PackageNotFound",
         dir: "/repo/packages/nope",
         available: ["foo"],
@@ -211,29 +216,29 @@ describe("pkg rm", () => {
 
   it.effect("without a name or a terminal, refuses listing the packages it could remove", () =>
     Effect.gen(function* () {
-      const { workspace } = stub();
-      expect(yield* run(workspace, ["pkg", "rm", "--json"])).toBe(2);
+      const { repo } = stub();
+      expect(yield* run(repo, ["repo", "pkg", "rm", "--json"])).toBe(2);
       expect(yield* json).toMatchObject({
         _tag: "MissingInput",
         flags: ["<name>"],
-        usage: "vpr cli pkg rm --json <name> --yes",
+        usage: "vpr cli repo pkg rm --json <name> --yes",
         available: ["foo"],
       });
     }),
   );
 });
 
-describe("pkg add", () => {
-  const args = ["pkg", "add", "widget", "--template", "pkg-effect"];
+describe("repo pkg add", () => {
+  const args = ["repo", "pkg", "add", "widget", "--template", "pkg-effect"];
 
   it.effect("without --template and without a terminal, refuses listing the templates", () =>
     Effect.gen(function* () {
-      const { workspace } = stub();
-      expect(yield* run(workspace, ["pkg", "add", "widget", "--json"])).toBe(2);
+      const { repo } = stub();
+      expect(yield* run(repo, ["repo", "pkg", "add", "widget", "--json"])).toBe(2);
       expect(yield* json).toMatchObject({
         _tag: "MissingInput",
         flags: ["--template"],
-        usage: "vpr cli pkg add widget --json --template <template>",
+        usage: "vpr cli repo pkg add widget --json --template <template>",
         available: ["pkg-effect"],
       });
     }),
@@ -241,11 +246,9 @@ describe("pkg add", () => {
 
   it.effect("without --visibility, adds a private package and never asks, even at a terminal", () =>
     Effect.gen(function* () {
-      const { applied, workspace } = stub();
+      const { applied, repo } = stub();
       // Asking would meet an ended input and exit 130.
-      expect(yield* run(workspace, [...args, "--json"], { terminal: true, cancelled: true })).toBe(
-        0,
-      );
+      expect(yield* run(repo, [...args, "--json"], { terminal: true, cancelled: true })).toBe(0);
       expect(yield* json).toMatchObject({ visibility: "private" });
       expect(applied).toEqual([createPlan]);
     }),
@@ -253,8 +256,8 @@ describe("pkg add", () => {
 
   it.effect("an unknown --visibility is a bad command line, under --json", () =>
     Effect.gen(function* () {
-      const { applied, workspace } = stub();
-      expect(yield* run(workspace, [...args, "--visibility", "secret", "--json"])).toBe(2);
+      const { applied, repo } = stub();
+      expect(yield* run(repo, [...args, "--visibility", "secret", "--json"])).toBe(2);
       expect(yield* json).toMatchObject({
         _tag: "InvalidUsage",
         message: expect.stringContaining("visibility"),
@@ -265,8 +268,8 @@ describe("pkg add", () => {
 
   it.effect("an unknown --visibility shows the help and the error, in text mode", () =>
     Effect.gen(function* () {
-      const { workspace } = stub();
-      expect(yield* run(workspace, [...args, "--visibility", "secret"])).toBe(2);
+      const { repo } = stub();
+      expect(yield* run(repo, [...args, "--visibility", "secret"])).toBe(2);
       expect(yield* stdout).toEqual([]);
       const errors = (yield* stderr).join("\n");
       expect(errors).toContain("USAGE");
@@ -276,9 +279,9 @@ describe("pkg add", () => {
 
   it.effect("--json at a terminal still asks: Ctrl-C there prints Cancelled as JSON", () =>
     Effect.gen(function* () {
-      const { workspace } = stub();
+      const { repo } = stub();
       expect(
-        yield* run(workspace, ["pkg", "add", "widget", "--json"], {
+        yield* run(repo, ["repo", "pkg", "add", "widget", "--json"], {
           terminal: true,
           cancelled: true,
         }),
@@ -291,33 +294,35 @@ describe("pkg add", () => {
 
   it.effect("--json --no-input at a terminal refuses, naming both flags in the command", () =>
     Effect.gen(function* () {
-      const { workspace } = stub();
+      const { repo } = stub();
       expect(
-        yield* run(workspace, ["pkg", "add", "widget", "--json", "--no-input"], { terminal: true }),
+        yield* run(repo, ["repo", "pkg", "add", "widget", "--json", "--no-input"], {
+          terminal: true,
+        }),
       ).toBe(2);
       expect(yield* json).toMatchObject({
         _tag: "MissingInput",
-        usage: "vpr cli pkg add widget --json --no-input --template <template>",
+        usage: "vpr cli repo pkg add widget --json --no-input --template <template>",
       });
     }),
   );
 
   it.effect("reports what it created, as text on stdout", () =>
     Effect.gen(function* () {
-      const { applied, workspace } = stub();
-      expect(yield* run(workspace, [...args, "--no-install"])).toBe(0);
+      const { applied, repo } = stub();
+      expect(yield* run(repo, [...args, "--no-install"])).toBe(0);
       expect(applied).toEqual([createPlan]);
       expect(yield* stdout).toEqual([
         "[Created] private package @acme/widget at packages/widget from the template -> packages/cli/templates/pkg-effect",
       ]);
-      expect(yield* stderr).toEqual(["[Next] run vp install to relink the workspace"]);
+      expect(yield* stderr).toEqual(["[Next] run vp install to relink the repo's packages"]);
     }),
   );
 
   it.effect("reports what it created, as JSON", () =>
     Effect.gen(function* () {
-      const { workspace } = stub();
-      expect(yield* run(workspace, [...args, "--visibility", "private", "--json"])).toBe(0);
+      const { repo } = stub();
+      expect(yield* run(repo, [...args, "--visibility", "private", "--json"])).toBe(0);
       expect(yield* json).toEqual({
         dryRun: false,
         changes: [{ _tag: "Write", path: "/repo/packages/widget/package.json" }],
@@ -331,8 +336,9 @@ describe("pkg add", () => {
   );
 });
 
-describe("pkg add --visibility public", () => {
+describe("repo pkg add --visibility public", () => {
   const args = [
+    "repo",
     "pkg",
     "add",
     "widget",
@@ -345,13 +351,13 @@ describe("pkg add --visibility public", () => {
 
   it.effect("in a repo with no scope and no terminal, refuses naming --npm-scope", () =>
     Effect.gen(function* () {
-      const { scopes, workspace } = stub();
-      expect(yield* run(workspace, [...args, "--json"])).toBe(2);
+      const { scopes, repo } = stub();
+      expect(yield* run(repo, [...args, "--json"])).toBe(2);
       expect(yield* json).toMatchObject({
         _tag: "MissingInput",
         flags: ["--npm-scope"],
         usage:
-          "vpr cli pkg add widget --template pkg-effect --visibility public --no-install --json --npm-scope <scope>",
+          "vpr cli repo pkg add widget --template pkg-effect --visibility public --no-install --json --npm-scope <scope>",
       });
       expect(scopes).toEqual([]);
     }),
@@ -359,22 +365,22 @@ describe("pkg add --visibility public", () => {
 
   it.effect("--npm-scope is decoded, adding the @ when it was left off", () =>
     Effect.gen(function* () {
-      const { scopes, workspace } = stub();
-      expect(yield* run(workspace, [...args, "--npm-scope", "acme"])).toBe(0);
+      const { scopes, repo } = stub();
+      expect(yield* run(repo, [...args, "--npm-scope", "acme"])).toBe(0);
       expect(scopes).toEqual(["@acme"]);
     }),
   );
 
   it.effect("in a repo with a scope, asks nothing and leaves it to the repo's", () =>
     Effect.gen(function* () {
-      const { scopes, workspace } = stub({ npmScope: "@acme" });
-      expect(yield* run(workspace, args)).toBe(0);
+      const { scopes, repo } = stub({ npmScope: "@acme" });
+      expect(yield* run(repo, args)).toBe(0);
       expect(scopes).toEqual([undefined]);
     }),
   );
 });
 
-describe("pkg make-public", () => {
+describe("repo pkg make-public", () => {
   const madePublic: Plan.MakePublicPlan = {
     steps: [Plan.Step.Write({ path: "/repo/packages/foo/package.json", contents: "{}" })],
     findings: [],
@@ -384,11 +390,11 @@ describe("pkg make-public", () => {
 
   it.effect("reports the rename, as text on stdout", () =>
     Effect.gen(function* () {
-      const { applied, installs, workspace } = stub({
+      const { applied, installs, repo } = stub({
         npmScope: "@acme",
         overrides: { planMakePublic: () => Effect.succeed(madePublic) },
       });
-      expect(yield* run(workspace, ["pkg", "make-public", "foo"])).toBe(0);
+      expect(yield* run(repo, ["repo", "pkg", "make-public", "foo"])).toBe(0);
       expect(yield* stdout).toEqual(["[Made public] @repo/foo is now @acme/foo"]);
       expect(applied).toEqual([madePublic]);
       expect(installs()).toBe(1);
@@ -397,13 +403,13 @@ describe("pkg make-public", () => {
 
   it.effect("reports the rename, as JSON", () =>
     Effect.gen(function* () {
-      const { workspace } = stub({
+      const { repo } = stub({
         npmScope: "@acme",
         overrides: { planMakePublic: () => Effect.succeed(madePublic) },
       });
-      expect(yield* run(workspace, ["pkg", "make-public", "foo", "--no-install", "--json"])).toBe(
-        0,
-      );
+      expect(
+        yield* run(repo, ["repo", "pkg", "make-public", "foo", "--no-install", "--json"]),
+      ).toBe(0);
       expect(yield* json).toEqual({
         _tag: "MadePublic",
         dryRun: false,
@@ -417,14 +423,14 @@ describe("pkg make-public", () => {
 
   it.effect("on a package that is already public, succeeds and changes nothing", () =>
     Effect.gen(function* () {
-      const { applied, installs, workspace } = stub({
+      const { applied, installs, repo } = stub({
         npmScope: "@acme",
         overrides: {
           planMakePublic: () =>
-            Effect.fail(new WorkspaceError.RefusedAlreadyPublic({ dir: "/repo/packages/foo" })),
+            Effect.fail(new RepoError.RefusedAlreadyPublic({ dir: "/repo/packages/foo" })),
         },
       });
-      expect(yield* run(workspace, ["pkg", "make-public", "foo"])).toBe(0);
+      expect(yield* run(repo, ["repo", "pkg", "make-public", "foo"])).toBe(0);
       expect(yield* stdout).toEqual(["[Already public] packages/foo; nothing to change"]);
       expect(applied).toEqual([]);
       expect(installs()).toBe(0);
@@ -433,14 +439,14 @@ describe("pkg make-public", () => {
 
   it.effect("already public, under --json, is its own result", () =>
     Effect.gen(function* () {
-      const { workspace } = stub({
+      const { repo } = stub({
         npmScope: "@acme",
         overrides: {
           planMakePublic: () =>
-            Effect.fail(new WorkspaceError.RefusedAlreadyPublic({ dir: "/repo/packages/foo" })),
+            Effect.fail(new RepoError.RefusedAlreadyPublic({ dir: "/repo/packages/foo" })),
         },
       });
-      expect(yield* run(workspace, ["pkg", "make-public", "foo", "--json"])).toBe(0);
+      expect(yield* run(repo, ["repo", "pkg", "make-public", "foo", "--json"])).toBe(0);
       expect(yield* json).toEqual({
         _tag: "AlreadyPublic",
         path: "/repo/packages/foo",
@@ -450,13 +456,13 @@ describe("pkg make-public", () => {
 
   it.effect("in a repo with no scope, refuses an unknown package before asking for a scope", () =>
     Effect.gen(function* () {
-      const { workspace } = stub({
+      const { repo } = stub({
         overrides: {
           planMakePublic: () =>
-            Effect.fail(new WorkspaceError.PackageNotFound({ dir: "/repo/packages/nope" })),
+            Effect.fail(new RepoError.PackageNotFound({ dir: "/repo/packages/nope" })),
         },
       });
-      expect(yield* run(workspace, ["pkg", "make-public", "nope", "--json"])).toBe(1);
+      expect(yield* run(repo, ["repo", "pkg", "make-public", "nope", "--json"])).toBe(1);
       expect(yield* json).toMatchObject({
         _tag: "PackageNotFound",
         dir: "/repo/packages/nope",
@@ -466,34 +472,34 @@ describe("pkg make-public", () => {
 
   it.effect("in a repo with no scope and no terminal, refuses naming --npm-scope", () =>
     Effect.gen(function* () {
-      const { workspace } = stub({
+      const { repo } = stub({
         overrides: {
           planMakePublic: ({ scope }) =>
-            scope === undefined
-              ? Effect.fail(new WorkspaceError.ScopeUnset())
-              : Effect.die("unused"),
+            scope === undefined ? Effect.fail(new RepoError.ScopeUnset()) : Effect.die("unused"),
         },
       });
-      expect(yield* run(workspace, ["pkg", "make-public", "foo", "--dry-run", "--json"])).toBe(2);
+      expect(yield* run(repo, ["repo", "pkg", "make-public", "foo", "--dry-run", "--json"])).toBe(
+        2,
+      );
       expect(yield* json).toMatchObject({
         _tag: "MissingInput",
         flags: ["--npm-scope"],
-        usage: "vpr cli pkg make-public foo --dry-run --json --npm-scope <scope>",
+        usage: "vpr cli repo pkg make-public foo --dry-run --json --npm-scope <scope>",
       });
     }),
   );
 
   it.effect("of a package that does not exist, fails listing the private packages", () =>
     Effect.gen(function* () {
-      const { workspace } = stub({
+      const { repo } = stub({
         npmScope: "@acme",
         overrides: {
           privatePackages: Effect.succeed(["bar"]),
           planMakePublic: () =>
-            Effect.fail(new WorkspaceError.PackageNotFound({ dir: "/repo/packages/nope" })),
+            Effect.fail(new RepoError.PackageNotFound({ dir: "/repo/packages/nope" })),
         },
       });
-      expect(yield* run(workspace, ["pkg", "make-public", "nope", "--json"])).toBe(1);
+      expect(yield* run(repo, ["repo", "pkg", "make-public", "nope", "--json"])).toBe(1);
       expect(yield* json).toMatchObject({
         _tag: "PackageNotFound",
         available: ["bar"],
@@ -503,14 +509,14 @@ describe("pkg make-public", () => {
 
   it.effect("a missing root manifest is not reported with a package list", () =>
     Effect.gen(function* () {
-      const { workspace } = stub({
+      const { repo } = stub({
         npmScope: "@acme",
         overrides: {
           planMakePublic: () =>
-            Effect.fail(new WorkspaceError.PackageNotFound({ dir: "/repo/package.json" })),
+            Effect.fail(new RepoError.PackageNotFound({ dir: "/repo/package.json" })),
         },
       });
-      expect(yield* run(workspace, ["pkg", "make-public", "foo", "--json"])).toBe(1);
+      expect(yield* run(repo, ["repo", "pkg", "make-public", "foo", "--json"])).toBe(1);
       const output = yield* json;
       expect(output).toMatchObject({
         _tag: "PackageNotFound",
@@ -521,7 +527,7 @@ describe("pkg make-public", () => {
   );
 });
 
-describe("pkg sync", () => {
+describe("repo pkg sync", () => {
   const manifest = "/repo/packages/foo/package.json";
   const outOfSync: Plan.Plan = {
     steps: [Plan.Step.Write({ path: manifest, contents: "{}" })],
@@ -536,10 +542,10 @@ describe("pkg sync", () => {
 
   it.effect("writes what is out of sync, and lists each file on stdout", () =>
     Effect.gen(function* () {
-      const { applied, workspace } = stub({
+      const { applied, repo } = stub({
         overrides: { planSync: Effect.succeed(outOfSync) },
       });
-      expect(yield* run(workspace, ["pkg", "sync"])).toBe(0);
+      expect(yield* run(repo, ["repo", "pkg", "sync"])).toBe(0);
       expect(applied).toEqual([outOfSync]);
       expect(yield* stdout).toEqual(["[Wrote] packages/foo/package.json"]);
     }),
@@ -547,12 +553,12 @@ describe("pkg sync", () => {
 
   it.effect("--check fails with each finding, and writes nothing", () =>
     Effect.gen(function* () {
-      const { applied, workspace } = stub({
+      const { applied, repo } = stub({
         overrides: { planSync: Effect.succeed(outOfSync) },
       });
-      expect(yield* run(workspace, ["pkg", "sync", "--check"])).toBe(1);
+      expect(yield* run(repo, ["repo", "pkg", "sync", "--check"])).toBe(1);
       expect((yield* stderr).join("\n")).toContain(
-        "[packages/foo/package.json]: package.json is out of sync (run vpr cli pkg sync)",
+        "[packages/foo/package.json]: package.json is out of sync (run vpr cli repo pkg sync)",
       );
       expect(applied).toEqual([]);
     }),
@@ -564,8 +570,8 @@ describe("pkg sync", () => {
         steps: outOfSync.steps,
         findings: [{ path: manifest, problem: { parts: ["needs a decision"] }, fixable: false }],
       };
-      const { workspace } = stub({ overrides: { planSync: Effect.succeed(byHand) } });
-      expect(yield* run(workspace, ["pkg", "sync"])).toBe(1);
+      const { repo } = stub({ overrides: { planSync: Effect.succeed(byHand) } });
+      expect(yield* run(repo, ["repo", "pkg", "sync"])).toBe(1);
       expect(yield* stdout).toEqual(["[Wrote] packages/foo/package.json"]);
       expect((yield* stderr).join("\n")).toContain("[packages/foo/package.json]: needs a decision");
     }),
@@ -573,8 +579,8 @@ describe("pkg sync", () => {
 
   it.effect("--check --json carries the findings in the failure", () =>
     Effect.gen(function* () {
-      const { workspace } = stub({ overrides: { planSync: Effect.succeed(outOfSync) } });
-      expect(yield* run(workspace, ["pkg", "sync", "--check", "--json"])).toBe(1);
+      const { repo } = stub({ overrides: { planSync: Effect.succeed(outOfSync) } });
+      expect(yield* run(repo, ["repo", "pkg", "sync", "--check", "--json"])).toBe(1);
       expect(yield* json).toMatchObject({
         _tag: "OutOfSync",
         findings: [{ path: manifest, problem: "package.json is out of sync", fixable: true }],
@@ -585,10 +591,10 @@ describe("pkg sync", () => {
 
   it.effect("--check --json on a repo in sync prints the result", () =>
     Effect.gen(function* () {
-      const { workspace } = stub({
+      const { repo } = stub({
         overrides: { planSync: Effect.succeed({ steps: [], findings: [] }) },
       });
-      expect(yield* run(workspace, ["pkg", "sync", "--check", "--json"])).toBe(0);
+      expect(yield* run(repo, ["repo", "pkg", "sync", "--check", "--json"])).toBe(0);
       expect(yield* json).toMatchObject({
         dryRun: true,
         changes: [],
@@ -600,8 +606,8 @@ describe("pkg sync", () => {
 describe("a group with no command", () => {
   it.effect("fails listing its commands, exiting 2", () =>
     Effect.gen(function* () {
-      const { workspace } = stub();
-      expect(yield* run(workspace, ["pkg"])).toBe(2);
+      const { repo } = stub();
+      expect(yield* run(repo, ["repo", "pkg"])).toBe(2);
       expect(yield* stdout).toEqual([]);
       expect((yield* stderr).join("\n")).toContain("add, make-public, sync, rm");
     }),
@@ -609,11 +615,11 @@ describe("a group with no command", () => {
 
   it.effect("under --json is one MissingSubcommand", () =>
     Effect.gen(function* () {
-      const { workspace } = stub();
-      expect(yield* run(workspace, ["pkg", "--json"])).toBe(2);
+      const { repo } = stub();
+      expect(yield* run(repo, ["repo", "pkg", "--json"])).toBe(2);
       expect(yield* json).toMatchObject({
         _tag: "MissingSubcommand",
-        usage: "vpr cli pkg <command> --json",
+        usage: "vpr cli repo pkg <command> --json",
         available: ["add", "make-public", "sync", "rm"],
       });
     }),
@@ -621,22 +627,42 @@ describe("a group with no command", () => {
 
   it.effect("at the root, in text mode, fails on stderr listing its commands", () =>
     Effect.gen(function* () {
-      const { workspace } = stub();
-      expect(yield* run(workspace, [])).toBe(2);
+      const { repo } = stub();
+      expect(yield* run(repo, [])).toBe(2);
       expect(yield* stdout).toEqual([]);
-      expect((yield* stderr).join("\n")).toContain("Available: pkg");
+      expect((yield* stderr).join("\n")).toContain("Available: repo");
     }),
   );
 
   it.effect("at the root, fails listing its commands", () =>
     Effect.gen(function* () {
-      const { workspace } = stub();
-      expect(yield* run(workspace, ["--json"])).toBe(2);
+      const { repo } = stub();
+      expect(yield* run(repo, ["--json"])).toBe(2);
       expect(yield* json).toMatchObject({
         _tag: "MissingSubcommand",
         usage: "vpr cli <command> --json",
+        available: ["repo"],
+      });
+    }),
+  );
+
+  it.effect("repo, on its own, fails listing pkg", () =>
+    Effect.gen(function* () {
+      const { repo } = stub();
+      expect(yield* run(repo, ["repo", "--json"])).toBe(2);
+      expect(yield* json).toMatchObject({
+        _tag: "MissingSubcommand",
+        usage: "vpr cli repo <command> --json",
         available: ["pkg"],
       });
+    }),
+  );
+
+  it.effect("pkg is no longer a root command", () =>
+    Effect.gen(function* () {
+      const { repo } = stub();
+      expect(yield* run(repo, ["pkg", "sync", "--json"])).toBe(2);
+      expect(yield* json).toMatchObject({ _tag: "InvalidUsage" });
     }),
   );
 });
@@ -651,9 +677,9 @@ describe("--no-input, read from the raw arguments", () => {
     { flag: "--no-input=false", asks: true },
   ])("$flag at a terminal: asks is $asks", ({ flag, asks }) =>
     Effect.gen(function* () {
-      const { workspace } = stub();
+      const { repo } = stub();
       // Asking meets an ended input, so a question shows as Cancelled (130).
-      const code = yield* run(workspace, ["pkg", "rm", "foo", flag], {
+      const code = yield* run(repo, ["repo", "pkg", "rm", "foo", flag], {
         terminal: true,
         cancelled: true,
       });
@@ -665,9 +691,9 @@ describe("--no-input, read from the raw arguments", () => {
 describe("colour", () => {
   it.effect("reaches stderr when stderr is a terminal, even with stdout piped", () =>
     Effect.gen(function* () {
-      const { workspace } = stub();
+      const { repo } = stub();
       expect(
-        yield* run(workspace, ["pkg", "rm", "nope-x", "--no-input"], { stderrTerminal: true }),
+        yield* run(repo, ["repo", "pkg", "rm", "nope-x", "--no-input"], { stderrTerminal: true }),
       ).toBe(2);
       expect((yield* stderr).join("\n")).toContain("\x1b[");
     }),
@@ -675,10 +701,10 @@ describe("colour", () => {
 
   it.effect("stays off stderr when only stdout is a colour terminal", () =>
     Effect.gen(function* () {
-      const { workspace } = stub();
-      expect(yield* run(workspace, ["pkg", "rm", "nope-x", "--no-input"], { colors: true })).toBe(
-        2,
-      );
+      const { repo } = stub();
+      expect(
+        yield* run(repo, ["repo", "pkg", "rm", "nope-x", "--no-input"], { colors: true }),
+      ).toBe(2);
       expect((yield* stderr).join("\n")).not.toContain("\x1b[");
     }),
   );
@@ -687,8 +713,8 @@ describe("colour", () => {
 describe("a command line that doesn't parse", () => {
   it.effect("under --json is one InvalidUsage on stdout, with no help text, exiting 2", () =>
     Effect.gen(function* () {
-      const { workspace } = stub();
-      expect(yield* run(workspace, ["pkg", "rm", "--bogus", "--json"])).toBe(2);
+      const { repo } = stub();
+      expect(yield* run(repo, ["repo", "pkg", "rm", "--bogus", "--json"])).toBe(2);
       expect(yield* json).toMatchObject({
         _tag: "InvalidUsage",
         errors: [{ _tag: "UnrecognizedOption", option: "--bogus" }],
@@ -703,12 +729,12 @@ describe("a command line that doesn't parse", () => {
     { flag: "--json=false", json: false },
   ])("$flag means the same whether or not the command line parses", ({ flag, json: wanted }) =>
     Effect.gen(function* () {
-      const { workspace } = stub();
+      const { repo } = stub();
       const isJson = Effect.map(stdout, (lines) => lines.length > 0 && lines[0]?.startsWith("{"));
-      yield* run(workspace, ["pkg", "rm", "foo", "--dry-run", flag]);
+      yield* run(repo, ["repo", "pkg", "rm", "foo", "--dry-run", flag]);
       expect(yield* isJson).toBe(wanted);
       const before = (yield* stdout).length;
-      yield* run(workspace, ["pkg", "rm", "--bogus", flag]);
+      yield* run(repo, ["repo", "pkg", "rm", "--bogus", flag]);
       const after = (yield* stdout).slice(before);
       expect(after.length > 0 && (after[0] ?? "").startsWith("{")).toBe(wanted);
     }),
@@ -716,16 +742,16 @@ describe("a command line that doesn't parse", () => {
 
   it.effect("ignores a --json after a bare --", () =>
     Effect.gen(function* () {
-      const { workspace } = stub();
-      expect(yield* run(workspace, ["pkg", "rm", "--bogus", "--", "--json"])).toBe(2);
+      const { repo } = stub();
+      expect(yield* run(repo, ["repo", "pkg", "rm", "--bogus", "--", "--json"])).toBe(2);
       expect((yield* stdout).join("\n")).not.toContain('"_tag"');
     }),
   );
 
   it.effect("in text mode exits 2, with its help and errors on stderr and nothing on stdout", () =>
     Effect.gen(function* () {
-      const { workspace } = stub();
-      expect(yield* run(workspace, ["pkg", "rm", "--bogus"])).toBe(2);
+      const { repo } = stub();
+      expect(yield* run(repo, ["repo", "pkg", "rm", "--bogus"])).toBe(2);
       expect(yield* stdout).toEqual([]);
       const errors = (yield* stderr).join("\n");
       expect(errors).toContain("Unrecognized flag: --bogus");
@@ -734,24 +760,24 @@ describe("a command line that doesn't parse", () => {
   );
 });
 
-describe("a workspace that can't be loaded", () => {
+describe("a repo that can't be loaded", () => {
   it.effect("under --json is the error alone", () =>
     Effect.gen(function* () {
       const failing = Layer.effect(
-        Workspace.Workspace,
-        Effect.fail(new WorkspaceError.NoWorkspaceRoot({ start: "/nowhere" })),
+        Repo.Repo,
+        Effect.fail(new RepoError.NoRepoRoot({ start: "/nowhere" })),
       );
-      expect(yield* runIn(failing, ["pkg", "sync", "--json"])).toBe(1);
+      expect(yield* runIn(failing, ["repo", "pkg", "sync", "--json"])).toBe(1);
       const output = yield* json;
-      expect(output).toMatchObject({ _tag: "NoWorkspaceRoot", start: "/nowhere" });
+      expect(output).toMatchObject({ _tag: "NoRepoRoot", start: "/nowhere" });
       expect(output).not.toHaveProperty("marker");
     }),
   );
 });
 
 describe("an error from code that knows nothing of CliKit", () => {
-  /** A layer that fails with `error`, as a library the workspace calls might. */
-  const failingWith = <E>(error: E) => Layer.effect(Workspace.Workspace, Effect.fail(error));
+  /** A layer that fails with `error`, as a library the repo calls might. */
+  const failingWith = <E>(error: E) => Layer.effect(Repo.Repo, Effect.fail(error));
 
   /** A plain error: no exit code, no styled text, a field of its own. */
   class Offline extends Schema.TaggedError<Offline, { readonly brand: unique symbol }>()(
@@ -762,7 +788,7 @@ describe("an error from code that knows nothing of CliKit", () => {
 
   it.effect("a plain Schema.TaggedError exits 1 and prints its own message", () =>
     Effect.gen(function* () {
-      expect(yield* runIn(offline, ["pkg", "sync"])).toBe(1);
+      expect(yield* runIn(offline, ["repo", "pkg", "sync"])).toBe(1);
       expect(yield* stdout).toEqual([]);
       expect((yield* stderr).join("\n")).toContain("the registry is offline");
     }),
@@ -770,7 +796,7 @@ describe("an error from code that knows nothing of CliKit", () => {
 
   it.effect("a plain Schema.TaggedError under --json is encoded with every field", () =>
     Effect.gen(function* () {
-      expect(yield* runIn(offline, ["pkg", "sync", "--json"])).toBe(1);
+      expect(yield* runIn(offline, ["repo", "pkg", "sync", "--json"])).toBe(1);
       expect(yield* json).toEqual({
         _tag: "Offline",
         registry: "npm",
@@ -788,7 +814,7 @@ describe("an error from code that knows nothing of CliKit", () => {
   it.effect("a tagged error that isn't a Schema class is reported by _tag and message only", () =>
     Effect.gen(function* () {
       const leaky = failingWith(new Leaky({ secret: "hunter2", message: "login failed" }));
-      expect(yield* runIn(leaky, ["pkg", "sync", "--json"])).toBe(1);
+      expect(yield* runIn(leaky, ["repo", "pkg", "sync", "--json"])).toBe(1);
       expect(yield* json).toEqual({ _tag: "Leaky", message: "login failed" });
     }),
   );
@@ -806,7 +832,7 @@ describe("an error from code that knows nothing of CliKit", () => {
 
   it.effect("an error's userMessage is its sentence in text, before its message", () =>
     Effect.gen(function* () {
-      expect(yield* runIn(queryFailed, ["pkg", "sync"])).toBe(1);
+      expect(yield* runIn(queryFailed, ["repo", "pkg", "sync"])).toBe(1);
       const errors = (yield* stderr).join("\n");
       expect(errors).toContain("the package index could not be read");
       expect(errors).not.toContain("SELECT");
@@ -815,7 +841,7 @@ describe("an error from code that knows nothing of CliKit", () => {
 
   it.effect("an error's userMessage is its message under --json", () =>
     Effect.gen(function* () {
-      expect(yield* runIn(queryFailed, ["pkg", "sync", "--json"])).toBe(1);
+      expect(yield* runIn(queryFailed, ["repo", "pkg", "sync", "--json"])).toBe(1);
       expect(yield* json).toEqual({
         _tag: "QueryFailed",
         message: "the package index could not be read",
@@ -851,10 +877,10 @@ describe("an error that can't be encoded", () => {
   it.effect("under --json is still one value, its _tag and message, with its exit code", () =>
     Effect.gen(function* () {
       const rejected = Layer.effect(
-        Workspace.Workspace,
+        Repo.Repo,
         Effect.fail(new TokenRejected({ token: "abc", message: "the token was rejected" })),
       );
-      expect(yield* runIn(rejected, ["pkg", "sync", "--json"])).toBe(1);
+      expect(yield* runIn(rejected, ["repo", "pkg", "sync", "--json"])).toBe(1);
       expect(yield* json).toEqual({ _tag: "TokenRejected", message: "the token was rejected" });
     }),
   );
@@ -863,9 +889,9 @@ describe("an error that can't be encoded", () => {
 describe("paths", () => {
   it.effect("in text, render relative to the current directory", () =>
     Effect.gen(function* () {
-      const { workspace } = stub();
+      const { repo } = stub();
       expect(
-        yield* run(workspace, ["pkg", "rm", "foo", "--dry-run"], { cwd: "/repo/packages" }),
+        yield* run(repo, ["repo", "pkg", "rm", "foo", "--dry-run"], { cwd: "/repo/packages" }),
       ).toBe(0);
       expect(yield* stdout).toEqual(["[Dry run] nothing written. Would:", "  remove foo"]);
     }),
@@ -873,9 +899,9 @@ describe("paths", () => {
 
   it.effect("under --json, stay absolute wherever the run started", () =>
     Effect.gen(function* () {
-      const { workspace } = stub();
+      const { repo } = stub();
       expect(
-        yield* run(workspace, ["pkg", "rm", "foo", "--dry-run", "--json"], {
+        yield* run(repo, ["repo", "pkg", "rm", "foo", "--dry-run", "--json"], {
           cwd: "/repo/packages",
         }),
       ).toBe(0);
@@ -888,29 +914,30 @@ describe("paths", () => {
 
 describe("--help", () => {
   it.effect.each([
-    { args: [], example: "vpr cli pkg --help" },
-    { args: ["pkg"], example: "vpr cli pkg add --help" },
+    { args: [], example: "vpr cli repo --help" },
+    { args: ["repo"], example: "vpr cli repo pkg --help" },
+    { args: ["repo", "pkg"], example: "vpr cli repo pkg add --help" },
     {
-      args: ["pkg", "add"],
-      example: "vpr cli pkg add widget --template pkg-effect --visibility public",
+      args: ["repo", "pkg", "add"],
+      example: "vpr cli repo pkg add widget --template pkg-effect --visibility public",
     },
-    { args: ["pkg", "make-public"], example: "vpr cli pkg make-public widget" },
-    { args: ["pkg", "sync"], example: "vpr cli pkg sync --check" },
-    { args: ["pkg", "rm"], example: "vpr cli pkg rm widget --yes" },
+    { args: ["repo", "pkg", "make-public"], example: "vpr cli repo pkg make-public widget" },
+    { args: ["repo", "pkg", "sync"], example: "vpr cli repo pkg sync --check" },
+    { args: ["repo", "pkg", "rm"], example: "vpr cli repo pkg rm widget --yes" },
   ])("`$args --help` shows an example invocation", ({ args, example }) =>
     Effect.gen(function* () {
-      const { workspace } = stub();
-      expect(yield* run(workspace, [...args, "--help"])).toBe(0);
+      const { repo } = stub();
+      expect(yield* run(repo, [...args, "--help"])).toBe(0);
       expect((yield* stdout).join("\n")).toContain(example);
     }),
   );
 
   it.effect("commands that install say how to skip it", () =>
     Effect.gen(function* () {
-      const { workspace } = stub();
+      const { repo } = stub();
       for (const command of ["add", "make-public", "rm"]) {
         const before = (yield* stdout).length;
-        yield* run(workspace, ["pkg", command, "--help"]);
+        yield* run(repo, ["repo", "pkg", command, "--help"]);
         expect((yield* stdout).slice(before).join("\n")).toContain("--no-install");
       }
     }),
@@ -918,8 +945,8 @@ describe("--help", () => {
 
   it.effect("lists only the built-in flags this CLI supports", () =>
     Effect.gen(function* () {
-      const { workspace } = stub();
-      yield* run(workspace, ["pkg", "rm", "--help"]);
+      const { repo } = stub();
+      yield* run(repo, ["repo", "pkg", "rm", "--help"]);
       const help = (yield* stdout).join("\n");
       expect(help).toContain("--help");
       expect(help).toContain("--version");
@@ -930,9 +957,9 @@ describe("--help", () => {
 
   it.effect("stays text under --json", () =>
     Effect.gen(function* () {
-      const { workspace } = stub();
-      expect(yield* run(workspace, ["pkg", "rm", "--help", "--json"])).toBe(0);
-      expect((yield* stdout).join("\n")).toContain("vpr cli pkg rm widget --yes");
+      const { repo } = stub();
+      expect(yield* run(repo, ["repo", "pkg", "rm", "--help", "--json"])).toBe(0);
+      expect((yield* stdout).join("\n")).toContain("vpr cli repo pkg rm widget --yes");
     }),
   );
 });

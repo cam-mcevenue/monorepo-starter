@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { Predicate, Runtime, Schema } from "effect";
 import { CliError } from "effect/cli";
 import * as CliKitError from "@repo/cli/clikit/CliKitError";
-import * as WorkspaceError from "@repo/cli/WorkspaceError";
+import * as RepoError from "@repo/cli/repo/RepoError";
 
 /**
  * The error modules are the contract for every failure the CLI reports:
@@ -26,7 +26,7 @@ const classesOf = (module: object) =>
   );
 
 const ownErrors = classesOf(CliKitError);
-const errorClasses = [...ownErrors, ...classesOf(WorkspaceError)];
+const errorClasses = [...ownErrors, ...classesOf(RepoError)];
 
 describe("CliKit's own errors", () => {
   it("are exactly the ones whose kinds are CliKit's contract", () => {
@@ -64,7 +64,7 @@ describe("error classes", () => {
     { name: "PackageNotFound", code: 1 },
     { name: "UnknownTemplate", code: 1 },
     { name: "ScopeMismatch", code: 1 },
-    { name: "NoWorkspaceRoot", code: 1 },
+    { name: "NoRepoRoot", code: 1 },
     { name: "MissingInput", code: 2 },
     { name: "MissingSubcommand", code: 2 },
     { name: "InvalidName", code: 2 },
@@ -83,38 +83,38 @@ describe("error classes", () => {
     InvalidUsage: new CliKitError.InvalidUsage({
       errors: [new CliError.UnrecognizedOption({ option: "--bogus", suggestions: [] })],
     }),
-    InvalidName: new WorkspaceError.InvalidName({ input: "Bad_Name" }),
-    InvalidScope: new WorkspaceError.InvalidScope({ input: "Bad" }),
+    InvalidName: new RepoError.InvalidName({ input: "Bad_Name" }),
+    InvalidScope: new RepoError.InvalidScope({ input: "Bad" }),
     MissingInput: new CliKitError.MissingInput({
       flags: ["--yes"],
-      usage: "vpr cli pkg rm x --yes",
+      usage: "vpr cli repo pkg rm x --yes",
     }),
     MissingSubcommand: new CliKitError.MissingSubcommand({
-      usage: "vpr cli pkg <command>",
+      usage: "vpr cli repo pkg <command>",
       available: ["add"],
     }),
-    NoWorkspaceRoot: new WorkspaceError.NoWorkspaceRoot({ start: "/tmp" }),
-    UnknownTemplate: new WorkspaceError.UnknownTemplate({
+    NoRepoRoot: new RepoError.NoRepoRoot({ start: "/tmp" }),
+    UnknownTemplate: new RepoError.UnknownTemplate({
       template: "nope",
       available: ["pkg-effect"],
     }),
     NothingToChoose: new CliKitError.NothingToChoose({ what: "templates" }),
-    PackageNotFound: new WorkspaceError.PackageNotFound({ dir: "/repo/packages/x" }),
-    AlreadyExists: new WorkspaceError.AlreadyExists({ dir: "/repo/packages/x" }),
-    ProtectedPackage: new WorkspaceError.ProtectedPackage({ dir: "/repo/packages/cli" }),
-    HasDependents: new WorkspaceError.HasDependents({
+    PackageNotFound: new RepoError.PackageNotFound({ dir: "/repo/packages/x" }),
+    AlreadyExists: new RepoError.AlreadyExists({ dir: "/repo/packages/x" }),
+    ProtectedPackage: new RepoError.ProtectedPackage({ dir: "/repo/packages/cli" }),
+    HasDependents: new RepoError.HasDependents({
       packageName: "@repo/x",
       dependents: [{ path: "/repo/packages/y/package.json", field: "dependencies" }],
     }),
-    ScopeUnset: new WorkspaceError.ScopeUnset(),
-    ScopeMismatch: new WorkspaceError.ScopeMismatch({ configured: "@a", given: "@b" }),
-    RefusedAlreadyPublic: new WorkspaceError.RefusedAlreadyPublic({ dir: "/repo/packages/x" }),
-    DependsOnPrivate: new WorkspaceError.DependsOnPrivate({
+    ScopeUnset: new RepoError.ScopeUnset(),
+    ScopeMismatch: new RepoError.ScopeMismatch({ configured: "@a", given: "@b" }),
+    RefusedAlreadyPublic: new RepoError.RefusedAlreadyPublic({ dir: "/repo/packages/x" }),
+    DependsOnPrivate: new RepoError.DependsOnPrivate({
       dir: "/repo/packages/x",
       dependencies: ["@repo/y"],
     }),
-    MissingName: new WorkspaceError.MissingName({ path: "/repo/packages/x/package.json" }),
-    InvalidManifest: new WorkspaceError.InvalidManifest({
+    MissingName: new RepoError.MissingName({ path: "/repo/packages/x/package.json" }),
+    InvalidManifest: new RepoError.InvalidManifest({
       path: "/repo/package.json",
       issue: "bad",
     }),

@@ -1,8 +1,8 @@
 import { Effect, Option } from "effect";
-import * as Model from "../../../Model.ts";
+import * as Model from "../../../repo/Model.ts";
 import * as Message from "../../../clikit/Message.ts";
-import * as WorkspaceError from "../../../WorkspaceError.ts";
-import * as Workspace from "../../../Workspace.ts";
+import * as RepoError from "../../../repo/RepoError.ts";
+import * as Repo from "../../../repo/Repo.ts";
 import * as Interaction from "../../../clikit/Interaction.ts";
 import * as Output from "../../../clikit/Output.ts";
 
@@ -17,12 +17,12 @@ export const packageName: Interaction.Text = {
   flag: "<name>",
   validate: (value) =>
     Model.decodePackageName(value).pipe(
-      Effect.mapError(() => Message.plain(Message.msg`Invalid name — ${WorkspaceError.nameHint}`)),
+      Effect.mapError(() => Message.plain(Message.msg`Invalid name — ${RepoError.nameHint}`)),
     ),
 };
 
 const SCOPE_EXPLAINER = Message.msg`Public packages publish to npm under a scope, such as ${Message.code("@your-org")}.
-This repo has none set yet, so pkg will add
+This repo has none set yet, so the CLI will add
   ${Message.code('"monorepoSettings": { "npmScope": "<your answer>" }')}
 to the root ${Message.code("package.json")}, and name every public package ${Message.code("<scope>/<name>")}.`;
 
@@ -35,8 +35,8 @@ export const resolveScope = Effect.fnUntraced(function* (provided: Option.Option
   if (Option.isSome(provided)) {
     return yield* Model.decodeNpmScope(provided.value);
   }
-  const workspace = yield* Workspace.Workspace;
-  if ((yield* workspace.npmScope) !== undefined) {
+  const repo = yield* Repo.Repo;
+  if ((yield* repo.npmScope) !== undefined) {
     return undefined;
   }
   const interaction = yield* Interaction.Interaction;

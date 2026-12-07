@@ -1,16 +1,16 @@
 import { Context, Effect, Layer, Schema, Stdio } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import * as CliKitError from "./clikit/CliKitError.ts";
-import * as Process from "./clikit/Process.ts";
+import * as CliKitError from "../clikit/CliKitError.ts";
+import * as Process from "../clikit/Process.ts";
 
 /**
- * The repo's own tools, as the CLI calls them: pnpm to list workspace members,
+ * The repo's own tools, as the CLI calls them: pnpm to list the repo's packages,
  * and Vite+ to format and install. A seam so tests can stand in a fixed member
  * list rather than spawning pnpm.
  */
 
 export interface Service {
-  /** Absolute paths of the workspace members, as pnpm resolves pnpm-workspace.yaml. */
+  /** Absolute paths of the repo's packages, as pnpm resolves pnpm-workspace.yaml. */
   readonly listMembers: (
     root: string,
   ) => Effect.Effect<
@@ -22,7 +22,7 @@ export interface Service {
     root: string,
     files: ReadonlyArray<string>,
   ) => Effect.Effect<void, Process.Failed>;
-  /** Relink the workspace, with the install's output shown on stderr as it runs. */
+  /** Relink the repo's packages, with the install's output shown on stderr as it runs. */
   readonly install: (root: string) => Effect.Effect<void, Process.Failed>;
 }
 

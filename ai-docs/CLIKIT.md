@@ -8,7 +8,7 @@ Designed in issue #12; built by its sub-issues #13–#20.
 
 `packages/cli/src/clikit/`: `CliKit`, `CliKitError`, `RunMode`, `Output`, `Message`, `Interaction` and `Process`, with its internals under `clikit/internal/`. It imports nothing outside that folder, so it stays a move away from a package of its own: a `no-restricted-imports` override in the root `oxlint.config.ts` fails `vpr check` on any import that leaves it. The package's `exports` make it importable as `@repo/cli/clikit/<Module>` and block `@repo/cli/clikit/internal/*`.
 
-`CliKitError` holds only CliKit's own errors. An application's errors live with the domain that raises them, as the dev CLI's do in `WorkspaceError`.
+`CliKitError` holds only CliKit's own errors. An application's errors live with the domain that raises them, as the dev CLI's do in `repo/RepoError`.
 
 ## Errors
 

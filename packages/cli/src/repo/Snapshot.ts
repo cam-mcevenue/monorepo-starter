@@ -2,13 +2,13 @@ import { Effect, Path } from "effect";
 import type * as Manifest from "./Manifest.ts";
 
 /**
- * The workspace as the planners read it: every member's manifest and build
+ * The repo as the planners read it: every member's manifest and build
  * config, the fragments, the templates, and the names and rules that say
  * where packages live. Paths are absolute, under the root's real path.
  */
 
 export interface Member {
-  /** Absolute; the snapshot's `root` for the workspace root. */
+  /** Absolute; the snapshot's `root` for the repo root. */
   readonly dir: string;
   readonly kind: "root" | "template" | "package";
   /** The manifest's exact contents. */
@@ -42,7 +42,7 @@ export interface Template {
   readonly pruned: ReadonlyArray<string>;
 }
 
-/** The source files a workspace-wide rename reads, keyed by absolute path. */
+/** The source files a repo-wide rename reads, keyed by absolute path. */
 export type Sources = ReadonlyMap<string, string>;
 
 export const PACKAGES_DIR = "packages";

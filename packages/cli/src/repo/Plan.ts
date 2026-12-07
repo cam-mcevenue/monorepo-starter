@@ -1,15 +1,15 @@
 import { Data, Effect, Path, Schema } from "effect";
 import * as Manifest from "./Manifest.ts";
-import * as Message from "./clikit/Message.ts";
+import * as Message from "../clikit/Message.ts";
 import * as Rename from "./internal/rename.ts";
 import * as TsConfig from "./TsConfig.ts";
 import type * as Model from "./Model.ts";
-import * as WorkspaceError from "./WorkspaceError.ts";
+import * as RepoError from "./RepoError.ts";
 import * as Snapshot from "./Snapshot.ts";
 
 /**
  * The pure core of every package operation. A planner reads a `Snapshot` of the
- * workspace and returns a `Plan`: the steps that would carry it out, decided in
+ * repo and returns a `Plan`: the steps that would carry it out, decided in
  * full before anything is written. Every refusal happens here, so applying a
  * plan only fails when the disk does.
  *
@@ -144,24 +144,24 @@ const syncWith = (snapshot: Snapshot.Snapshot, path: Path.Path): Plan => {
       findings.push({ path: manifest, problem: outsideScope(name, scope), fixable: false });
     }
 
-    const workspaceDeps = Manifest.dependencyNames(
+    const inRepoDeps = Manifest.dependencyNames(
       member.manifest,
       Manifest.BUILD_DEPENDENCY_FIELDS,
     ).flatMap((name) => {
       const dependency = byName.get(name);
       return dependency === undefined ? [] : [{ name, dependency }];
     });
-    for (const { name, dependency } of workspaceDeps) {
+    for (const { name, dependency } of inRepoDeps) {
       if (Snapshot.isPrivate(dependency)) {
         findings.push({
           path: manifest,
-          problem: Message.msg`depends on private workspace package ${Message.code(name)}`,
+          problem: Message.msg`depends on private package ${Message.code(name)}`,
           fixable: false,
         });
       }
     }
     // Written into the file, so relative to the package and with `/` on every platform.
-    const references = workspaceDeps
+    const references = inRepoDeps
       .filter(({ dependency }) => !Snapshot.isPrivate(dependency))
       .map(({ dependency }) =>
         TsConfig.toPosix(
@@ -205,7 +205,7 @@ const syncWith = (snapshot: Snapshot.Snapshot, path: Path.Path): Plan => {
 /**
  * What every public package must carry, derived from its manifest and the
  * fragments: the publish fields, and a build config referencing each public
- * workspace package it builds against.
+ * package in the repo it builds against.
  */
 export const sync = Effect.fn("Plan.sync")(function* (snapshot: Snapshot.Snapshot) {
   return syncWith(snapshot, yield* Path.Path);
@@ -213,7 +213,7 @@ export const sync = Effect.fn("Plan.sync")(function* (snapshot: Snapshot.Snapsho
 
 /**
  * A plan under construction. Writing a member's manifest or build config also
- * updates the snapshot, so a sync run on the draft sees the workspace as the
+ * updates the snapshot, so a sync run on the draft sees the repo as the
  * plan leaves it. Writes are keyed by path, so a later write to a file replaces
  * an earlier one rather than adding a second step.
  */
@@ -256,7 +256,7 @@ const makeDraft = (initial: Snapshot.Snapshot, path: Path.Path) => {
     addMember: (member: Snapshot.Member) => {
       snapshot = { ...snapshot, members: [...snapshot.members, member] };
     },
-    /** Fold in the writes sync would make to the workspace as this plan leaves it. */
+    /** Fold in the writes sync would make to the repo as this plan leaves it. */
     sync: Effect.fnUntraced(function* () {
       for (const step of syncWith(snapshot, path).steps) {
         if (step._tag === "Write") {
@@ -285,16 +285,16 @@ const resolveScope = Effect.fnUntraced(function* (
 ) {
   const configured = Snapshot.npmScope(draft.snapshot());
   if (given === undefined) {
-    return configured ?? (yield* new WorkspaceError.ScopeUnset());
+    return configured ?? (yield* new RepoError.ScopeUnset());
   }
   if (configured !== undefined) {
     return configured === given
       ? configured
-      : yield* new WorkspaceError.ScopeMismatch({ configured, given });
+      : yield* new RepoError.ScopeMismatch({ configured, given });
   }
   const root = draft.snapshot().members.find((member) => member.kind === "root");
   if (root === undefined) {
-    return yield* new WorkspaceError.PackageNotFound({ dir: "package.json" });
+    return yield* new RepoError.PackageNotFound({ dir: "package.json" });
   }
   const current = root.json["monorepoSettings"];
   const settings: Manifest.JsonObject = Manifest.isObject(current) ? current : {};
@@ -305,7 +305,7 @@ const resolveScope = Effect.fnUntraced(function* (
   return given;
 });
 
-/** Refuse a member that would publish against a private workspace package. */
+/** Refuse a member that would publish against a private package. */
 const ensurePublishable = (snapshot: Snapshot.Snapshot, member: Snapshot.Member) => {
   const byName = new Map(snapshot.members.map((m) => [m.manifest.name, m]));
   const privateDeps = Manifest.dependencyNames(
@@ -317,7 +317,7 @@ const ensurePublishable = (snapshot: Snapshot.Snapshot, member: Snapshot.Member)
   });
   return privateDeps.length > 0
     ? Effect.fail(
-        new WorkspaceError.DependsOnPrivate({
+        new RepoError.DependsOnPrivate({
           dir: member.dir,
           dependencies: privateDeps,
         }),
@@ -332,7 +332,7 @@ const ensurePublishable = (snapshot: Snapshot.Snapshot, member: Snapshot.Member)
 const publish = Effect.fnUntraced(function* (draft: Draft, dir: string, path: Path.Path) {
   const member = draft.snapshot().members.find((m) => m.dir === dir);
   if (member === undefined) {
-    return yield* new WorkspaceError.PackageNotFound({ dir: dir });
+    return yield* new RepoError.PackageNotFound({ dir: dir });
   }
   const { private: _private, ...json } = member.json;
   yield* draft.write(Snapshot.manifestPath({ path, member }), Manifest.serialize(json));
@@ -357,17 +357,17 @@ export const makePublic = Effect.fn("Plan.makePublic")(function* (input: MakePub
   const dir = path.join(snapshot.root, Snapshot.PACKAGES_DIR, name);
   const target = snapshot.members.find((member) => member.dir === dir);
   if (target === undefined) {
-    return yield* new WorkspaceError.PackageNotFound({ dir: dir });
+    return yield* new RepoError.PackageNotFound({ dir: dir });
   }
   if (!Snapshot.isPrivate(target)) {
-    return yield* new WorkspaceError.RefusedAlreadyPublic({ dir: dir });
+    return yield* new RepoError.RefusedAlreadyPublic({ dir: dir });
   }
   const draft = makeDraft(snapshot, path);
   const resolved = yield* resolveScope(draft, path, scope);
   yield* ensurePublishable(snapshot, target);
   const from = target.manifest.name;
   if (from === undefined) {
-    return yield* new WorkspaceError.MissingName({
+    return yield* new RepoError.MissingName({
       path: Snapshot.manifestPath({ path, member: target }),
     });
   }
@@ -405,7 +405,7 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
   const path = yield* Path.Path;
   const packagePath = path.join(snapshot.root, Snapshot.PACKAGES_DIR, name);
   if (snapshot.members.some((member) => member.dir === packagePath)) {
-    return yield* new WorkspaceError.AlreadyExists({ dir: packagePath });
+    return yield* new RepoError.AlreadyExists({ dir: packagePath });
   }
   const draft = makeDraft(snapshot, path);
   const packageName =
@@ -418,12 +418,12 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
   const templateManifestPath = path.join(template.dir, "package.json");
   const templateManifest = template.files.get("package.json");
   if (templateManifest === undefined) {
-    return yield* new WorkspaceError.MissingName({ path: templateManifestPath });
+    return yield* new RepoError.MissingName({ path: templateManifestPath });
   }
   const templatePackageName = (yield* Manifest.decodeText(templateManifest, templateManifestPath))
     .manifest.name;
   if (templatePackageName === undefined) {
-    return yield* new WorkspaceError.MissingName({ path: templateManifestPath });
+    return yield* new RepoError.MissingName({ path: templateManifestPath });
   }
 
   draft.copy(template.dir, packagePath);
@@ -472,7 +472,7 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
 
 /**
  * Delete `packages/<name>`, then sync. Refuses a protected name, a directory
- * that is not a workspace member, and a package any member still depends on.
+ * that is not a package in the repo, and a package any member still depends on.
  */
 export interface RemoveInput {
   readonly snapshot: Snapshot.Snapshot;
@@ -484,16 +484,16 @@ export const remove = Effect.fn("Plan.remove")(function* (input: RemoveInput) {
   const path = yield* Path.Path;
   const packagePath = path.join(snapshot.root, Snapshot.PACKAGES_DIR, name);
   if (Snapshot.PROTECTED_PACKAGES.includes(name)) {
-    return yield* new WorkspaceError.ProtectedPackage({ dir: packagePath });
+    return yield* new RepoError.ProtectedPackage({ dir: packagePath });
   }
   const target = snapshot.members.find((member) => member.dir === packagePath);
   if (target === undefined) {
-    return yield* new WorkspaceError.PackageNotFound({ dir: packagePath });
+    return yield* new RepoError.PackageNotFound({ dir: packagePath });
   }
   const packageName = target.manifest.name ?? `${Snapshot.PRIVATE_SCOPE}/${name}`;
   const dependents = dependentsOf(snapshot, packageName, path);
   if (dependents.length > 0) {
-    return yield* new WorkspaceError.HasDependents({ packageName, dependents });
+    return yield* new RepoError.HasDependents({ packageName, dependents });
   }
 
   const draft = makeDraft(snapshot, path);

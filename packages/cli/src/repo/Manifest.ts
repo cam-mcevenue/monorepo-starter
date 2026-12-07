@@ -1,5 +1,5 @@
 import { Effect, Schema } from "effect";
-import * as WorkspaceError from "./WorkspaceError.ts";
+import * as RepoError from "./RepoError.ts";
 
 /**
  * `package.json` as the CLI sees it. A manifest is kept twice: `json` is the
@@ -36,19 +36,19 @@ export interface Decoded {
 export const decodeJson = (
   json: JsonObject,
   path: string,
-): Effect.Effect<Decoded, WorkspaceError.InvalidManifest> =>
+): Effect.Effect<Decoded, RepoError.InvalidManifest> =>
   Schema.decodeEffect(Manifest)(json).pipe(
     Effect.map((manifest) => ({ json, manifest })),
-    Effect.mapError((error) => new WorkspaceError.InvalidManifest({ path, issue: error.message })),
+    Effect.mapError((error) => new RepoError.InvalidManifest({ path, issue: error.message })),
   );
 
 /** Decode `package.json` text, failing on bad JSON or a mistyped known field. */
 export const decodeText = (
   text: string,
   path: string,
-): Effect.Effect<Decoded, WorkspaceError.InvalidManifest> =>
+): Effect.Effect<Decoded, RepoError.InvalidManifest> =>
   Schema.decodeEffect(Schema.fromJsonString(Schema.JsonObject))(text).pipe(
-    Effect.mapError((error) => new WorkspaceError.InvalidManifest({ path, issue: error.message })),
+    Effect.mapError((error) => new RepoError.InvalidManifest({ path, issue: error.message })),
     Effect.flatMap((json) => decodeJson(json, path)),
   );
 
@@ -59,7 +59,7 @@ export const serialize = (value: Schema.Json) => `${JSON.stringify(value, null, 
 
 export type DependencyField = "dependencies" | "peerDependencies" | "devDependencies";
 
-/** Fields whose workspace entries the build needs: devDependencies only reach tests. */
+/** Fields whose `workspace:` entries the build needs: devDependencies only reach tests. */
 export const BUILD_DEPENDENCY_FIELDS: ReadonlyArray<DependencyField> = [
   "dependencies",
   "peerDependencies",

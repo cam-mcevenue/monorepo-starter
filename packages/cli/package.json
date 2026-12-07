@@ -9,6 +9,7 @@
     "./*": "./src/*.ts",
     "./internal/*": null,
     "./clikit/internal/*": null,
+    "./repo/internal/*": null,
     "./index": null,
     "./*/index": null
   },

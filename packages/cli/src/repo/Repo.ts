@@ -3,38 +3,35 @@ import { decodeText } from "./Manifest.ts";
 import * as Rename from "./internal/rename.ts";
 import { BUILD_CONFIG } from "./TsConfig.ts";
 import type * as Model from "./Model.ts";
-import * as CliKitError from "./clikit/CliKitError.ts";
-import * as WorkspaceError from "./WorkspaceError.ts";
+import * as CliKitError from "../clikit/CliKitError.ts";
+import * as RepoError from "./RepoError.ts";
 import * as Plan from "./Plan.ts";
 import * as Snapshot from "./Snapshot.ts";
-import type * as Process from "./clikit/Process.ts";
+import type * as Process from "../clikit/Process.ts";
 import * as Toolchain from "./Toolchain.ts";
 
 /**
  * The repo the CLI is working in. Every operation is a plan first: the
- * `plan*` methods read the workspace and return what they would do, refusing
+ * `plan*` methods read the repo and return what they would do, refusing
  * before anything is written, and `apply` carries a plan out. Commands decide
  * in between whether to confirm, print the plan instead, or install after.
  */
 
-/** Failures reading the workspace from disk. */
+/** Failures reading the repo from disk. */
 export type LoadError =
   | CliKitError.FileSystemFailed
-  | WorkspaceError.InvalidManifest
+  | RepoError.InvalidManifest
   | CliKitError.ProcessNotStarted
   | CliKitError.UnexpectedOutput;
 
 export interface Service {
-  /** Absolute path of the workspace root, with symlinks resolved. */
+  /** Absolute path of the repo root, with symlinks resolved. */
   readonly root: string;
   /** Template names `pkg add` offers. */
   readonly templates: Effect.Effect<ReadonlyArray<string>, CliKitError.FileSystemFailed>;
   readonly template: (
     name: string,
-  ) => Effect.Effect<
-    Snapshot.Template,
-    WorkspaceError.UnknownTemplate | CliKitError.FileSystemFailed
-  >;
+  ) => Effect.Effect<Snapshot.Template, RepoError.UnknownTemplate | CliKitError.FileSystemFailed>;
   /** The root manifest's `monorepoSettings.npmScope`, when one is set. */
   readonly npmScope: Effect.Effect<string | undefined, LoadError>;
   /** Private `packages/<name>` members `pkg make-public` may convert. */
@@ -62,14 +59,14 @@ export interface Service {
   readonly apply: (
     plan: Plan.Plan,
   ) => Effect.Effect<ReadonlyArray<string>, CliKitError.FileSystemFailed | Process.Failed>;
-  /** Relink the workspace after members were added, renamed or removed. */
+  /** Relink the repo's packages after members were added, renamed or removed. */
   readonly install: Effect.Effect<void, Process.Failed>;
 }
 
-export class Workspace extends Context.Service<Workspace, Service>()("@repo/cli/Workspace") {}
+export class Repo extends Context.Service<Repo, Service>()("@repo/cli/repo/Repo") {}
 
 /**
- * Build the workspace service for `given`, which must already be the workspace
+ * Build the repo service for `given`, which must already be the repo
  * root. Every path inside is absolute under its real path: pnpm ls reports real
  * paths, and on macOS /tmp is a symlink to /private/tmp, so a root reached
  * through a symlink is resolved once, here.
@@ -84,8 +81,8 @@ export const make = Effect.fnUntraced(function* (given: string) {
   const withPath = Effect.provideService(Path.Path, path);
 
   /** Fragments and templates ship inside the CLI package, wherever it runs from. */
-  const fragmentsDir = path.resolve(import.meta.dirname, "../fragments");
-  const templatesDir = path.resolve(import.meta.dirname, "../templates");
+  const fragmentsDir = path.resolve(import.meta.dirname, "../../fragments");
+  const templatesDir = path.resolve(import.meta.dirname, "../../templates");
 
   const readManifest = Effect.fnUntraced(function* (file: string) {
     const text = yield* fs.readFileString(file).pipe(CliKitError.fileSystemFailed("read", file));
@@ -99,7 +96,7 @@ export const make = Effect.fnUntraced(function* (given: string) {
   });
 
   /** Every member's manifest and build config, plus the fragments. */
-  const readSnapshot = Effect.fn("Workspace.readSnapshot")(function* () {
+  const readSnapshot = Effect.fn("Repo.readSnapshot")(function* () {
     const templates = yield* fs
       .realPath(templatesDir)
       .pipe(CliKitError.fileSystemFailed("resolve", templatesDir));
@@ -163,9 +160,9 @@ export const make = Effect.fnUntraced(function* (given: string) {
     return files;
   });
 
-  /** Every source file and manifest a workspace-wide rename could touch. */
-  const readSources = Effect.fn("Workspace.readSources")(function* () {
-    const files = yield* collect(root, Rename.WORKSPACE_PRUNE, Rename.WORKSPACE_EXTENSIONS);
+  /** Every source file and manifest a repo-wide rename could touch. */
+  const readSources = Effect.fn("Repo.readSources")(function* () {
+    const files = yield* collect(root, Rename.REPO_PRUNE, Rename.REPO_EXTENSIONS);
     const sources: Snapshot.Sources = new Map(
       [...files].map(([file, contents]) => [path.join(root, file), contents]),
     );
@@ -204,10 +201,10 @@ export const make = Effect.fnUntraced(function* (given: string) {
     return found;
   });
 
-  const template = Effect.fn("Workspace.template")(function* (name: string) {
+  const template = Effect.fn("Repo.template")(function* (name: string) {
     const available = yield* templates;
     if (!available.includes(name)) {
-      return yield* new WorkspaceError.UnknownTemplate({ template: name, available });
+      return yield* new RepoError.UnknownTemplate({ template: name, available });
     }
     const dir = path.join(templatesDir, name);
     const files = yield* collect(dir, Rename.TEMPLATE_PRUNE, Rename.TEMPLATE_EXTENSIONS);
@@ -222,18 +219,18 @@ export const make = Effect.fnUntraced(function* (given: string) {
     return { name, dir, files, pruned } satisfies Snapshot.Template;
   });
 
-  const planCreateIn = Effect.fn("Workspace.planCreate")(function* (
+  const planCreateIn = Effect.fn("Repo.planCreate")(function* (
     input: Omit<Plan.CreateInput, "snapshot">,
   ) {
-    // A directory that is not a workspace member still blocks the copy.
+    // A directory that is not a package in the repo still blocks the copy.
     const target = path.join(root, Snapshot.PACKAGES_DIR, input.name);
     if (yield* fs.exists(target).pipe(CliKitError.fileSystemFailed("stat", target))) {
-      return yield* new WorkspaceError.AlreadyExists({ dir: target });
+      return yield* new RepoError.AlreadyExists({ dir: target });
     }
     return yield* Plan.create({ ...input, snapshot: yield* load }).pipe(withPath);
   });
 
-  const planMakePublicIn = Effect.fn("Workspace.planMakePublic")(function* (
+  const planMakePublicIn = Effect.fn("Repo.planMakePublic")(function* (
     input: Omit<Plan.MakePublicInput, "snapshot" | "sources">,
   ) {
     const snapshot = yield* load;
@@ -242,11 +239,11 @@ export const make = Effect.fnUntraced(function* (given: string) {
     );
   });
 
-  const planRemoveIn = Effect.fn("Workspace.planRemove")(function* (name: Model.PackageName) {
+  const planRemoveIn = Effect.fn("Repo.planRemove")(function* (name: Model.PackageName) {
     return yield* Plan.remove({ snapshot: yield* load, name }).pipe(withPath);
   });
 
-  const apply = Effect.fn("Workspace.apply")(function* (plan: Plan.Plan) {
+  const apply = Effect.fn("Repo.apply")(function* (plan: Plan.Plan) {
     const copied: Array<string> = [];
     const run = Effect.forEach(
       plan.steps,
@@ -282,7 +279,7 @@ export const make = Effect.fnUntraced(function* (given: string) {
     return written;
   });
 
-  return Workspace.of({
+  return Repo.of({
     root,
     templates,
     template,
@@ -298,31 +295,31 @@ export const make = Effect.fnUntraced(function* (given: string) {
   });
 });
 
-/** The workspace rooted at `root`, which must already be its root. */
-export const layerAt = (root: string) => Layer.effect(Workspace, make(root));
+/** The repo rooted at `root`, which must already be its root. */
+export const layerAt = (root: string) => Layer.effect(Repo, make(root));
 
 /**
- * Walk up from `start` until the workspace root is found, so the command works
+ * Walk up from `start` until the repo root is found, so the command works
  * from any directory in the repo.
  */
-const findRoot = Effect.fn("Workspace.findRoot")(function* (start: string) {
+const findRoot = Effect.fn("Repo.findRoot")(function* (start: string) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   let current = path.resolve(start);
   for (;;) {
-    const marker = path.join(current, WorkspaceError.WORKSPACE_MARKER);
+    const marker = path.join(current, RepoError.ROOT_MARKER);
     if (yield* fs.exists(marker).pipe(CliKitError.fileSystemFailed("stat", marker))) {
       return current;
     }
     const parent = path.dirname(current);
     if (parent === current) {
-      return yield* new WorkspaceError.NoWorkspaceRoot({ start });
+      return yield* new RepoError.NoRepoRoot({ start });
     }
     current = parent;
   }
 });
 
-/** The workspace containing the current directory. */
+/** The repo containing the current directory. */
 export const layer = Layer.unwrap(
   Effect.gen(function* () {
     const path = yield* Path.Path;

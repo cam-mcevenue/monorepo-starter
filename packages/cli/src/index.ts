@@ -1,5 +1,5 @@
 import { Command } from "effect/cli";
-import { pkg } from "./internal/commands/pkg.ts";
+import { repo } from "./internal/commands/repo.ts";
 
 /**
  * This repo's dev CLI. Add commands here as the repo grows — it is tooling for
@@ -9,9 +9,9 @@ export const cli = Command.make("cli").pipe(
   Command.withDescription("Repo tooling"),
   Command.withExamples(({ commandPath }) => [
     {
-      command: `vpr ${commandPath.join(" ")} pkg --help`,
-      description: "The commands for packages in packages/",
+      command: `vpr ${commandPath.join(" ")} repo --help`,
+      description: "The commands about this repo",
     },
   ]),
-  Command.withSubcommands([pkg]),
+  Command.withSubcommands([repo]),
 );

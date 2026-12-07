@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import * as Message from "../../../clikit/Message.ts";
-import * as Change from "../../change.ts";
+import * as Change from "../../../repo/Change.ts";
 import type * as Output from "../../../clikit/Output.ts";
 
 /** How the `pkg` commands that apply a plan report it: the result's shape, and its text. */
@@ -46,5 +46,5 @@ export const installHint = (outcome: PlanOutcome): ReadonlyArray<Message.Message
   outcome.installed
     ? []
     : [
-        Message.msg`${Message.tag("Next", "info")} run ${Message.code("vp install")} to relink the workspace`,
+        Message.msg`${Message.tag("Next", "info")} run ${Message.code("vp install")} to relink the repo's packages`,
       ];

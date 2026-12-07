@@ -1,7 +1,7 @@
 import { Effect, Option, Schema } from "effect";
 import { Command } from "effect/cli";
-import * as Model from "../../../Model.ts";
-import * as Workspace from "../../../Workspace.ts";
+import * as Model from "../../../repo/Model.ts";
+import * as Repo from "../../../repo/Repo.ts";
 import * as Message from "../../../clikit/Message.ts";
 import * as Output from "../../../clikit/Output.ts";
 import * as Interaction from "../../../clikit/Interaction.ts";
@@ -47,13 +47,13 @@ export const makePublic = Command.make(
   },
   (options) =>
     Effect.gen(function* () {
-      const workspace = yield* Workspace.Workspace;
+      const repo = yield* Repo.Repo;
       const name = yield* Model.decodePackageName(
         yield* Interaction.resolveChoice({
           provided: options.name,
           flag: "<name>",
           message: "Which package?",
-          choices: workspace.privatePackages,
+          choices: repo.privatePackages,
           what: "private packages in packages/",
         }),
       );
@@ -62,13 +62,13 @@ export const makePublic = Command.make(
       const given = Option.isSome(options.npmScope)
         ? yield* Model.decodeNpmScope(options.npmScope.value)
         : undefined;
-      return yield* workspace.planMakePublic({ name, scope: given }).pipe(
+      return yield* repo.planMakePublic({ name, scope: given }).pipe(
         Effect.catchTag("ScopeUnset", () =>
           Prompt.resolveScope(options.npmScope).pipe(
-            Effect.flatMap((scope) => workspace.planMakePublic({ name, scope })),
+            Effect.flatMap((scope) => repo.planMakePublic({ name, scope })),
           ),
         ),
-        Apply.listingAvailable(workspace.privatePackages),
+        Apply.listingAvailable(repo.privatePackages),
         Effect.flatMap((plan) =>
           Apply.applyPlan(plan, options).pipe(
             Effect.map((outcome): MakePublicResult =>

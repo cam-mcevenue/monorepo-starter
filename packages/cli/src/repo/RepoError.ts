@@ -1,16 +1,16 @@
 import { Schema } from "effect";
-import * as CliKitError from "./clikit/CliKitError.ts";
-import * as Message from "./clikit/Message.ts";
+import * as CliKitError from "../clikit/CliKitError.ts";
+import * as Message from "../clikit/Message.ts";
 
 /**
- * The errors the workspace raises: reading it, naming its packages, and
+ * The errors the repo raises: reading it, naming its packages, and
  * planning changes to it. Each takes its exit kind from a `CliKitError`
  * wrapper: `usage` when the input alone is malformed, `refused` when a
  * complete command was refused by the repo.
  */
 
-/** The file that marks the workspace root, named in `NoWorkspaceRoot`'s sentence. */
-export const WORKSPACE_MARKER = "pnpm-workspace.yaml";
+/** The file that marks the repo root, named in `NoRepoRoot`'s sentence. */
+export const ROOT_MARKER = "pnpm-workspace.yaml";
 
 /** Shown wherever a name is rejected, at the prompt as well as after it. */
 export const nameHint = Message.msg`use lowercase kebab-case, e.g. ${Message.code("my-package")}`;
@@ -45,13 +45,13 @@ export class InvalidScope extends CliKitError.usage(
 
 // refused: a complete command, refused by the repo.
 
-export class NoWorkspaceRoot extends CliKitError.refused(
-  Schema.TaggedError<NoWorkspaceRoot, { readonly brand: unique symbol }>()("NoWorkspaceRoot", {
+export class NoRepoRoot extends CliKitError.refused(
+  Schema.TaggedError<NoRepoRoot, { readonly brand: unique symbol }>()("NoRepoRoot", {
     start: Schema.String,
   }),
 ) {
   get text() {
-    return Message.msg`Could not find ${Message.code(WORKSPACE_MARKER)} in ${Message.path(this.start)} or any parent directory`;
+    return Message.msg`Could not find ${Message.code(ROOT_MARKER)} in ${Message.path(this.start)} or any parent directory`;
   }
 }
 
@@ -74,7 +74,7 @@ export class PackageNotFound extends CliKitError.refused(
   }),
 ) {
   get text() {
-    const missing = Message.msg`${Message.path(this.dir)} is not a workspace package`;
+    const missing = Message.msg`${Message.path(this.dir)} is not a package in the repo`;
     if (this.available === undefined) {
       return missing;
     }
@@ -160,7 +160,7 @@ export class DependsOnPrivate extends CliKitError.refused(
   }),
 ) {
   get text() {
-    return Message.msg`${Message.path(this.dir)} depends on private workspace packages, make them public first: ${choices(this.dependencies)}`;
+    return Message.msg`${Message.path(this.dir)} depends on private packages, make them public first: ${choices(this.dependencies)}`;
   }
 }
 
