@@ -1,28 +1,13 @@
-import { NodeServices } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
-import {
-  Cause,
-  ConfigProvider,
-  Context,
-  Data,
-  Effect,
-  Exit,
-  Layer,
-  Path,
-  Queue,
-  Runtime,
-  Schema,
-  SchemaGetter,
-  Stdio,
-  Terminal,
-} from "effect";
-import { CliError, TerminalCapabilities } from "effect/cli";
-import { TestConsole } from "effect/testing";
-import { main } from "@repo/cli";
+import { Context, Data, Effect, Layer, Schema, SchemaGetter } from "effect";
+import { CliError } from "effect/cli";
+import { cli } from "@repo/cli";
+import * as CliKit from "@repo/cli/CliKit";
 import * as Plan from "@repo/cli/Plan";
 import * as RepoCliError from "@repo/cli/RepoCliError";
 import * as Snapshot from "@repo/cli/Snapshot";
 import * as Workspace from "@repo/cli/Workspace";
+import { exitCode, json, type Machine, stderr, stdout } from "./harness.ts";
 
 /**
  * The CLI as `bin.ts` runs it, over a stub workspace, so these test its own
@@ -37,7 +22,7 @@ import * as Workspace from "@repo/cli/Workspace";
  * becomes unused and `vpr check` fails. Type-only, so nothing resolves at runtime.
  */
 // @ts-expect-error internals are not importable across the package boundary
-export type BoundaryGuard = typeof import("@repo/cli/internal/output");
+export type BoundaryGuard = typeof import("@repo/cli/internal/run-mode");
 
 const root = "/repo";
 
@@ -93,89 +78,20 @@ const stub = (
   return { applied, scopes, installs: () => installs, workspace };
 };
 
-interface RunOptions {
-  /** stdin and stdout are terminals, so a prompt can be answered. */
-  readonly terminal?: boolean;
-  /** The terminal's input ends at the first prompt. */
-  readonly cancelled?: boolean;
-  /** stdout is a colour terminal. */
-  readonly colors?: boolean;
-  /** stderr is a terminal. */
-  readonly stderrTerminal?: boolean;
-  /** The directory the run starts in; the repo root unless a test says otherwise. */
-  readonly cwd?: string;
-}
-
-/** The platform's paths, with `cwd` as the current directory. */
-const pathsFrom = (cwd: string) =>
-  Layer.effect(
-    Path.Path,
-    Effect.map(Path.Path, (path) =>
-      Path.make({ ...path, resolve: (...segments) => path.resolve(cwd, ...segments) }),
-    ),
-  ).pipe(Layer.provide(Path.layer));
-
-/**
- * A terminal whose input has already ended. Effect's Node terminal ends its
- * input on Ctrl-C, so this is what a prompt sees when someone presses it.
- */
-const cancellingTerminal = Layer.succeed(
-  Terminal.Terminal,
-  Terminal.make({
-    columns: Effect.succeed(80),
-    rows: Effect.succeed(24),
-    size: Effect.die("not used by this test"),
-    readInput: Effect.gen(function* () {
-      const input = yield* Queue.make<Terminal.UserInput, Cause.Done>();
-      yield* Queue.end(input);
-      return input;
-    }),
-    readLine: Effect.fail(new Terminal.QuitError({})),
-    display: () => Effect.void,
-  }),
-);
-
-/** Run the CLI on `args` over `layer`; the exit code it would end with. */
+/** Run the CLI on `args` over `layer`, from the repo root unless `machine` says otherwise. */
 const runIn = <E>(
   layer: Layer.Layer<Workspace.Workspace, E>,
   args: ReadonlyArray<string>,
-  options: RunOptions = {},
+  machine: Machine = {},
 ) =>
-  main({ args, layer }).pipe(
-    Effect.provide(
-      Layer.mergeAll(
-        NodeServices.layer,
-        pathsFrom(options.cwd ?? root),
-        options.cancelled === true ? cancellingTerminal : Layer.empty,
-        Stdio.layerTest({ stderrIsTerminal: Effect.succeed(options.stderrTerminal ?? false) }),
-        // No NO_COLOR or FORCE_COLOR from the test runner.
-        ConfigProvider.layer(ConfigProvider.fromUnknown({})),
-        // Plain output, whatever the test runner does to colour; a prompt only at a "terminal".
-        Layer.succeed(TerminalCapabilities.TerminalCapabilities, {
-          canColor: options.colors ?? false,
-          canAnimate: false,
-          canPrompt: options.terminal ?? false,
-        }),
-      ),
-    ),
-    Effect.exit,
-    Effect.map((exit) =>
-      Exit.isSuccess(exit) ? 0 : Runtime.getErrorExitCode(Cause.squash(exit.cause)),
-    ),
-  );
+  exitCode(CliKit.run({ command: cli, invocation: "vpr cli", version: "0.0.0", args, layer }), {
+    ...machine,
+    cwd: machine.cwd ?? root,
+  });
 
 /** Run the CLI on `args` over the stub workspace. */
-const run = (workspace: Workspace.Service, args: ReadonlyArray<string>, options: RunOptions = {}) =>
-  runIn(Layer.succeed(Workspace.Workspace, workspace), args, options);
-
-const stdout = Effect.map(TestConsole.logLines, (lines) => lines.map(String));
-const stderr = Effect.map(TestConsole.errorLines, (lines) => lines.map(String));
-
-/** stdout as the one JSON object `--json` prints. */
-const json = Effect.map(stdout, (lines): unknown => {
-  expect(lines).toHaveLength(1);
-  return JSON.parse(lines[0] ?? "");
-});
+const run = (workspace: Workspace.Service, args: ReadonlyArray<string>, machine: Machine = {}) =>
+  runIn(Layer.succeed(Workspace.Workspace, workspace), args, machine);
 
 describe("pkg rm", () => {
   it.effect("without --yes and without a terminal, refuses with the command to run", () =>

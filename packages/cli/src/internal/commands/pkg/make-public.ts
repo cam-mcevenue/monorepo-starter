@@ -3,7 +3,7 @@ import { Command } from "effect/cli";
 import * as Model from "../../../Model.ts";
 import * as Workspace from "../../../Workspace.ts";
 import * as Message from "../../../Message.ts";
-import * as Output from "../../output.ts";
+import * as Output from "../../../Output.ts";
 import * as Prompt from "../../prompt.ts";
 import * as PlanOutput from "./plan-output.ts";
 import * as Apply from "./apply.ts";

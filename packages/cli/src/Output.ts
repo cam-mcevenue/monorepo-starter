@@ -12,9 +12,9 @@ import {
   Stdio,
 } from "effect";
 import { CliConfig, CliError, CliOutput, GlobalFlag, TerminalCapabilities } from "effect/cli";
-import * as CliKitError from "../CliKitError.ts";
-import * as Message from "../Message.ts";
-import * as RunMode from "./run-mode.ts";
+import * as CliKitError from "./CliKitError.ts";
+import * as Message from "./Message.ts";
+import * as RunMode from "./internal/run-mode.ts";
 
 /**
  * How the CLI prints. A command returns its result; this prints it, once, at
@@ -139,13 +139,10 @@ const encodeError = Effect.fnUntraced(function* (error: unknown, message: string
     : { message };
 });
 
-/**
- * Print a failure, as text on stderr or as one JSON value on stdout, and end
- * the run with its code: Effect's own `Runtime.errorExitCode`, 1 when it has none.
- */
+/** Print a failure, as text on stderr or as one JSON value on stdout, and end the run with `exitCode`. */
 export const fail = Effect.fnUntraced(function* (
   error: unknown,
-  context: { readonly json: boolean },
+  context: { readonly json: boolean; readonly exitCode: number },
 ) {
   const text = sentence(error);
   if (context.json) {
@@ -164,20 +161,20 @@ export const fail = Effect.fnUntraced(function* (
       `\n${heading}\n  ${Message.render(text, { colors: stderrColor, relative })}`,
     );
   }
-  return yield* new Reported({ exitCode: Runtime.getErrorExitCode(error), error });
+  return yield* new Reported({ exitCode: context.exitCode, error });
 });
 
 /**
  * Run a command's handler and print what it returns: under `--json` the
- * result alone, encoded with `result`. Its typed failures are printed too,
- * whoever raised them; defects pass through untouched.
+ * result alone, encoded with `result`. Its failures pass on untouched, so
+ * the command's type keeps their tags, and `CliKit.run` prints them.
  */
 export const command =
   <S extends Schema.Top>(options: { readonly result: S; readonly text: Text<S["Type"]> }) =>
   <E, R>(handler: Effect.Effect<S["Type"], E, R>) =>
     Effect.gen(function* () {
       const json = yield* RunMode.Json;
-      const result = yield* handler.pipe(Effect.catch((error) => fail(error, { json })));
+      const result = yield* handler;
       if (json) {
         return yield* printJson(
           yield* Schema.encodeUnknownEffect(options.result)(result).pipe(Effect.orDie),
