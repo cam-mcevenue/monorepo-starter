@@ -22,7 +22,7 @@ export const packageName: Interaction.Text = {
 };
 
 const SCOPE_EXPLAINER = Message.msg`Public packages publish to npm under a scope, such as ${Message.code("@your-org")}.
-This repo has none set yet, so pkg will add
+This repo has none set yet, so the CLI will add
   ${Message.code('"monorepoSettings": { "npmScope": "<your answer>" }')}
 to the root ${Message.code("package.json")}, and name every public package ${Message.code("<scope>/<name>")}.`;
 

@@ -1,7 +1,7 @@
 import { Effect, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
 import * as CliKitError from "../../../../clikit/CliKitError.ts";
-import * as Change from "../../../../repo/internal/change.ts";
+import * as Change from "../../../../repo/Change.ts";
 import * as Repo from "../../../../repo/Repo.ts";
 import * as Message from "../../../../clikit/Message.ts";
 import * as Output from "../../../../clikit/Output.ts";

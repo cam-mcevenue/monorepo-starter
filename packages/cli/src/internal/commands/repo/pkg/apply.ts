@@ -3,7 +3,7 @@ import * as Plan from "../../../../repo/Plan.ts";
 import * as RepoError from "../../../../repo/RepoError.ts";
 import * as Snapshot from "../../../../repo/Snapshot.ts";
 import * as Repo from "../../../../repo/Repo.ts";
-import type * as Change from "../../../../repo/internal/change.ts";
+import type * as Change from "../../../../repo/Change.ts";
 import type * as PlanOutput from "./plan-output.ts";
 import type * as Options from "./options.ts";
 

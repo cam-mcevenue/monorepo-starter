@@ -144,14 +144,14 @@ const syncWith = (snapshot: Snapshot.Snapshot, path: Path.Path): Plan => {
       findings.push({ path: manifest, problem: outsideScope(name, scope), fixable: false });
     }
 
-    const repoDeps = Manifest.dependencyNames(
+    const inRepoDeps = Manifest.dependencyNames(
       member.manifest,
       Manifest.BUILD_DEPENDENCY_FIELDS,
     ).flatMap((name) => {
       const dependency = byName.get(name);
       return dependency === undefined ? [] : [{ name, dependency }];
     });
-    for (const { name, dependency } of repoDeps) {
+    for (const { name, dependency } of inRepoDeps) {
       if (Snapshot.isPrivate(dependency)) {
         findings.push({
           path: manifest,
@@ -161,7 +161,7 @@ const syncWith = (snapshot: Snapshot.Snapshot, path: Path.Path): Plan => {
       }
     }
     // Written into the file, so relative to the package and with `/` on every platform.
-    const references = repoDeps
+    const references = inRepoDeps
       .filter(({ dependency }) => !Snapshot.isPrivate(dependency))
       .map(({ dependency }) =>
         TsConfig.toPosix(

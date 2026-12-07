@@ -17,15 +17,17 @@ import { exitCode, json, type Machine, stderr, stdout } from "./harness.ts";
  */
 
 /**
- * Guards the package boundary: `src/internal`, where the `pkg` commands live,
- * and CliKit's own `internal` must stay unreachable from outside. If the
- * `exports` map ever stops blocking either, its suppression becomes unused
- * and `vpr check` fails. Type-only, so nothing resolves at runtime.
+ * Guards the package boundary: `src/internal`, where the commands live, and
+ * the `internal` folders of CliKit and the repo must stay unreachable from
+ * outside. If the `exports` map ever stops blocking one, its suppression
+ * becomes unused and `vpr check` fails. Type-only, so nothing resolves at runtime.
  */
 // @ts-expect-error internals are not importable across the package boundary
-export type BoundaryGuard = typeof import("@repo/cli/internal/commands/pkg");
+export type BoundaryGuard = typeof import("@repo/cli/internal/commands/repo");
 // @ts-expect-error CliKit's internals are not importable across the package boundary
 export type CliKitBoundaryGuard = typeof import("@repo/cli/clikit/internal/report");
+// @ts-expect-error the repo's internals are not importable across the package boundary
+export type RepoBoundaryGuard = typeof import("@repo/cli/repo/internal/rename");
 
 const root = "/repo";
 
@@ -96,7 +98,7 @@ const runIn = <E>(
 const run = (repo: Repo.Service, args: ReadonlyArray<string>, machine: Machine = {}) =>
   runIn(Layer.succeed(Repo.Repo, repo), args, machine);
 
-describe("pkg rm", () => {
+describe("repo pkg rm", () => {
   it.effect("without --yes and without a terminal, refuses with the command to run", () =>
     Effect.gen(function* () {
       const { applied, repo } = stub();
@@ -226,7 +228,7 @@ describe("pkg rm", () => {
   );
 });
 
-describe("pkg add", () => {
+describe("repo pkg add", () => {
   const args = ["repo", "pkg", "add", "widget", "--template", "pkg-effect"];
 
   it.effect("without --template and without a terminal, refuses listing the templates", () =>
@@ -334,7 +336,7 @@ describe("pkg add", () => {
   );
 });
 
-describe("pkg add --visibility public", () => {
+describe("repo pkg add --visibility public", () => {
   const args = [
     "repo",
     "pkg",
@@ -378,7 +380,7 @@ describe("pkg add --visibility public", () => {
   );
 });
 
-describe("pkg make-public", () => {
+describe("repo pkg make-public", () => {
   const madePublic: Plan.MakePublicPlan = {
     steps: [Plan.Step.Write({ path: "/repo/packages/foo/package.json", contents: "{}" })],
     findings: [],
@@ -525,7 +527,7 @@ describe("pkg make-public", () => {
   );
 });
 
-describe("pkg sync", () => {
+describe("repo pkg sync", () => {
   const manifest = "/repo/packages/foo/package.json";
   const outOfSync: Plan.Plan = {
     steps: [Plan.Step.Write({ path: manifest, contents: "{}" })],
