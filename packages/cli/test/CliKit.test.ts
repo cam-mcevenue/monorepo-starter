@@ -52,6 +52,19 @@ class Teapot extends Schema.TaggedError<Teapot, { readonly brand: unique symbol 
   }
 }
 
+/**
+ * Tagged with a name every object inherits, and declaring its own code, so a
+ * lookup in `exitKinds` that isn't limited to own keys hides that code.
+ */
+class Inherited extends Schema.TaggedError<Inherited, { readonly brand: unique symbol }>()(
+  "constructor",
+  { message: Schema.String },
+) {
+  override get [Runtime.errorExitCode]() {
+    return 42;
+  }
+}
+
 /** Raised only in a nested group, so its tag reaches the root through `withSubcommands`. */
 class Deep extends Schema.TaggedError<Deep, { readonly brand: unique symbol }>()("Deep", {
   message: Schema.String,
@@ -121,6 +134,11 @@ const toy = Command.make("toy").pipe(
     failing("plain", new Plain({ message: "plainly not" })),
     failing("teapot", new Teapot({ message: "short and stout" })),
     Command.make("crash", {}, () => Effect.die(new Error("boom"))),
+    Command.make("throw", {}, () =>
+      Effect.sync(() => {
+        throw new Error("thrown");
+      }),
+    ),
     Command.make("halt", {}, () => Effect.interrupt),
     // A typed failure and a defect at once, as from two fibers run together.
     Command.make("spill", {}, () =>
@@ -156,6 +174,7 @@ const rootCommands = [
   "plain",
   "teapot",
   "crash",
+  "throw",
   "halt",
   "spill",
   "bare",
@@ -312,11 +331,24 @@ describe("a defect", () => {
       expect((yield* stderr).join("\n")).toMatch(/\n\s+at /);
     }),
   );
+  it.effect("thrown inside Effect.sync exits 3 as Unexpected, with the stack on stderr", () =>
+    Effect.gen(function* () {
+      expect(yield* run(["throw"])).toBe(3);
+      expect(yield* stdout).toEqual([]);
+      const errors = (yield* stderr).join("\n");
+      expect(errors).toContain("Unexpected failure: thrown");
+      expect(errors).toMatch(/\n\s+at /);
+    }),
+  );
+
   it.effect("alongside a typed failure is still Unexpected, with every defect on stderr", () =>
     Effect.gen(function* () {
-      // Effect turns the typed failure into a defect too, so both are defects here.
       expect(yield* run(["spill", "--json"])).toBe(3);
-      expect(yield* json).toMatchObject({ _tag: "Unexpected" });
+      // The sentence names the defect, not the typed failure beside it.
+      expect(yield* json).toMatchObject({
+        _tag: "Unexpected",
+        message: "Unexpected failure: cleanup broke",
+      });
       const errors = (yield* stderr).join("\n");
       expect(errors).toContain("cleanup broke");
       expect(errors).toContain("the toy won't");
@@ -341,6 +373,21 @@ describe("an interruption", () => {
 });
 
 describe("exit codes", () => {
+  it.effect("an error tagged like an inherited property keeps its own code", () =>
+    Effect.gen(function* () {
+      // A tree of its own: a `constructor` tag in the toy's type would clash
+      // with every object's own `constructor` in `exitKinds`.
+      const inherited = Command.make("inherited", {}, () =>
+        Effect.fail(new Inherited({ message: "named like a built-in" })),
+      );
+      expect(
+        yield* exitCode(
+          CliKit.run({ command: inherited, version: "1.2.3", args: [], layer: Layer.empty }),
+        ),
+      ).toBe(42);
+    }),
+  );
+
   it.effect("a plain error exits 1", () =>
     Effect.gen(function* () {
       expect(yield* run(["plain"])).toBe(1);
