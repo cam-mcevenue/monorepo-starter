@@ -5,13 +5,13 @@ import * as Workspace from "../../../Workspace.ts";
 import * as Message from "../../../Message.ts";
 import * as Output from "../../output.ts";
 import * as Prompt from "../../prompt.ts";
-import * as Result from "../../result.ts";
+import * as PlanOutput from "./plan-output.ts";
 import * as Apply from "./apply.ts";
 import * as Options from "./options.ts";
 
 export const MakePublicResult = Schema.Union([
   Schema.TaggedStruct("MadePublic", {
-    ...Result.PlanOutcome.fields,
+    ...PlanOutput.PlanOutcome.fields,
     from: Schema.String,
     to: Schema.String,
   }),
@@ -28,11 +28,11 @@ const text: Output.Text<MakePublicResult> = MakePublicResult.match({
     stderr: [],
   }),
   MadePublic: (result) =>
-    Output.planText(result, () => ({
+    PlanOutput.planText(result, () => ({
       stdout: [
         Message.msg`${Message.tag("Made public", "success")} ${Message.code(result.from)} is now ${Message.code(result.to)}`,
       ],
-      stderr: Output.installHint(result),
+      stderr: PlanOutput.installHint(result),
     })),
 });
 
@@ -90,7 +90,7 @@ export const makePublic = Command.make(
           ),
         ),
       );
-    }).pipe(Output.command({ name: "pkg make-public", result: MakePublicResult, text })),
+    }).pipe(Output.command({ result: MakePublicResult, text })),
 ).pipe(
   Command.withDescription("Make a private package in packages/ publishable to npm"),
   Options.examples([

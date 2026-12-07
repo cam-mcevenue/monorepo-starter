@@ -7,13 +7,13 @@ import * as Message from "../../../Message.ts";
 import * as Interaction from "../../interaction.ts";
 import * as Output from "../../output.ts";
 import * as Prompt from "../../prompt.ts";
-import * as Result from "../../result.ts";
+import * as PlanOutput from "./plan-output.ts";
 import * as Apply from "./apply.ts";
 import * as Options from "./options.ts";
 
 export const RmResult = Schema.Union([
   Schema.TaggedStruct("Removed", {
-    ...Result.PlanOutcome.fields,
+    ...PlanOutput.PlanOutcome.fields,
     ...Plan.PackageTarget.fields,
     /** A public package may also be on npm, which removing it here leaves untouched. */
     wasPublic: Schema.Boolean,
@@ -29,7 +29,7 @@ const text: Output.Text<RmResult> = RmResult.match({
     stderr: [],
   }),
   Removed: (result) =>
-    Output.planText(result, () => ({
+    PlanOutput.planText(result, () => ({
       stdout: [
         Message.msg`${Message.tag("Removed", "success")} ${Message.code(result.packageName)} at ${Message.path(result.packagePath)}`,
       ],
@@ -39,7 +39,7 @@ const text: Output.Text<RmResult> = RmResult.match({
               Message.msg`${Message.tag("Note", "caution")} any release already on npm is untouched; deprecate it there if needed`,
             ]
           : []),
-        ...Output.installHint(result),
+        ...PlanOutput.installHint(result),
       ],
     })),
 });
@@ -94,7 +94,7 @@ export const rm = Command.make(
       }
       const outcome = yield* Apply.applyPlan(plan, options);
       return RmResult.cases.Removed.make({ ...outcome, ...target, wasPublic: plan.wasPublic });
-    }).pipe(Output.command({ name: "pkg rm", result: RmResult, text })),
+    }).pipe(Output.command({ result: RmResult, text })),
 ).pipe(
   Command.withDescription("Delete a package in packages/ that nothing depends on"),
   Options.examples([

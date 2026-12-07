@@ -4,7 +4,7 @@ import * as RepoCliError from "../../../RepoCliError.ts";
 import * as Snapshot from "../../../Snapshot.ts";
 import * as Workspace from "../../../Workspace.ts";
 import type * as Change from "../../change.ts";
-import type * as Result from "../../result.ts";
+import type * as PlanOutput from "./plan-output.ts";
 import type * as Options from "./options.ts";
 
 /** Carrying out a plan, and reporting it as a result does. */
@@ -26,14 +26,14 @@ export const applyPlan = Effect.fnUntraced(function* (
 ) {
   const changes = changesOf(plan.steps);
   if (options.dryRun) {
-    return { dryRun: true, changes, installed: false } satisfies Result.PlanOutcome;
+    return { dryRun: true, changes, installed: false } satisfies PlanOutput.PlanOutcome;
   }
   const workspace = yield* Workspace.Workspace;
   yield* workspace.apply(plan);
   if (options.install) {
     yield* workspace.install;
   }
-  return { dryRun: false, changes, installed: options.install } satisfies Result.PlanOutcome;
+  return { dryRun: false, changes, installed: options.install } satisfies PlanOutput.PlanOutcome;
 });
 
 /**

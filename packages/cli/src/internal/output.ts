@@ -3,6 +3,7 @@ import {
   Console,
   Data,
   Effect,
+  Exit,
   Option,
   Path,
   Predicate,
@@ -10,20 +11,18 @@ import {
   Schema,
   Stdio,
 } from "effect";
-import { CliConfig, CliOutput, GlobalFlag, TerminalCapabilities } from "effect/cli";
+import { CliConfig, CliError, CliOutput, GlobalFlag, TerminalCapabilities } from "effect/cli";
 import * as CliKitError from "../CliKitError.ts";
-import * as RepoCliError from "../RepoCliError.ts";
-import * as Workspace from "../Workspace.ts";
-import * as Change from "./change.ts";
 import * as Message from "../Message.ts";
 import * as RunMode from "./run-mode.ts";
-import * as Result from "./result.ts";
 
 /**
  * How the CLI prints. A command returns its result; this prints it, once, at
- * the edge: as text, or under `--json` as one envelope. stdout carries the
- * answer, stderr the commentary. A failure is printed the same way, then
- * reaches the runtime as `Reported`, which carries only the exit code.
+ * the edge: as text, or under `--json` as one JSON value, the result itself
+ * or the error. stdout carries the answer, stderr the commentary. A failure
+ * is printed the same way, then reaches the runtime as `Reported`, which
+ * carries only the exit code. Paths stay absolute in JSON; in text they
+ * render relative to the current directory.
  */
 
 /** A failure already printed. `runMain` exits with its code and logs nothing more. */
@@ -77,9 +76,16 @@ const colorOnStderr = Effect.gen(function* () {
   return Option.isSome(stdio) && (yield* stdio.value.stderrIsTerminal);
 });
 
+/** How text shows an absolute path: relative to the current directory. */
+const fromCurrentDirectory = Effect.map(Path.Path, (path): Message.Relative => {
+  const cwd = path.resolve();
+  return (absolute) => path.relative(cwd, absolute);
+});
+
 const printJson = (value: unknown) => Console.log(JSON.stringify(value, null, 2));
 
-const printLines = Effect.fnUntraced(function* (lines: Lines, relative: Message.Relative) {
+const printLines = Effect.fnUntraced(function* (lines: Lines) {
+  const relative = yield* fromCurrentDirectory;
   const stdoutColor = (yield* TerminalCapabilities.TerminalCapabilities).canColor;
   const stderrColor = yield* colorOnStderr;
   for (const line of lines.stdout) {
@@ -91,64 +97,67 @@ const printLines = Effect.fnUntraced(function* (lines: Lines, relative: Message.
 });
 
 /** Commentary on stderr, such as what a prompt is about to ask. */
-export const note = Effect.fnUntraced(function* (message: Message.Message) {
-  const workspace = yield* Workspace.Workspace;
-  const path = yield* Path.Path;
-  yield* printLines({ stdout: [], stderr: [message] }, (absolute) =>
-    path.relative(workspace.root, absolute),
-  );
-});
+export const note = (message: Message.Message) => printLines({ stdout: [], stderr: [message] });
 
 /**
- * What a failure says, and what `--json` reports it as: a CliKit error's
- * styled `text`, else its `message`. An error outside the CLI's union is
- * reported by its tag and that sentence.
+ * An error's sentence, the first it has: a CliKit error's styled `text`, then
+ * Effect's `[CliError.userMessage]`, then its `message`.
  */
-const reportable = (
-  error: unknown,
-): { readonly text: Message.Message; readonly reported: Result.Failure["error"] } => {
-  const text = CliKitError.isCliKitError(error)
-    ? error.text
-    : Message.msg`${Predicate.isError(error) ? error.message : String(error)}`;
-  if (Schema.is(RepoCliError.RepoCliError)(error)) {
-    return { text, reported: error };
+const sentence = (error: unknown): Message.Message => {
+  if (CliKitError.isCliKitError(error)) {
+    return error.text;
   }
-  const tag =
-    Predicate.hasProperty(error, "_tag") && Predicate.isString(error._tag)
-      ? { _tag: error._tag }
-      : {};
-  return { text, reported: { ...tag, message: Message.plain(text) } };
+  const userMessage = Predicate.isObject(error) ? CliError.getUserMessage(error) : undefined;
+  if (userMessage !== undefined) {
+    return Message.msg`${userMessage}`;
+  }
+  return Message.msg`${Predicate.isError(error) ? error.message : String(error)}`;
 };
 
 /**
- * Print a failure, as text on stderr or as an envelope on stdout, and end the
- * run with its code: Effect's own `Runtime.errorExitCode`, 1 when it has none.
+ * An error as `--json` prints it: encoded with its own class when that class
+ * is a `Schema`, so every field is kept and nothing registers errors;
+ * otherwise, or when that encoding fails, only its `_tag`, never its fields.
+ * `message` is its sentence.
+ */
+const encodeError = Effect.fnUntraced(function* (error: unknown, message: string) {
+  const own = Predicate.isObject(error) ? error.constructor : undefined;
+  if (Schema.isSchema(own)) {
+    // Typed as needing no services, which `isSchema` can't tell: an error class
+    // encodes from its own fields. Stated here once, rather than leaving
+    // `unknown` in every command's requirements. When the claim is wrong, as
+    // for a field whose encoding needs a service the run lacks, the encoding
+    // fails and the error falls back to its tag below.
+    const codec = Schema.make<Schema.Codec<unknown, unknown>>(own.ast);
+    const encoded = yield* Effect.exit(Schema.encodeUnknownEffect(codec)(error));
+    if (Exit.isSuccess(encoded) && Predicate.isObject(encoded.value)) {
+      return { ...encoded.value, message };
+    }
+  }
+  return Predicate.hasProperty(error, "_tag") && Predicate.isString(error._tag)
+    ? { _tag: error._tag, message }
+    : { message };
+});
+
+/**
+ * Print a failure, as text on stderr or as one JSON value on stdout, and end
+ * the run with its code: Effect's own `Runtime.errorExitCode`, 1 when it has none.
  */
 export const fail = Effect.fnUntraced(function* (
   error: unknown,
-  context: { readonly command?: string; readonly root?: string; readonly json: boolean },
+  context: { readonly json: boolean },
 ) {
-  const { text, reported } = reportable(error);
-  const path = yield* Path.Path;
-  const relative: Message.Relative = (absolute) =>
-    context.root === undefined ? absolute : path.relative(context.root, absolute);
+  const text = sentence(error);
   if (context.json) {
-    const failure: Result.Failure = {
-      _tag: "Failure",
-      ...(context.command === undefined ? {} : { command: context.command }),
-      ...(context.root === undefined ? {} : { root: context.root }),
-      message: Message.plain(text, relative),
-      error: reported,
-    };
-    yield* printJson(yield* Schema.encodeEffect(Result.Failure)(failure).pipe(Effect.orDie));
-  } else if (Schema.is(RepoCliError.Cancelled)(error)) {
+    yield* printJson(yield* encodeError(error, Message.plain(text)));
+  } else if (CliKitError.isCliKitError(error) && error.kind === "cancelled") {
     // Nothing went wrong: the person stopped it.
     yield* Console.error(Message.plain(text));
   } else {
-    // What sync wrote before finding problems is still the answer.
-    if (Schema.is(RepoCliError.OutOfSync)(error)) {
-      yield* printLines({ stdout: wroteLines(error.changes), stderr: [] }, relative);
+    if (CliKitError.hasPartialResult(error)) {
+      yield* printLines({ stdout: error[CliKitError.partialResult], stderr: [] });
     }
+    const relative = yield* fromCurrentDirectory;
     const stderrColor = yield* colorOnStderr;
     const heading = stderrColor ? "\x1b[1m\x1b[31mERROR\x1b[0m" : "ERROR";
     yield* Console.error(
@@ -159,81 +168,29 @@ export const fail = Effect.fnUntraced(function* (
 });
 
 /**
- * Run a command's handler and print what it returns, under `name` (such as
- * `pkg add`). Its typed failures are printed too, whoever raised them;
- * defects pass through untouched.
+ * Run a command's handler and print what it returns: under `--json` the
+ * result alone, encoded with `result`. Its typed failures are printed too,
+ * whoever raised them; defects pass through untouched.
  */
 export const command =
-  <S extends Schema.Top>(options: {
-    readonly name: string;
-    readonly result: S;
-    readonly text: Text<S["Type"]>;
-  }) =>
+  <S extends Schema.Top>(options: { readonly result: S; readonly text: Text<S["Type"]> }) =>
   <E, R>(handler: Effect.Effect<S["Type"], E, R>) =>
     Effect.gen(function* () {
       const json = yield* RunMode.Json;
-      const workspace = yield* Workspace.Workspace;
-      const path = yield* Path.Path;
-      const root = workspace.root;
-      const result = yield* handler.pipe(
-        Effect.catch((error) => fail(error, { command: options.name, root, json })),
-      );
+      const result = yield* handler.pipe(Effect.catch((error) => fail(error, { json })));
       if (json) {
-        const success = {
-          _tag: "Success" as const,
-          command: options.name,
-          root,
-          result,
-        };
         return yield* printJson(
-          yield* Schema.encodeUnknownEffect(Result.Success(options.result))(success).pipe(
-            Effect.orDie,
-          ),
+          yield* Schema.encodeUnknownEffect(options.result)(result).pipe(Effect.orDie),
         );
       }
-      yield* printLines(options.text(result), (absolute) => path.relative(root, absolute));
+      yield* printLines(options.text(result));
     });
-
-/** The text for a plan's dry run: what would change, one line per change. */
-export const dryRunLines = (changes: ReadonlyArray<Change.Change>) => [
-  Message.msg`${Message.tag("Dry run", "caution")} nothing written. Would:`,
-  ...changes.map(
-    Change.Change.match({
-      Copy: ({ from, to }) => Message.msg`  copy   ${Message.path(from)} -> ${Message.path(to)}`,
-      Remove: ({ path }) =>
-        Message.msg`  ${Message.styled("remove", "danger")} ${Message.path(path)}`,
-      Write: ({ path }) => Message.msg`  write  ${Message.path(path)}`,
-    }),
-  ),
-];
-
-/** One `[Wrote]` line per file a plan wrote. */
-export const wroteLines = (changes: ReadonlyArray<Change.Change>) =>
-  changes.flatMap((change) =>
-    change._tag === "Write"
-      ? [Message.msg`${Message.tag("Wrote", "success")} ${Message.path(change.path)}`]
-      : [],
-  );
-
-/** A result that applied a plan: its dry run, or under a real run what `done` says. */
-export const planText = (
-  result: { readonly dryRun: boolean; readonly changes: ReadonlyArray<Change.Change> },
-  done: () => Lines,
-): Lines => (result.dryRun ? { stdout: dryRunLines(result.changes), stderr: [] } : done());
-
-/** Commands that relink after applying: what is left to do when `--no-install` skipped it. */
-export const installHint = (outcome: Result.PlanOutcome): ReadonlyArray<Message.Message> =>
-  outcome.installed
-    ? []
-    : [
-        Message.msg`${Message.tag("Next", "info")} run ${Message.code("vp install")} to relink the workspace`,
-      ];
 
 /**
  * Effect's CLI output, routed by the stdout rule: a requested `--help` or
  * `--version` is the answer, so stdout; a bad command line's help and errors
- * are commentary, so stderr, and under `--json` nothing, since the envelope
- * carries the failure.
+ * are commentary, so stderr, and under `--json` nothing, since the error
+ * printed as JSON carries the failure.
  */
 export const presenter = (options: { readonly json: boolean }) =>
   CliOutput.layerPresenter({

@@ -53,6 +53,24 @@ export const isCliKitError = (u: unknown): u is CliKitError =>
   Predicate.isError(u) && Predicate.hasProperty(u, TypeId);
 
 /**
+ * The key an error sets to carry lines for stdout, for a failure that still
+ * has a partial result, such as what a command wrote before it found
+ * problems. Text mode prints them on stdout before the error; under `--json`
+ * the error's own fields carry them.
+ */
+export const partialResult = "~@repo/cli/CliKitError/partialResult";
+
+/** An error with lines for stdout. */
+export interface HasPartialResult {
+  readonly [partialResult]: ReadonlyArray<Message.Message>;
+}
+
+export const hasPartialResult = (u: unknown): u is HasPartialResult =>
+  Predicate.hasProperty(u, partialResult) &&
+  Array.isArray(u[partialResult]) &&
+  u[partialResult].every(Message.is);
+
+/**
  * The constructor a wrapper extends: any error class, such as
  * `Schema.TaggedError`'s. `any[]`, not `unknown[]`: TypeScript accepts a
  * mixin's base only with a single rest parameter of type `any[]`.
