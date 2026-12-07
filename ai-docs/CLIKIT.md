@@ -2,7 +2,13 @@
 
 How CliKit, the base for this repo's CLIs, applies the general practices in the `typescript-effect` skill's CLI reference, and what it adds on top of Effect. Read that reference first; this page covers only CliKit's own choices. Terms are in [GLOSSARY.md](./GLOSSARY.md).
 
-Designed in issue #12; built by its sub-issues #13–#20. Until those land, the dev CLI's code still shows the shape before CliKit.
+Designed in issue #12; built by its sub-issues #13–#20.
+
+## Where it lives
+
+`packages/cli/src/clikit/`: `CliKit`, `CliKitError`, `RunMode`, `Output`, `Message`, `Interaction` and `Process`, with its internals under `clikit/internal/`. It imports nothing outside that folder, so it stays a move away from a package of its own: a `no-restricted-imports` override in the root `oxlint.config.ts` fails `vpr check` on any import that leaves it. The package's `exports` make it importable as `@repo/cli/clikit/<Module>` and block `@repo/cli/clikit/internal/*`.
+
+`CliKitError` holds only CliKit's own errors. An application's errors live with the domain that raises them, as the dev CLI's do in `WorkspaceError`.
 
 ## Errors
 
@@ -10,7 +16,7 @@ Designed in issue #12; built by its sub-issues #13–#20. Until those land, the 
 
 **Which code a typed failure exits with**, first match wins:
 
-1. The `exitKinds` map given to `CliKit.run`, when it names the error's `_tag`. It is optional and partial: list only the errors to change. Its keys are the `_tag`s of the root command's error type, which Effect merges up through `withSubcommands`, minus CliKit's own errors, so they autocomplete and a misspelled or removed tag fails to compile. Its values are only the four exit kinds.
+1. The `exitKinds` map given to `CliKit.run`, when it names the error's `_tag`. It is optional and partial: list only the errors to change. Its keys are the `_tag`s of the root command's error type, which Effect merges up through `withSubcommands`, minus CliKit's own errors (`Exclude<E, CliKitError.CliKitError>`, a type only they carry), so they autocomplete and a misspelled or removed tag fails to compile. Its values are only the four exit kinds.
 2. The error's own `Runtime.errorExitCode`, honoured even outside the four kinds.
 3. Effect's default, 1.
 
