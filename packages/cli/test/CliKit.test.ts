@@ -80,7 +80,12 @@ const deploy = Command.make(
   "deploy",
   {
     target: Argument.String("target").pipe(Argument.optional, CliKit.prompted),
-    tag: Flag.String("tag").pipe(Flag.withMetavar("image-tag"), Flag.optional, CliKit.prompted),
+    tag: Flag.String("tag").pipe(
+      Flag.withMetavar("image-tag"),
+      Flag.withAlias("t"),
+      Flag.optional,
+      CliKit.prompted,
+    ),
     region: Flag.String("region").pipe(Flag.optional),
     verbose: Flag.Boolean("verbose").pipe(Flag.withDefault(false)),
   },
@@ -229,6 +234,12 @@ describe("a prompted parameter", () => {
       usage: "toy deploy --tag v1 --json <target>",
     },
     { args: ["deploy", "--tag=v1", "--json"], usage: "toy deploy --tag=v1 --json <target>" },
+    { args: ["deploy", "-t", "v1", "--json"], usage: "toy deploy -t v1 --json <target>" },
+    {
+      // A boolean flag takes a true or false that follows it as its value.
+      args: ["deploy", "--verbose", "true", "--json"],
+      usage: "toy deploy --verbose true --json <target> --tag <image-tag>",
+    },
     {
       args: ["deploy", "staging", "--verbose", "--json"],
       usage: "toy deploy staging --verbose --json --tag <image-tag>",

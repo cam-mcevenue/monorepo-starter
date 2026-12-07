@@ -61,11 +61,12 @@ export class Interaction extends Context.Service<Interaction, Service>()("@repo/
 /** The service from its three questions, with `orAsk` asking `text`. */
 const make = (questions: Omit<Service, "orAsk">): Service => ({
   ...questions,
-  orAsk: (value, question) =>
-    Option.match(value, {
-      onSome: Effect.succeed,
-      onNone: () => questions.text(question),
-    }),
+  orAsk: Effect.fn("Interaction.orAsk")(function* <R>(
+    value: Option.Option<string>,
+    question: Text<R>,
+  ) {
+    return Option.isSome(value) ? value.value : yield* questions.text(question);
+  }),
 });
 
 /** Effect's prompts, with Ctrl-C as `Cancelled`. */

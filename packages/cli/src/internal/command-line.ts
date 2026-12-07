@@ -125,8 +125,16 @@ const scan = (options: {
   let spec = resolve(commandPath);
   const flags = new Set<string>();
   let positionals = 0;
-  for (let index = 0; index < tokens.length && Option.isSome(spec); index++) {
-    const arg = tokens[index] ?? "";
+  let valueOf: CommandSpec.Flag | undefined;
+  for (const [index, arg] of tokens.entries()) {
+    if (Option.isNone(spec)) {
+      break;
+    }
+    if (valueOf !== undefined) {
+      // The value of the flag before it.
+      valueOf = undefined;
+      continue;
+    }
     if (isValue(arg)) {
       const subcommand =
         positionals === 0
@@ -146,7 +154,7 @@ const scan = (options: {
     }
     const last = named.at(-1);
     if (last !== undefined && !inline && takesNext(last, tokens[index + 1])) {
-      index += 1;
+      valueOf = last;
     }
   }
   const trailing = end === -1 ? 0 : options.args.length - end - 1;
