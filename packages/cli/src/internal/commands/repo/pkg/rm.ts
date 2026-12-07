@@ -1,12 +1,12 @@
 import { Effect, Path, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
-import * as CliKit from "../../../clikit/CliKit.ts";
-import * as Interaction from "../../../clikit/Interaction.ts";
-import * as Model from "../../../Model.ts";
-import * as Plan from "../../../Plan.ts";
-import * as Workspace from "../../../Workspace.ts";
-import * as Message from "../../../clikit/Message.ts";
-import * as Output from "../../../clikit/Output.ts";
+import * as CliKit from "../../../../clikit/CliKit.ts";
+import * as Interaction from "../../../../clikit/Interaction.ts";
+import * as Model from "../../../../repo/Model.ts";
+import * as Plan from "../../../../repo/Plan.ts";
+import * as Repo from "../../../../repo/Repo.ts";
+import * as Message from "../../../../clikit/Message.ts";
+import * as Output from "../../../../clikit/Output.ts";
 import * as PlanOutput from "./plan-output.ts";
 import * as Apply from "./apply.ts";
 import * as Options from "./options.ts";
@@ -59,27 +59,27 @@ export const rm = Command.make(
   },
   (options) =>
     Effect.gen(function* () {
-      const workspace = yield* Workspace.Workspace;
+      const repo = yield* Repo.Repo;
       const path = yield* Path.Path;
       const name = yield* Model.decodePackageName(
         yield* Interaction.resolveChoice({
           provided: options.name,
           flag: "<name>",
           message: "Which package?",
-          choices: workspace.removablePackages,
+          choices: repo.removablePackages,
           what: "removable packages in packages/",
         }),
       );
 
       // Planned before asking, so a "yes" is never followed by a refusal.
-      const plan = yield* workspace
+      const plan = yield* repo
         .planRemove(name)
-        .pipe(Apply.listingAvailable(workspace.removablePackages));
+        .pipe(Apply.listingAvailable(repo.removablePackages));
       const target = { packageName: plan.packageName, packagePath: plan.packagePath };
       if (!options.yes && !options.dryRun) {
         const interaction = yield* Interaction.Interaction;
         const confirmed = yield* interaction.confirm({
-          message: `Delete ${plan.packageName} (${path.relative(workspace.root, plan.packagePath)})?`,
+          message: `Delete ${plan.packageName} (${path.relative(repo.root, plan.packagePath)})?`,
           flag: "--yes",
         });
         if (!confirmed) {

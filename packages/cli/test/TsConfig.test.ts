@@ -1,7 +1,7 @@
 import { expect, it } from "@effect/vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { retargetExtends } from "@repo/cli/TsConfig";
+import { retargetExtends } from "@repo/cli/repo/TsConfig";
 
 const repoRoot = path.resolve(import.meta.dirname, "../../..");
 const base = path.join(repoRoot, "tsconfig.base.json");
@@ -13,7 +13,7 @@ const templates = fs
 const extendsOf = (tsconfig: string) => /"extends"\s*:\s*"([^"]+)"/.exec(tsconfig)?.[1] ?? "";
 
 /**
- * A template is a workspace member, so its `extends` must resolve where it
+ * A template is a package in the repo, so its `extends` must resolve where it
  * sits, and `pkg add` must repoint it for the copy at `packages/<name>`.
  */
 it.each(templates)("template %s extends the root base, in place and once copied", (template) => {

@@ -1,17 +1,17 @@
 import { NodeServices } from "@effect/platform-node";
 import { expect, layer } from "@effect/vitest";
 import { Effect, FileSystem, Layer, Path } from "effect";
-import * as Toolchain from "@repo/cli/Toolchain";
-import * as Workspace from "@repo/cli/Workspace";
+import * as Toolchain from "@repo/cli/repo/Toolchain";
+import * as Repo from "@repo/cli/repo/Repo";
 
 /**
- * The one test on the real toolchain: `pnpm ls` resolving the workspace
+ * The one test on the real toolchain: `pnpm ls` resolving the repo
  * globs, and `vp fmt` over what sync writes. The root is reached through a
  * symlink, since macOS's /tmp is one and pnpm ls reports real paths.
  */
 
 layer(NodeServices.layer)("Toolchain", (it) => {
-  it.effect("syncs a workspace opened through a symlink, then finds nothing to do", () =>
+  it.effect("syncs a repo opened through a symlink, then finds nothing to do", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
@@ -36,19 +36,19 @@ layer(NodeServices.layer)("Toolchain", (it) => {
       yield* fs.symlink(real, link);
       yield* Effect.addFinalizer(() => fs.remove(link).pipe(Effect.ignore));
 
-      const workspace = Workspace.layerAt(link).pipe(Layer.provide(Toolchain.layer));
+      const repo = Repo.layerAt(link).pipe(Layer.provide(Toolchain.layer));
       yield* Effect.gen(function* () {
-        const service = yield* Workspace.Workspace;
+        const service = yield* Repo.Repo;
         expect(yield* service.removablePackages).toEqual(["foo"]);
         const written = yield* service.apply(yield* service.planSync);
-        // Absolute under the real root, though the workspace was opened through the link.
+        // Absolute under the real root, though the repo was opened through the link.
         expect(written).toEqual([
           path.join(yield* fs.realPath(real), "packages/foo/package.json"),
           path.join(yield* fs.realPath(real), "packages/foo/tsconfig.build.json"),
         ]);
         expect(service.root).toBe(yield* fs.realPath(real));
         expect((yield* service.planSync).findings).toEqual([]);
-      }).pipe(Effect.provide(workspace));
+      }).pipe(Effect.provide(repo));
     }),
   );
 });

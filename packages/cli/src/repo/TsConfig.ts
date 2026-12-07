@@ -34,7 +34,7 @@ export const spliceReferences = (buildConfig: string, paths: ReadonlyArray<strin
 
 /**
  * Repoint a tsconfig's relative `extends` after moving it from `fromDir` to
- * `toDir`. A template is a workspace member, so its `extends` must resolve
+ * `toDir`. A template is a package in the repo, so its `extends` must resolve
  * where the template sits, and its copy lands at a different depth.
  */
 export const retargetExtends = (

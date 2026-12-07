@@ -3,16 +3,16 @@ import { Effect, Layer } from "effect";
 import packageJson from "../../package.json" with { type: "json" };
 import * as CliKit from "../clikit/CliKit.ts";
 import { cli } from "../index.ts";
-import * as Toolchain from "../Toolchain.ts";
-import * as Workspace from "../Workspace.ts";
+import * as Toolchain from "../repo/Toolchain.ts";
+import * as Repo from "../repo/Repo.ts";
 
 /**
  * The CLI as the `bin` runs it: over the real toolchain and Node. Loaded by
  * `bin.ts` once the compile cache is on.
  */
 
-/** The workspace over the real toolchain. */
-const MainLive = Workspace.layer.pipe(Layer.provide(Toolchain.layer));
+/** The repo over the real toolchain. */
+const MainLive = Repo.layer.pipe(Layer.provide(Toolchain.layer));
 
 CliKit.run({
   command: cli,

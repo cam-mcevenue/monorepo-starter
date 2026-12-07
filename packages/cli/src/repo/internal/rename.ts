@@ -1,16 +1,16 @@
 /**
  * Which files a package name is rewritten in, and how. Two collections use these: a
- * template copied into `packages/`, and `pkg make-public` across the workspace.
+ * template copied into `packages/`, and `pkg make-public` across the repo.
  */
 
-/** Directories a workspace-wide rename never enters. */
-export const WORKSPACE_PRUNE: ReadonlySet<string> = new Set([
+/** Directories a repo-wide rename never enters. */
+export const REPO_PRUNE: ReadonlySet<string> = new Set([
   "node_modules",
   "dist",
   ".git",
   "coverage",
 ]);
-export const WORKSPACE_EXTENSIONS: ReadonlyArray<string> = [".ts", ".tsx", ".json"];
+export const REPO_EXTENSIONS: ReadonlyArray<string> = [".ts", ".tsx", ".json"];
 
 /** Directories never carried over from a template: they belong to its own install. */
 export const TEMPLATE_PRUNE: ReadonlySet<string> = new Set(["node_modules", "dist"]);

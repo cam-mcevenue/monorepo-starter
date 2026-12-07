@@ -1,5 +1,5 @@
 import { Argument, Command, Flag } from "effect/cli";
-import * as CliKit from "../../../clikit/CliKit.ts";
+import * as CliKit from "../../../../clikit/CliKit.ts";
 
 /** The arguments and flags the `pkg` commands share, and their examples. */
 
@@ -16,7 +16,7 @@ export const dryRunFlag = Flag.Boolean("dry-run").pipe(
 
 export const installFlag = Flag.Boolean("install").pipe(
   Flag.withDescription(
-    "Run `vp install` afterwards to relink the workspace (on by default; `--no-install` skips it)",
+    "Run `vp install` afterwards to relink the repo's packages (on by default; `--no-install` skips it)",
   ),
   Flag.withDefault(true),
 );
