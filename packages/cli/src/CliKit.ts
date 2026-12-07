@@ -1,8 +1,8 @@
 import { Cause, Console, Effect, Layer, Option, Predicate, Ref, Runtime, Schema } from "effect";
-import { CliError, Command, CommandSpec, HelpDoc } from "effect/cli";
+import { CliError, Command, CommandSpec, HelpDoc, Param } from "effect/cli";
 import * as CliKitError from "./CliKitError.ts";
 import * as CommandLine from "./internal/command-line.ts";
-import * as Interaction from "./internal/interaction.ts";
+import * as Interaction from "./Interaction.ts";
 import * as RunMode from "./internal/run-mode.ts";
 import * as Report from "./internal/report.ts";
 import * as RepoCliError from "./RepoCliError.ts";
@@ -46,6 +46,17 @@ export type ExitKinds<C> =
     ? ExitKindsFor<E>
     : never;
 
+/**
+ * Marks a flag or argument as a prompted parameter: one its command may ask
+ * for through `Interaction` when it wasn't given. When nobody can answer,
+ * every prompted parameter still missing is a placeholder in the command to
+ * run instead. Leave unmarked a parameter asked only sometimes, such as one
+ * an earlier answer calls for: it is named only when it is the one asked.
+ */
+export const prompted = <Kind extends Param.ParamKind, A>(
+  self: Param.Param<Kind, A>,
+): Param.Param<Kind, A> => Param.annotate(self, CommandLine.Prompted, true);
+
 const tagOf = (error: unknown) =>
   Predicate.hasProperty(error, "_tag") && Predicate.isString(error._tag) ? error._tag : undefined;
 
@@ -76,6 +87,7 @@ export const run = <Name extends string, Input, ContextInput, E, R, ROut, LE, RI
 }) => {
   const mode = RunMode.read(options.args);
   const { json } = mode;
+  const invocation = options.invocation ?? options.command.name;
   const exitKinds: Partial<Record<string, CliKitError.ExitKind>> = options.exitKinds ?? {};
   const exitCode = (error: unknown) => {
     const tag = tagOf(error);
@@ -100,7 +112,7 @@ export const run = <Name extends string, Input, ContextInput, E, R, ROut, LE, RI
     }
     return yield* new RepoCliError.MissingSubcommand({
       usage: CommandLine.make({
-        invocation: options.invocation ?? options.command.name,
+        invocation,
         commandPath,
         args: options.args,
         next: ["<command>"],
@@ -121,7 +133,17 @@ export const run = <Name extends string, Input, ContextInput, E, R, ROut, LE, RI
       options.layer,
       Report.presenter({ json, heldHelp }),
       Report.builtIns,
-      Interaction.layer(mode),
+      Interaction.layer({
+        noInput: mode.noInput,
+        commandToRun: (asked) =>
+          CommandLine.toRun({
+            invocation,
+            root,
+            builtIns: Report.builtInFlags,
+            args: options.args,
+            asked,
+          }),
+      }),
     );
     return yield* Command.runWith(root, { version: options.version, renderErrors: false })(
       options.args,

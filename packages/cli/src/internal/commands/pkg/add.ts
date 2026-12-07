@@ -1,5 +1,8 @@
-import { Effect, Option, Schema } from "effect";
-import { CliError, Command, Flag } from "effect/cli";
+import { Effect, Schema } from "effect";
+import { Command, Flag } from "effect/cli";
+import * as CliKit from "../../../CliKit.ts";
+import * as Interaction from "../../../Interaction.ts";
+import * as Model from "../../../Model.ts";
 import * as Plan from "../../../Plan.ts";
 import * as Workspace from "../../../Workspace.ts";
 import * as Message from "../../../Message.ts";
@@ -33,14 +36,13 @@ export const add = Command.make(
     template: Flag.String("template").pipe(
       Flag.withDescription("Template name (prompts when omitted)"),
       Flag.optional,
+      CliKit.prompted,
     ),
-    public: Flag.Boolean("public").pipe(
-      Flag.withDescription("Publishable to npm, in the repo's npm scope"),
-      Flag.withDefault(false),
-    ),
-    private: Flag.Boolean("private").pipe(
-      Flag.withDescription("Workspace-only (the type prompts when neither flag is given)"),
-      Flag.withDefault(false),
+    visibility: Flag.Literals("visibility", ["public", "private"]).pipe(
+      Flag.withDescription(
+        "public: published to npm, in the repo's npm scope; private: workspace-only (the default)",
+      ),
+      Flag.withDefault("private"),
     ),
     dryRun: Options.dryRunFlag,
     npmScope: Options.npmScopeFlag,
@@ -49,44 +51,22 @@ export const add = Command.make(
   (options) =>
     Effect.gen(function* () {
       const workspace = yield* Workspace.Workspace;
-      /** Everything given, with placeholders for what is missing; `private` when neither type was. */
-      const usage = ({ needsScope }: { readonly needsScope: boolean }) =>
-        Options.usage({
-          command: "add",
-          name: options.name,
-          parts: [
-            `--template ${Option.getOrElse(options.template, () => "<template>")}`,
-            options.public ? "--public" : "--private",
-            Options.scopeFlag({ provided: options.npmScope, needsScope }),
-          ],
-          apply: options,
-        });
+      const interaction = yield* Interaction.Interaction;
       const templateName = yield* Prompt.resolveChoice({
         provided: options.template,
         flag: "--template",
         message: "Which template?",
         choices: workspace.templates,
         what: "templates",
-        usage: usage({ needsScope: false }),
       });
       // Load it now, so an unknown template is refused before the other prompts.
       const template = yield* workspace.template(templateName);
-      const name = yield* Prompt.resolveName({
-        provided: options.name,
-        usage: usage({ needsScope: false }),
-      });
-      const visibility = yield* Prompt.resolveVisibility({
-        isPublic: options.public,
-        isPrivate: options.private,
-        usage: usage({ needsScope: false }),
-      });
+      const name = yield* Model.decodePackageName(
+        yield* interaction.orAsk(options.name, Prompt.packageName),
+      );
+      const { visibility } = options;
       const scope =
-        visibility === "public"
-          ? yield* Prompt.resolveScope({
-              provided: options.npmScope,
-              usage: usage({ needsScope: true }),
-            })
-          : undefined;
+        visibility === "public" ? yield* Prompt.resolveScope(options.npmScope) : undefined;
 
       const plan = yield* workspace.planCreate({ template, name, visibility, scope });
       const outcome = yield* applyPlan(plan, options);
@@ -99,25 +79,18 @@ export const add = Command.make(
       } satisfies AddResult;
     }).pipe(Output.command({ result: AddResult, text })),
 ).pipe(
-  Command.validate((options) =>
-    options.public && options.private
-      ? Effect.fail(
-          new CliError.ValidationError({ message: "Pass --public or --private, not both" }),
-        )
-      : Effect.void,
-  ),
   Command.withDescription("Stub a new package in packages/ from a template"),
   Options.examples([
     {
-      args: "widget --template pkg-effect --private",
+      args: "widget --template pkg-effect",
       description: "Add a workspace-only package",
     },
     {
-      args: "widget --template pkg-effect --public --npm-scope @acme",
+      args: "widget --template pkg-effect --visibility public --npm-scope @acme",
       description: "Add a package published to npm, setting the repo's scope if it has none",
     },
     {
-      args: "widget --template pkg-effect --private --dry-run",
+      args: "widget --template pkg-effect --dry-run",
       description: "Show what would be written, and write nothing",
     },
   ]),

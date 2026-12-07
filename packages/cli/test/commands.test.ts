@@ -109,10 +109,10 @@ describe("pkg rm", () => {
       const { workspace } = stub();
       expect(yield* run(workspace, ["pkg", "rm", "foo", "--json"])).toBe(2);
       expect(yield* json).toEqual({
-        message: "no prompt can be answered here, so pass --yes\n  vpr cli pkg rm foo --yes --json",
+        message: "no prompt can be answered here, so pass --yes\n  vpr cli pkg rm foo --json --yes",
         _tag: "MissingInput",
         flags: ["--yes"],
-        usage: "vpr cli pkg rm foo --yes --json",
+        usage: "vpr cli pkg rm foo --json --yes",
       });
     }),
   );
@@ -182,7 +182,7 @@ describe("pkg rm", () => {
     Effect.gen(function* () {
       const { applied, workspace } = stub();
       expect(yield* run(workspace, ["pkg", "rm", "foo", "--no-input"], { terminal: true })).toBe(2);
-      expect((yield* stderr).join("\n")).toContain("vpr cli pkg rm foo --yes --no-input");
+      expect((yield* stderr).join("\n")).toContain("vpr cli pkg rm foo --no-input --yes");
       expect(applied).toEqual([]);
     }),
   );
@@ -213,7 +213,7 @@ describe("pkg rm", () => {
       expect(yield* json).toMatchObject({
         _tag: "MissingInput",
         flags: ["<name>"],
-        usage: "vpr cli pkg rm <name> --yes --json",
+        usage: "vpr cli pkg rm --json <name> --yes",
         available: ["foo"],
       });
     }),
@@ -230,53 +230,56 @@ describe("pkg add", () => {
       expect(yield* json).toMatchObject({
         _tag: "MissingInput",
         flags: ["--template"],
-        usage: "vpr cli pkg add widget --template <template> --private --json",
+        usage: "vpr cli pkg add widget --json --template <template>",
         available: ["pkg-effect"],
       });
     }),
   );
 
-  it.effect("without a package type, refuses naming both flags", () =>
+  it.effect("without --visibility, adds a private package and never asks, even at a terminal", () =>
     Effect.gen(function* () {
-      const { workspace } = stub();
-      expect(yield* run(workspace, [...args, "--no-install", "--json"])).toBe(2);
-      expect(yield* json).toMatchObject({
-        _tag: "MissingInput",
-        flags: ["--public", "--private"],
-        usage: "vpr cli pkg add widget --template pkg-effect --private --no-install --json",
-      });
+      const { applied, workspace } = stub();
+      // Asking would meet an ended input and exit 130.
+      expect(yield* run(workspace, [...args, "--json"], { terminal: true, cancelled: true })).toBe(
+        0,
+      );
+      expect(yield* json).toMatchObject({ visibility: "private" });
+      expect(applied).toEqual([createPlan]);
     }),
   );
 
-  it.effect("both --public and --private is a bad command line, under --json", () =>
+  it.effect("an unknown --visibility is a bad command line, under --json", () =>
     Effect.gen(function* () {
       const { applied, workspace } = stub();
-      expect(yield* run(workspace, [...args, "--public", "--private", "--json"])).toBe(2);
+      expect(yield* run(workspace, [...args, "--visibility", "secret", "--json"])).toBe(2);
       expect(yield* json).toMatchObject({
         _tag: "InvalidUsage",
-        message: expect.stringContaining("--public"),
+        message: expect.stringContaining("visibility"),
       });
       expect(applied).toEqual([]);
     }),
   );
 
-  it.effect("both --public and --private shows the help and the error, in text mode", () =>
+  it.effect("an unknown --visibility shows the help and the error, in text mode", () =>
     Effect.gen(function* () {
       const { workspace } = stub();
-      expect(yield* run(workspace, [...args, "--public", "--private"])).toBe(2);
+      expect(yield* run(workspace, [...args, "--visibility", "secret"])).toBe(2);
       expect(yield* stdout).toEqual([]);
       const errors = (yield* stderr).join("\n");
       expect(errors).toContain("USAGE");
-      expect(errors).toContain("--public");
+      expect(errors).toContain("--visibility");
     }),
   );
 
   it.effect("--json at a terminal still asks: Ctrl-C there prints Cancelled as JSON", () =>
     Effect.gen(function* () {
       const { workspace } = stub();
-      expect(yield* run(workspace, [...args, "--json"], { terminal: true, cancelled: true })).toBe(
-        130,
-      );
+      expect(
+        yield* run(workspace, ["pkg", "add", "widget", "--json"], {
+          terminal: true,
+          cancelled: true,
+        }),
+      ).toBe(130);
       expect(yield* json).toMatchObject({
         _tag: "Cancelled",
       });
@@ -286,10 +289,12 @@ describe("pkg add", () => {
   it.effect("--json --no-input at a terminal refuses, naming both flags in the command", () =>
     Effect.gen(function* () {
       const { workspace } = stub();
-      expect(yield* run(workspace, [...args, "--json", "--no-input"], { terminal: true })).toBe(2);
+      expect(
+        yield* run(workspace, ["pkg", "add", "widget", "--json", "--no-input"], { terminal: true }),
+      ).toBe(2);
       expect(yield* json).toMatchObject({
         _tag: "MissingInput",
-        usage: "vpr cli pkg add widget --template pkg-effect --private --json --no-input",
+        usage: "vpr cli pkg add widget --json --no-input --template <template>",
       });
     }),
   );
@@ -297,7 +302,7 @@ describe("pkg add", () => {
   it.effect("reports what it created, as text on stdout", () =>
     Effect.gen(function* () {
       const { applied, workspace } = stub();
-      expect(yield* run(workspace, [...args, "--private", "--no-install"])).toBe(0);
+      expect(yield* run(workspace, [...args, "--no-install"])).toBe(0);
       expect(applied).toEqual([createPlan]);
       expect(yield* stdout).toEqual([
         "[Created] private package @acme/widget at packages/widget from the template -> packages/cli/templates/pkg-effect",
@@ -309,7 +314,7 @@ describe("pkg add", () => {
   it.effect("reports what it created, as JSON", () =>
     Effect.gen(function* () {
       const { workspace } = stub();
-      expect(yield* run(workspace, [...args, "--private", "--json"])).toBe(0);
+      expect(yield* run(workspace, [...args, "--visibility", "private", "--json"])).toBe(0);
       expect(yield* json).toEqual({
         dryRun: false,
         changes: [{ _tag: "Write", path: "/repo/packages/widget/package.json" }],
@@ -323,8 +328,17 @@ describe("pkg add", () => {
   );
 });
 
-describe("pkg add --public", () => {
-  const args = ["pkg", "add", "widget", "--template", "pkg-effect", "--public", "--no-install"];
+describe("pkg add --visibility public", () => {
+  const args = [
+    "pkg",
+    "add",
+    "widget",
+    "--template",
+    "pkg-effect",
+    "--visibility",
+    "public",
+    "--no-install",
+  ];
 
   it.effect("in a repo with no scope and no terminal, refuses naming --npm-scope", () =>
     Effect.gen(function* () {
@@ -334,7 +348,7 @@ describe("pkg add --public", () => {
         _tag: "MissingInput",
         flags: ["--npm-scope"],
         usage:
-          "vpr cli pkg add widget --template pkg-effect --public --npm-scope <scope> --no-install --json",
+          "vpr cli pkg add widget --template pkg-effect --visibility public --no-install --json --npm-scope <scope>",
       });
       expect(scopes).toEqual([]);
     }),
@@ -459,7 +473,7 @@ describe("pkg make-public", () => {
       expect(yield* json).toMatchObject({
         _tag: "MissingInput",
         flags: ["--npm-scope"],
-        usage: "vpr cli pkg make-public foo --npm-scope <scope> --dry-run --json",
+        usage: "vpr cli pkg make-public foo --dry-run --json --npm-scope <scope>",
       });
     }),
   );
@@ -871,7 +885,10 @@ describe("--help", () => {
   it.effect.each([
     { args: [], example: "vpr cli pkg --help" },
     { args: ["pkg"], example: "vpr cli pkg add --help" },
-    { args: ["pkg", "add"], example: "vpr cli pkg add widget --template pkg-effect --private" },
+    {
+      args: ["pkg", "add"],
+      example: "vpr cli pkg add widget --template pkg-effect --visibility public",
+    },
     { args: ["pkg", "make-public"], example: "vpr cli pkg make-public widget" },
     { args: ["pkg", "sync"], example: "vpr cli pkg sync --check" },
     { args: ["pkg", "rm"], example: "vpr cli pkg rm widget --yes" },

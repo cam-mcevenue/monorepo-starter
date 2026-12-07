@@ -1,8 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Cause, Effect, Layer, Runtime, Schema } from "effect";
-import { Command } from "effect/cli";
+import { Argument, Command, Flag } from "effect/cli";
 import * as CliKit from "@repo/cli/CliKit";
 import * as CliKitError from "@repo/cli/CliKitError";
+import * as Interaction from "@repo/cli/Interaction";
 import * as Message from "@repo/cli/Message";
 import * as Output from "@repo/cli/Output";
 import * as RepoCliError from "@repo/cli/RepoCliError";
@@ -71,9 +72,43 @@ const deep = Command.make("deep").pipe(
   Command.withSubcommands([failing("down", new Deep({ message: "deep down" }))]),
 );
 
+/**
+ * Two prompted parameters, a positional `<target>` and `--tag` with a
+ * metavar, and `--region`, asked only for production, so not marked.
+ */
+const deploy = Command.make(
+  "deploy",
+  {
+    target: Argument.String("target").pipe(Argument.optional, CliKit.prompted),
+    tag: Flag.String("tag").pipe(Flag.withMetavar("image-tag"), Flag.optional, CliKit.prompted),
+    region: Flag.String("region").pipe(Flag.optional),
+    verbose: Flag.Boolean("verbose").pipe(Flag.withDefault(false)),
+  },
+  (options) =>
+    Effect.gen(function* () {
+      const interaction = yield* Interaction.Interaction;
+      const target = yield* interaction.orAsk(options.target, {
+        message: "Target?",
+        flag: "<target>",
+      });
+      const tag = yield* interaction.orAsk(options.tag, { message: "Image tag?", flag: "--tag" });
+      const region =
+        target === "production"
+          ? yield* interaction.orAsk(options.region, { message: "Region?", flag: "--region" })
+          : "local";
+      return { target, tag, region };
+    }).pipe(
+      Output.command({
+        result: Schema.Struct({ target: Schema.String, tag: Schema.String, region: Schema.String }),
+        text: (result) => ({ stdout: [Message.msg`${result.target}`], stderr: [] }),
+      }),
+    ),
+);
+
 const toy = Command.make("toy").pipe(
   Command.withSubcommands([
     greet,
+    deploy,
     failing("misuse", new ToyUsage()),
     failing("refuse", new ToyRefused()),
     failing("fault", new ToyFailed()),
@@ -108,6 +143,7 @@ const run = (args: ReadonlyArray<string>, exitKinds?: CliKit.ExitKinds<typeof to
 /** The root's subcommands, in the order it lists them. */
 const rootCommands = [
   "greet",
+  "deploy",
   "misuse",
   "refuse",
   "fault",
@@ -133,6 +169,89 @@ describe("a result", () => {
     Effect.gen(function* () {
       expect(yield* run(["greet", "--json"])).toBe(0);
       expect(yield* json).toEqual({ greeting: "hello" });
+    }),
+  );
+});
+
+describe("a prompted parameter", () => {
+  it.effect("given, is not asked for", () =>
+    Effect.gen(function* () {
+      expect(yield* run(["deploy", "staging", "--tag", "v1", "--json"])).toBe(0);
+      expect(yield* json).toEqual({ target: "staging", tag: "v1", region: "local" });
+    }),
+  );
+
+  it.effect("missing, is asked for when someone can answer", () =>
+    Effect.gen(function* () {
+      // Asking meets an ended input, so a question shows as Cancelled (130).
+      const code = yield* exitCode(
+        CliKit.run({ command: toy, version: "1.2.3", args: ["deploy"], layer: Layer.empty }),
+        { terminal: true, cancelled: true },
+      );
+      expect(code).toBe(130);
+    }),
+  );
+
+  it.effect("missing with nobody to answer, refuses naming every one missing in one line", () =>
+    Effect.gen(function* () {
+      expect(yield* run(["deploy", "--json"])).toBe(2);
+      expect(yield* json).toEqual({
+        _tag: "MissingInput",
+        message:
+          "no prompt can be answered here, so pass <target>\n  toy deploy --json <target> --tag <image-tag>",
+        flags: ["<target>"],
+        usage: "toy deploy --json <target> --tag <image-tag>",
+      });
+    }),
+  );
+
+  it.effect("under --no-input at a terminal, refuses the same way, keeping the flags given", () =>
+    Effect.gen(function* () {
+      const code = yield* exitCode(
+        CliKit.run({
+          command: toy,
+          version: "1.2.3",
+          args: ["--no-input", "deploy", "--verbose"],
+          layer: Layer.empty,
+        }),
+        { terminal: true },
+      );
+      expect(code).toBe(2);
+      expect((yield* stderr).join("\n")).toContain(
+        "toy deploy --no-input --verbose <target> --tag <image-tag>",
+      );
+    }),
+  );
+
+  it.effect.each([
+    {
+      args: ["deploy", "--tag", "v1", "--json"],
+      usage: "toy deploy --tag v1 --json <target>",
+    },
+    { args: ["deploy", "--tag=v1", "--json"], usage: "toy deploy --tag=v1 --json <target>" },
+    {
+      args: ["deploy", "staging", "--verbose", "--json"],
+      usage: "toy deploy staging --verbose --json --tag <image-tag>",
+    },
+    {
+      args: ["deploy", "--json", "--", "staging"],
+      usage: "toy deploy --json --tag <image-tag> -- staging",
+    },
+  ])("$args leaves out what was given", ({ args, usage }) =>
+    Effect.gen(function* () {
+      expect(yield* run(args)).toBe(2);
+      expect(yield* json).toMatchObject({ _tag: "MissingInput", usage });
+    }),
+  );
+
+  it.effect("asked only sometimes, is named only when it is the one asked", () =>
+    Effect.gen(function* () {
+      expect(yield* run(["deploy", "production", "--tag", "v1", "--json"])).toBe(2);
+      expect(yield* json).toMatchObject({
+        _tag: "MissingInput",
+        flags: ["--region"],
+        usage: "toy deploy production --tag v1 --json --region <region>",
+      });
     }),
   );
 });
