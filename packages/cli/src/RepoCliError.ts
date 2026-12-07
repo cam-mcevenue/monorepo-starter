@@ -33,7 +33,7 @@ const choices = (available: ReadonlyArray<string>) =>
 
 /** Effect's own parse and validation errors, for a command line that doesn't parse. */
 export class InvalidUsage extends CliKitError.usage(
-  Schema.TaggedError<InvalidUsage>()("InvalidUsage", {
+  Schema.TaggedError<InvalidUsage, { readonly brand: unique symbol }>()("InvalidUsage", {
     errors: Schema.Array(CliError.NonShowHelpErrors),
   }),
 ) {
@@ -46,7 +46,9 @@ export class InvalidUsage extends CliKitError.usage(
 }
 
 export class InvalidName extends CliKitError.usage(
-  Schema.TaggedError<InvalidName>()("InvalidName", { input: Schema.String }),
+  Schema.TaggedError<InvalidName, { readonly brand: unique symbol }>()("InvalidName", {
+    input: Schema.String,
+  }),
 ) {
   get text() {
     return Message.msg`${Message.code(this.input)} is not a valid package name — ${nameHint}`;
@@ -54,7 +56,9 @@ export class InvalidName extends CliKitError.usage(
 }
 
 export class InvalidScope extends CliKitError.usage(
-  Schema.TaggedError<InvalidScope>()("InvalidScope", { input: Schema.String }),
+  Schema.TaggedError<InvalidScope, { readonly brand: unique symbol }>()("InvalidScope", {
+    input: Schema.String,
+  }),
 ) {
   get text() {
     return Message.msg`${Message.code(this.input)} is not a valid npm scope — use a lowercase name such as ${Message.code("@your-org")}`;
@@ -63,7 +67,7 @@ export class InvalidScope extends CliKitError.usage(
 
 /** A prompt was needed but nobody can answer it, so the input must come as an argument. */
 export class MissingInput extends CliKitError.usage(
-  Schema.TaggedError<MissingInput>()("MissingInput", {
+  Schema.TaggedError<MissingInput, { readonly brand: unique symbol }>()("MissingInput", {
     /** Any one of these answers the prompt. */
     flags: Schema.Array(Schema.String),
     /** The whole command to run instead: what was given, with `<placeholders>` for what is missing. */
@@ -84,7 +88,7 @@ export class MissingInput extends CliKitError.usage(
 
 /** A command group run on its own, such as `pkg` with no `add`, `rm`, …. */
 export class MissingSubcommand extends CliKitError.usage(
-  Schema.TaggedError<MissingSubcommand>()("MissingSubcommand", {
+  Schema.TaggedError<MissingSubcommand, { readonly brand: unique symbol }>()("MissingSubcommand", {
     /** The group's command with a `<command>` placeholder. */
     usage: Schema.String,
     /** The commands the group offers. */
@@ -99,7 +103,9 @@ export class MissingSubcommand extends CliKitError.usage(
 // refused: a complete command, refused by the repo.
 
 export class NoWorkspaceRoot extends CliKitError.refused(
-  Schema.TaggedError<NoWorkspaceRoot>()("NoWorkspaceRoot", { start: Schema.String }),
+  Schema.TaggedError<NoWorkspaceRoot, { readonly brand: unique symbol }>()("NoWorkspaceRoot", {
+    start: Schema.String,
+  }),
 ) {
   get text() {
     return Message.msg`Could not find ${Message.code(WORKSPACE_MARKER)} in ${Message.path(this.start)} or any parent directory`;
@@ -107,7 +113,7 @@ export class NoWorkspaceRoot extends CliKitError.refused(
 }
 
 export class UnknownTemplate extends CliKitError.refused(
-  Schema.TaggedError<UnknownTemplate>()("UnknownTemplate", {
+  Schema.TaggedError<UnknownTemplate, { readonly brand: unique symbol }>()("UnknownTemplate", {
     template: Schema.String,
     available: Schema.Array(Schema.String),
   }),
@@ -119,7 +125,9 @@ export class UnknownTemplate extends CliKitError.refused(
 
 /** A prompt had nothing to offer, such as `pkg rm` in a repo with no packages. */
 export class NothingToChoose extends CliKitError.refused(
-  Schema.TaggedError<NothingToChoose>()("NothingToChoose", { what: Schema.String }),
+  Schema.TaggedError<NothingToChoose, { readonly brand: unique symbol }>()("NothingToChoose", {
+    what: Schema.String,
+  }),
 ) {
   get text() {
     return Message.msg`No ${this.what} found`;
@@ -127,7 +135,7 @@ export class NothingToChoose extends CliKitError.refused(
 }
 
 export class PackageNotFound extends CliKitError.refused(
-  Schema.TaggedError<PackageNotFound>()("PackageNotFound", {
+  Schema.TaggedError<PackageNotFound, { readonly brand: unique symbol }>()("PackageNotFound", {
     dir: Schema.String,
     /** The packages the command could have acted on, when it knows them. */
     available: Schema.optional(Schema.Array(Schema.String)),
@@ -145,7 +153,9 @@ export class PackageNotFound extends CliKitError.refused(
 }
 
 export class AlreadyExists extends CliKitError.refused(
-  Schema.TaggedError<AlreadyExists>()("AlreadyExists", { dir: Schema.String }),
+  Schema.TaggedError<AlreadyExists, { readonly brand: unique symbol }>()("AlreadyExists", {
+    dir: Schema.String,
+  }),
 ) {
   get text() {
     return Message.msg`${Message.path(this.dir)} already exists`;
@@ -154,7 +164,9 @@ export class AlreadyExists extends CliKitError.refused(
 
 /** The dev CLI itself: removing it with itself is never what you meant. */
 export class ProtectedPackage extends CliKitError.refused(
-  Schema.TaggedError<ProtectedPackage>()("ProtectedPackage", { dir: Schema.String }),
+  Schema.TaggedError<ProtectedPackage, { readonly brand: unique symbol }>()("ProtectedPackage", {
+    dir: Schema.String,
+  }),
 ) {
   get text() {
     return Message.msg`${Message.path(this.dir)} is this CLI — delete it by hand if you really mean to`;
@@ -162,7 +174,7 @@ export class ProtectedPackage extends CliKitError.refused(
 }
 
 export class HasDependents extends CliKitError.refused(
-  Schema.TaggedError<HasDependents>()("HasDependents", {
+  Schema.TaggedError<HasDependents, { readonly brand: unique symbol }>()("HasDependents", {
     packageName: Schema.String,
     /** Each manifest that still lists it, and the dependency field it is in. */
     dependents: Schema.Array(Schema.Struct({ path: Schema.String, field: Schema.String })),
@@ -178,7 +190,7 @@ export class HasDependents extends CliKitError.refused(
 }
 
 export class ScopeUnset extends CliKitError.refused(
-  Schema.TaggedError<ScopeUnset>()("ScopeUnset", {}),
+  Schema.TaggedError<ScopeUnset, { readonly brand: unique symbol }>()("ScopeUnset", {}),
 ) {
   get text() {
     return Message.msg`Set the npm scope first: pass ${Message.code("--npm-scope @your-scope")}, or add ${scopeSetting("@your-scope")}`;
@@ -187,7 +199,7 @@ export class ScopeUnset extends CliKitError.refused(
 
 /** `--npm-scope` names a different scope from the one the repo already has. */
 export class ScopeMismatch extends CliKitError.refused(
-  Schema.TaggedError<ScopeMismatch>()("ScopeMismatch", {
+  Schema.TaggedError<ScopeMismatch, { readonly brand: unique symbol }>()("ScopeMismatch", {
     configured: Schema.String,
     given: Schema.String,
   }),
@@ -199,7 +211,10 @@ export class ScopeMismatch extends CliKitError.refused(
 
 /** Raised by the planner; `make-public` reports it as a success that changes nothing. */
 export class RefusedAlreadyPublic extends CliKitError.refused(
-  Schema.TaggedError<RefusedAlreadyPublic>()("RefusedAlreadyPublic", { dir: Schema.String }),
+  Schema.TaggedError<RefusedAlreadyPublic, { readonly brand: unique symbol }>()(
+    "RefusedAlreadyPublic",
+    { dir: Schema.String },
+  ),
 ) {
   get text() {
     return Message.msg`${Message.path(this.dir)} is already public`;
@@ -207,7 +222,7 @@ export class RefusedAlreadyPublic extends CliKitError.refused(
 }
 
 export class DependsOnPrivate extends CliKitError.refused(
-  Schema.TaggedError<DependsOnPrivate>()("DependsOnPrivate", {
+  Schema.TaggedError<DependsOnPrivate, { readonly brand: unique symbol }>()("DependsOnPrivate", {
     dir: Schema.String,
     dependencies: Schema.Array(Schema.String),
   }),
@@ -218,7 +233,9 @@ export class DependsOnPrivate extends CliKitError.refused(
 }
 
 export class MissingName extends CliKitError.refused(
-  Schema.TaggedError<MissingName>()("MissingName", { path: Schema.String }),
+  Schema.TaggedError<MissingName, { readonly brand: unique symbol }>()("MissingName", {
+    path: Schema.String,
+  }),
 ) {
   get text() {
     return Message.msg`${Message.path(this.path)} has no ${Message.code('"name"')} field`;
@@ -227,7 +244,7 @@ export class MissingName extends CliKitError.refused(
 
 /** A manifest that is not JSON, or whose known fields have the wrong shape. */
 export class InvalidManifest extends CliKitError.refused(
-  Schema.TaggedError<InvalidManifest>()("InvalidManifest", {
+  Schema.TaggedError<InvalidManifest, { readonly brand: unique symbol }>()("InvalidManifest", {
     path: Schema.String,
     issue: Schema.String,
   }),
@@ -239,7 +256,7 @@ export class InvalidManifest extends CliKitError.refused(
 
 /** `pkg sync` found problems: each finding, and what it wrote before finding them. */
 export class OutOfSync extends CliKitError.refused(
-  Schema.TaggedError<OutOfSync>()("OutOfSync", {
+  Schema.TaggedError<OutOfSync, { readonly brand: unique symbol }>()("OutOfSync", {
     findings: Schema.Array(Change.Finding),
     /** Empty under `--check`, which writes nothing. */
     changes: Schema.Array(Change.Change),
@@ -269,7 +286,7 @@ export class OutOfSync extends CliKitError.refused(
 
 /** Ctrl-C, or the end of input, at a prompt: nothing was done. */
 export class Cancelled extends CliKitError.cancelled(
-  Schema.TaggedError<Cancelled>()("Cancelled", {}),
+  Schema.TaggedError<Cancelled, { readonly brand: unique symbol }>()("Cancelled", {}),
 ) {
   get text() {
     return Message.msg`Cancelled.`;
@@ -281,7 +298,7 @@ export class Cancelled extends CliKitError.cancelled(
 const describe = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
 
 export class FileSystemFailed extends CliKitError.broken(
-  Schema.TaggedError<FileSystemFailed>()("FileSystemFailed", {
+  Schema.TaggedError<FileSystemFailed, { readonly brand: unique symbol }>()("FileSystemFailed", {
     operation: Schema.String,
     path: Schema.String,
     cause: Schema.Defect(),
@@ -294,7 +311,7 @@ export class FileSystemFailed extends CliKitError.broken(
 
 /** A process the CLI runs could not be started, or its output could not be read. */
 export class ProcessNotStarted extends CliKitError.broken(
-  Schema.TaggedError<ProcessNotStarted>()("ProcessNotStarted", {
+  Schema.TaggedError<ProcessNotStarted, { readonly brand: unique symbol }>()("ProcessNotStarted", {
     command: Schema.String,
     cause: Schema.Defect(),
   }),
@@ -306,7 +323,7 @@ export class ProcessNotStarted extends CliKitError.broken(
 
 /** A process the CLI runs exited with a non-zero code. */
 export class ProcessExited extends CliKitError.broken(
-  Schema.TaggedError<ProcessExited>()("ProcessExited", {
+  Schema.TaggedError<ProcessExited, { readonly brand: unique symbol }>()("ProcessExited", {
     command: Schema.String,
     exitCode: Schema.Int,
   }),
@@ -317,7 +334,7 @@ export class ProcessExited extends CliKitError.broken(
 }
 
 export class UnexpectedOutput extends CliKitError.broken(
-  Schema.TaggedError<UnexpectedOutput>()("UnexpectedOutput", {
+  Schema.TaggedError<UnexpectedOutput, { readonly brand: unique symbol }>()("UnexpectedOutput", {
     command: Schema.String,
     output: Schema.String,
   }),

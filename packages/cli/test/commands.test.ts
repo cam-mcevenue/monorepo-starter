@@ -8,6 +8,7 @@ import {
   Layer,
   Queue,
   Runtime,
+  Schema,
   Stdio,
   Terminal,
 } from "effect";
@@ -120,8 +121,8 @@ const cancellingTerminal = Layer.succeed(
 );
 
 /** Run the CLI on `args` over `layer`; the exit code it would end with. */
-const runIn = (
-  layer: Layer.Layer<Workspace.Workspace, RepoCliError.RepoCliError>,
+const runIn = <E>(
+  layer: Layer.Layer<Workspace.Workspace, E>,
   args: ReadonlyArray<string>,
   options: RunOptions = {},
 ) =>
@@ -839,6 +840,37 @@ describe("a workspace that can't be loaded", () => {
       expect(output).toMatchObject({ _tag: "Failure", error: { _tag: "NoWorkspaceRoot" } });
       expect(output).not.toHaveProperty("root");
       expect(output).not.toHaveProperty("error.marker");
+    }),
+  );
+});
+
+describe("a plain Schema.TaggedError", () => {
+  /** An error from code that knows nothing of CliKit: no exit code, no styled text. */
+  class Offline extends Schema.TaggedError<Offline, { readonly brand: unique symbol }>()(
+    "Offline",
+    { message: Schema.String },
+  ) {}
+  const offline = Layer.effect(
+    Workspace.Workspace,
+    Effect.fail(new Offline({ message: "the registry is offline" })),
+  );
+
+  it.effect("exits 1 and prints its own message", () =>
+    Effect.gen(function* () {
+      expect(yield* runIn(offline, ["pkg", "sync"])).toBe(1);
+      expect(yield* stdout).toEqual([]);
+      expect((yield* stderr).join("\n")).toContain("the registry is offline");
+    }),
+  );
+
+  it.effect("under --json exits 1 with its own message", () =>
+    Effect.gen(function* () {
+      expect(yield* runIn(offline, ["pkg", "sync", "--json"])).toBe(1);
+      expect(yield* json).toMatchObject({
+        _tag: "Failure",
+        message: "the registry is offline",
+        error: { _tag: "Offline", message: "the registry is offline" },
+      });
     }),
   );
 });

@@ -12,7 +12,9 @@ import * as Message from "./Message.ts";
  *
  * ```ts
  * class AlreadyExists extends CliKitError.refused(
- *   Schema.TaggedError<AlreadyExists>()("AlreadyExists", { dir: Schema.String }),
+ *   Schema.TaggedError<AlreadyExists, { readonly brand: unique symbol }>()("AlreadyExists", {
+ *     dir: Schema.String,
+ *   }),
  * ) {
  *   get text() {
  *     return Message.msg`${Message.path(this.dir)} already exists`;

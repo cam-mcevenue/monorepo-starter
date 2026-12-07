@@ -23,7 +23,9 @@ A defect is always `Unexpected`, exit 3, with the stack on stderr. An interrupti
 
    ```ts
    class AlreadyExists extends CliKitError.refused(
-     Schema.TaggedError<AlreadyExists>()("AlreadyExists", { dir: Schema.String }),
+     Schema.TaggedError<AlreadyExists, { readonly brand: unique symbol }>()("AlreadyExists", {
+       dir: Schema.String,
+     }),
    ) {
      get text() {
        return Message.msg`${Message.path(this.dir)} already exists`;

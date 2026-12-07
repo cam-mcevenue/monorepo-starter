@@ -33,15 +33,15 @@ const VERSION = "0.0.0";
 
 /**
  * Run the CLI on `args` with `layer` (the workspace and what it needs). Every
- * failure is printed, as text or under `--json` as one envelope, and ends the
- * run as `Output.Reported` with its exit code: the commands print their own,
- * and this prints the rest — a command line that doesn't parse, or a workspace
- * that can't be loaded. `--json` is read from the raw arguments here, since
+ * typed failure is printed, as text or under `--json` as one envelope, and
+ * ends the run as `Output.Reported` with its exit code: the commands print
+ * their own, and this prints the rest — a command line that doesn't parse, or
+ * a workspace that can't be loaded, whatever error that layer fails with. `--json` is read from the raw arguments here, since
  * Effect only hands the parsed flag to a command that runs.
  */
-export const main = <RIn>(options: {
+export const main = <E, RIn>(options: {
   readonly args: ReadonlyArray<string>;
-  readonly layer: Layer.Layer<Workspace.Workspace, RepoCliError.RepoCliError, RIn>;
+  readonly layer: Layer.Layer<Workspace.Workspace, E, RIn>;
 }) => {
   const flags = Args.read(options.args);
   const { json } = flags;
@@ -66,6 +66,10 @@ export const main = <RIn>(options: {
           : // The presenter has printed the help and the errors, on stderr.
             Effect.fail(new Output.Reported({ exitCode: 2, error: undefined })),
     ),
-    Effect.catchIf(Schema.is(RepoCliError.RepoCliError), (error) => Output.fail(error, { json })),
+    // Every typed failure not yet printed, whoever raised it.
+    Effect.catchIf(
+      (error) => !(error instanceof Output.Reported),
+      (error) => Output.fail(error, { json }),
+    ),
   );
 };

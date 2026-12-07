@@ -20,13 +20,23 @@ export interface PlanOutcome extends Schema.Schema.Type<typeof PlanOutcome> {}
 export const Success = <Result extends Schema.Top>(result: Result) =>
   Schema.TaggedStruct("Success", { command: Schema.String, root: Schema.String, result });
 
+/**
+ * An error from outside the CLI's own union, such as a plain
+ * `Schema.TaggedError` from a library: reported by its tag and its sentence.
+ */
+export const OtherError = Schema.Struct({
+  _tag: Schema.optionalKey(Schema.String),
+  message: Schema.String,
+});
+export interface OtherError extends Schema.Schema.Type<typeof OtherError> {}
+
 export const Failure = Schema.TaggedStruct("Failure", {
   /** Absent when the run failed before a command was chosen. */
   command: Schema.optionalKey(Schema.String),
   /** Absent when the run failed before the repo root was found. */
   root: Schema.optionalKey(Schema.String),
   message: Schema.String,
-  error: RepoCliError.RepoCliError,
+  error: Schema.Union([RepoCliError.RepoCliError, OtherError]),
 });
 export interface Failure extends Schema.Schema.Type<typeof Failure> {}
 

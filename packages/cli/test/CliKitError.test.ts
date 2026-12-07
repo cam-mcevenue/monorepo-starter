@@ -10,33 +10,43 @@ import * as Message from "@repo/cli/Message";
  */
 
 class Refused extends CliKitError.refused(
-  Schema.TaggedError<Refused>()("Refused", { dir: Schema.String }),
+  Schema.TaggedError<Refused, { readonly brand: unique symbol }>()("Refused", {
+    dir: Schema.String,
+  }),
 ) {
   get text() {
     return Message.msg`${Message.path(this.dir)} already exists`;
   }
 }
 
-class Usage extends CliKitError.usage(Schema.TaggedError<Usage>()("Usage", {})) {
+class Usage extends CliKitError.usage(
+  Schema.TaggedError<Usage, { readonly brand: unique symbol }>()("Usage", {}),
+) {
   get text() {
     return Message.msg`bad command line`;
   }
 }
 
-class Broken extends CliKitError.broken(Schema.TaggedError<Broken>()("Broken", {})) {
+class Broken extends CliKitError.broken(
+  Schema.TaggedError<Broken, { readonly brand: unique symbol }>()("Broken", {}),
+) {
   get text() {
     return Message.msg`something underneath failed`;
   }
 }
 
-class Cancelled extends CliKitError.cancelled(Schema.TaggedError<Cancelled>()("Cancelled", {})) {
+class Cancelled extends CliKitError.cancelled(
+  Schema.TaggedError<Cancelled, { readonly brand: unique symbol }>()("Cancelled", {}),
+) {
   get text() {
     return Message.msg`Cancelled.`;
   }
 }
 
 // @ts-expect-error a wrapped error must say its sentence, as `text`
-class Silent extends CliKitError.refused(Schema.TaggedError<Silent>()("Silent", {})) {}
+class Silent extends CliKitError.refused(
+  Schema.TaggedError<Silent, { readonly brand: unique symbol }>()("Silent", {}),
+) {}
 export type SilentIsRefused = Silent;
 
 describe("CliKitError", () => {
