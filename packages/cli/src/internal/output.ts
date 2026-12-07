@@ -3,6 +3,7 @@ import {
   Console,
   Data,
   Effect,
+  Exit,
   Option,
   Path,
   Predicate,
@@ -116,17 +117,22 @@ const sentence = (error: unknown): Message.Message => {
 /**
  * An error as `--json` prints it: encoded with its own class when that class
  * is a `Schema`, so every field is kept and nothing registers errors;
- * otherwise only its `_tag`, never its fields. `message` is its sentence.
+ * otherwise, or when that encoding fails, only its `_tag`, never its fields.
+ * `message` is its sentence.
  */
 const encodeError = Effect.fnUntraced(function* (error: unknown, message: string) {
   const own = Predicate.isObject(error) ? error.constructor : undefined;
   if (Schema.isSchema(own)) {
-    // Rebuilt from its AST as a codec that needs no services, which `isSchema`
-    // can't tell: an error class encodes from its own fields. Stated here once,
-    // rather than leaving `unknown` in every command's requirements.
+    // Typed as needing no services, which `isSchema` can't tell: an error class
+    // encodes from its own fields. Stated here once, rather than leaving
+    // `unknown` in every command's requirements. When the claim is wrong, as
+    // for a field whose encoding needs a service the run lacks, the encoding
+    // fails and the error falls back to its tag below.
     const codec = Schema.make<Schema.Codec<unknown, unknown>>(own.ast);
-    const encoded = yield* Schema.encodeUnknownEffect(codec)(error).pipe(Effect.orDie);
-    return Predicate.isObject(encoded) ? { ...encoded, message } : { message };
+    const encoded = yield* Effect.exit(Schema.encodeUnknownEffect(codec)(error));
+    if (Exit.isSuccess(encoded) && Predicate.isObject(encoded.value)) {
+      return { ...encoded.value, message };
+    }
   }
   return Predicate.hasProperty(error, "_tag") && Predicate.isString(error._tag)
     ? { _tag: error._tag, message }

@@ -3,6 +3,7 @@ import { describe, expect, it } from "@effect/vitest";
 import {
   Cause,
   ConfigProvider,
+  Context,
   Data,
   Effect,
   Exit,
@@ -11,6 +12,7 @@ import {
   Queue,
   Runtime,
   Schema,
+  SchemaGetter,
   Stdio,
   Terminal,
 } from "effect";
@@ -883,6 +885,42 @@ describe("an error from code that knows nothing of CliKit", () => {
         _tag: "QueryFailed",
         message: "the package index could not be read",
       });
+    }),
+  );
+});
+
+describe("an error that can't be encoded", () => {
+  /** A service the run doesn't provide. */
+  class Redactor extends Context.Service<Redactor, { readonly redact: (s: string) => string }>()(
+    "test/Redactor",
+  ) {}
+
+  /** A field whose encoding asks `Redactor` for its value. */
+  const Redacted = Schema.String.pipe(
+    Schema.decodeTo(Schema.String, {
+      decode: SchemaGetter.transform((s: string) => s),
+      encode: SchemaGetter.transformEffect((s: string) =>
+        Effect.gen(function* () {
+          const redactor = yield* Redactor;
+          return redactor.redact(s);
+        }),
+      ),
+    }),
+  );
+
+  class TokenRejected extends Schema.TaggedError<
+    TokenRejected,
+    { readonly brand: unique symbol }
+  >()("TokenRejected", { token: Redacted, message: Schema.String }) {}
+
+  it.effect("under --json is still one value, its _tag and message, with its exit code", () =>
+    Effect.gen(function* () {
+      const rejected = Layer.effect(
+        Workspace.Workspace,
+        Effect.fail(new TokenRejected({ token: "abc", message: "the token was rejected" })),
+      );
+      expect(yield* runIn(rejected, ["pkg", "sync", "--json"])).toBe(1);
+      expect(yield* json).toEqual({ _tag: "TokenRejected", message: "the token was rejected" });
     }),
   );
 });
