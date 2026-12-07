@@ -61,16 +61,6 @@ export class InvalidScope extends CliKitError.usage(
   }
 }
 
-export class ConflictingFlags extends CliKitError.usage(
-  Schema.TaggedError<ConflictingFlags>()("ConflictingFlags", {
-    flags: Schema.Array(Schema.String),
-  }),
-) {
-  get text() {
-    return Message.msg`Pass ${Message.join(this.flags.map(Message.code), " or ")}, not both`;
-  }
-}
-
 /** A prompt was needed but nobody can answer it, so the input must come as an argument. */
 export class MissingInput extends CliKitError.usage(
   Schema.TaggedError<MissingInput>()("MissingInput", {
@@ -342,7 +332,6 @@ export const RepoCliError = Schema.Union([
   InvalidUsage,
   InvalidName,
   InvalidScope,
-  ConflictingFlags,
   MissingInput,
   MissingSubcommand,
   NoWorkspaceRoot,

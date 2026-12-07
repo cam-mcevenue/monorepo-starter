@@ -325,6 +325,30 @@ describe("pkg add", () => {
     }),
   );
 
+  it.effect("both --public and --private is a bad command line, under --json", () =>
+    Effect.gen(function* () {
+      const { applied, workspace } = stub();
+      expect(yield* run(workspace, [...args, "--public", "--private", "--json"])).toBe(2);
+      expect(yield* json).toMatchObject({
+        _tag: "Failure",
+        error: { _tag: "InvalidUsage" },
+        message: expect.stringContaining("--public"),
+      });
+      expect(applied).toEqual([]);
+    }),
+  );
+
+  it.effect("both --public and --private shows the help and the error, in text mode", () =>
+    Effect.gen(function* () {
+      const { workspace } = stub();
+      expect(yield* run(workspace, [...args, "--public", "--private"])).toBe(2);
+      expect(yield* stdout).toEqual([]);
+      const errors = (yield* stderr).join("\n");
+      expect(errors).toContain("USAGE");
+      expect(errors).toContain("--public");
+    }),
+  );
+
   it.effect("--json at a terminal still asks: Ctrl-C there ends in a Cancelled envelope", () =>
     Effect.gen(function* () {
       const { workspace } = stub();

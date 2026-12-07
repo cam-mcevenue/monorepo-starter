@@ -1,5 +1,5 @@
 import { Effect, Option, Schema } from "effect";
-import { Command, Flag } from "effect/cli";
+import { CliError, Command, Flag } from "effect/cli";
 import * as Plan from "../../../Plan.ts";
 import * as Workspace from "../../../Workspace.ts";
 import * as Message from "../../../Message.ts";
@@ -99,6 +99,13 @@ export const add = Command.make(
       } satisfies AddResult;
     }).pipe(Output.command({ name: "pkg add", result: AddResult, text })),
 ).pipe(
+  Command.validate((options) =>
+    options.public && options.private
+      ? Effect.fail(
+          new CliError.ValidationError({ message: "Pass --public or --private, not both" }),
+        )
+      : Effect.void,
+  ),
   Command.withDescription("Stub a new package in packages/ from a template"),
   Options.examples([
     {

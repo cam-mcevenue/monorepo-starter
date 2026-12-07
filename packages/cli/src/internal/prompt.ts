@@ -63,9 +63,7 @@ export const resolveVisibility = Effect.fnUntraced(function* (options: {
   readonly usage: string;
 }) {
   const { isPublic, isPrivate } = options;
-  if (isPublic && isPrivate) {
-    return yield* new RepoCliError.ConflictingFlags({ flags: ["--public", "--private"] });
-  }
+  // Both at once never gets here: `pkg add` rejects it as a bad command line.
   if (isPublic || isPrivate) {
     return isPublic ? "public" : "private";
   }

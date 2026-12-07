@@ -40,7 +40,6 @@ describe("RepoCliError", () => {
     { name: "MissingInput", code: 2 },
     { name: "MissingSubcommand", code: 2 },
     { name: "InvalidName", code: 2 },
-    { name: "ConflictingFlags", code: 2 },
     { name: "InvalidUsage", code: 2 },
     { name: "FileSystemFailed", code: 3 },
     { name: "ProcessNotStarted", code: 3 },
@@ -58,7 +57,6 @@ describe("RepoCliError", () => {
     }),
     InvalidName: new RepoCliError.InvalidName({ input: "Bad_Name" }),
     InvalidScope: new RepoCliError.InvalidScope({ input: "Bad" }),
-    ConflictingFlags: new RepoCliError.ConflictingFlags({ flags: ["--public", "--private"] }),
     MissingInput: new RepoCliError.MissingInput({
       flags: ["--yes"],
       usage: "vpr cli pkg rm x --yes",
