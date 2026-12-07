@@ -1,10 +1,11 @@
 import { Effect, Path, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
+import * as CliKit from "../../../CliKit.ts";
+import * as Interaction from "../../../Interaction.ts";
 import * as Model from "../../../Model.ts";
 import * as Plan from "../../../Plan.ts";
 import * as Workspace from "../../../Workspace.ts";
 import * as Message from "../../../Message.ts";
-import * as Interaction from "../../interaction.ts";
 import * as Output from "../../../Output.ts";
 import * as Prompt from "../../prompt.ts";
 import * as PlanOutput from "./plan-output.ts";
@@ -52,6 +53,7 @@ export const rm = Command.make(
       Flag.withDescription("Skip the confirmation prompt"),
       Flag.withAlias("y"),
       Flag.withDefault(false),
+      CliKit.prompted,
     ),
     dryRun: Options.dryRunFlag,
     install: Options.installFlag,
@@ -60,12 +62,6 @@ export const rm = Command.make(
     Effect.gen(function* () {
       const workspace = yield* Workspace.Workspace;
       const path = yield* Path.Path;
-      const usage = Options.usage({
-        command: "rm",
-        name: options.name,
-        parts: ["--yes"],
-        apply: options,
-      });
       const name = yield* Model.decodePackageName(
         yield* Prompt.resolveChoice({
           provided: options.name,
@@ -73,7 +69,6 @@ export const rm = Command.make(
           message: "Which package?",
           choices: workspace.removablePackages,
           what: "removable packages in packages/",
-          usage,
         }),
       );
 
@@ -86,7 +81,7 @@ export const rm = Command.make(
         const interaction = yield* Interaction.Interaction;
         const confirmed = yield* interaction.confirm({
           message: `Delete ${plan.packageName} (${path.relative(workspace.root, plan.packagePath)})?`,
-          unanswerable: { flags: ["--yes"], usage },
+          flag: "--yes",
         });
         if (!confirmed) {
           return RmResult.cases.Aborted.make(target);

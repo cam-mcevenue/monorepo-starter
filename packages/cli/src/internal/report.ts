@@ -141,6 +141,7 @@ export const printHeldHelp = (heldHelp: HeldHelp) =>
   );
 
 /** Effect's built-in global flags this CLI offers: no `--wizard`, no `--log-level`. */
-export const builtIns = CliConfig.layer({
-  builtIns: [GlobalFlag.Help, GlobalFlag.Version, GlobalFlag.Completions],
-});
+export const builtInFlags = [GlobalFlag.Help, GlobalFlag.Version, GlobalFlag.Completions];
+
+/** Configures Effect with `builtInFlags`. */
+export const builtIns = CliConfig.layer({ builtIns: builtInFlags });

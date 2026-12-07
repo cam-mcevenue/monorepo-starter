@@ -52,7 +52,8 @@ A defect is always `Unexpected`, exit 3, with the stack on stderr. An interrupti
 One mechanism: [ADR-0001](./_adrs/0001-one-prompting-mechanism.md).
 
 - Commands ask through `Interaction`; `orAsk` returns a given value or asks for a missing one.
-- Each parameter a command may ask for is marked `CliKit.prompted`, which makes it a **prompted parameter**.
+- Each parameter a command may ask for is marked `CliKit.prompted`, which makes it a **prompted parameter**. A parameter asked only when an earlier answer calls for it (`--npm-scope`, only for public packages) stays unmarked: the command to run names it only when it is the one asked.
+- Every question names the one flag or argument that answers it (`--tag`, `<name>`), and a select's choices are listed as available.
 - When nobody can answer (`--no-input`, or no terminal), CliKit fails with `MissingInput` and builds the command to run instead from Effect's `CommandSpec`: the invocation, the command path, the arguments as given, then a placeholder for every prompted parameter still missing (`--flag <metavar>`, or `<name>` for a positional argument). Commands never build usage strings.
 
 ## Groups

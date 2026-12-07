@@ -62,9 +62,3 @@ export const read = (args: ReadonlyArray<string>): RunMode => ({
   json: isGiven({ args, name: JSON_FLAG }),
   noInput: isGiven({ args, name: NO_INPUT_FLAG }),
 });
-
-/** The flags as given, for a command a refusal suggests: a command's own usage can't see them. */
-export const toArguments = (mode: RunMode): ReadonlyArray<string> => [
-  ...(mode.json ? [`--${JSON_FLAG}`] : []),
-  ...(mode.noInput ? [`--${NO_INPUT_FLAG}`] : []),
-];

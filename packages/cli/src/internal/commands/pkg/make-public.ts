@@ -47,13 +47,6 @@ export const makePublic = Command.make(
   (options) =>
     Effect.gen(function* () {
       const workspace = yield* Workspace.Workspace;
-      const usage = ({ needsScope }: { readonly needsScope: boolean }) =>
-        Options.usage({
-          command: "make-public",
-          name: options.name,
-          parts: [Options.scopeFlag({ provided: options.npmScope, needsScope })],
-          apply: options,
-        });
       const name = yield* Model.decodePackageName(
         yield* Prompt.resolveChoice({
           provided: options.name,
@@ -61,7 +54,6 @@ export const makePublic = Command.make(
           message: "Which package?",
           choices: workspace.privatePackages,
           what: "private packages in packages/",
-          usage: usage({ needsScope: false }),
         }),
       );
       // Plan before asking for a scope, so an unknown or already public package
@@ -71,10 +63,9 @@ export const makePublic = Command.make(
         : undefined;
       return yield* workspace.planMakePublic({ name, scope: given }).pipe(
         Effect.catchTag("ScopeUnset", () =>
-          Prompt.resolveScope({
-            provided: options.npmScope,
-            usage: usage({ needsScope: true }),
-          }).pipe(Effect.flatMap((scope) => workspace.planMakePublic({ name, scope }))),
+          Prompt.resolveScope(options.npmScope).pipe(
+            Effect.flatMap((scope) => workspace.planMakePublic({ name, scope })),
+          ),
         ),
         Apply.listingAvailable(workspace.privatePackages),
         Effect.flatMap((plan) =>

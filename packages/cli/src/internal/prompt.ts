@@ -3,34 +3,24 @@ import * as Model from "../Model.ts";
 import * as Message from "../Message.ts";
 import * as RepoCliError from "../RepoCliError.ts";
 import * as Workspace from "../Workspace.ts";
-import * as Interaction from "./interaction.ts";
+import * as Interaction from "../Interaction.ts";
 import * as Output from "../Output.ts";
 
 /**
- * Resolving what a command wasn't given: the flag's value when it was, else
- * a question through `Interaction`, which fails with the command to run
- * instead when nobody can answer.
+ * The `pkg` commands' questions that are more than a value given or asked
+ * for, which `Interaction.orAsk` covers: a choice read from the workspace,
+ * and a scope asked only when the repo has none.
  */
 
-export const resolveName = Effect.fnUntraced(function* (options: {
-  readonly provided: Option.Option<string>;
-  readonly usage: string;
-}) {
-  const interaction = yield* Interaction.Interaction;
-  const input = Option.isSome(options.provided)
-    ? options.provided.value
-    : yield* interaction.text({
-        message: "Package name?",
-        validate: (value) =>
-          Model.decodePackageName(value).pipe(
-            Effect.mapError(() =>
-              Message.plain(Message.msg`Invalid name — ${RepoCliError.nameHint}`),
-            ),
-          ),
-        unanswerable: { flags: ["<name>"], usage: options.usage },
-      });
-  return yield* Model.decodePackageName(input);
-});
+/** The question for a new package's name, `<name>`. */
+export const packageName: Interaction.Text = {
+  message: "Package name?",
+  flag: "<name>",
+  validate: (value) =>
+    Model.decodePackageName(value).pipe(
+      Effect.mapError(() => Message.plain(Message.msg`Invalid name — ${RepoCliError.nameHint}`)),
+    ),
+};
 
 /** Pick one of a list, failing when it is empty or nobody can pick. */
 export const resolveChoice = Effect.fnUntraced(function* (options: {
@@ -39,7 +29,6 @@ export const resolveChoice = Effect.fnUntraced(function* (options: {
   readonly message: string;
   readonly choices: Effect.Effect<ReadonlyArray<string>, Workspace.LoadError>;
   readonly what: string;
-  readonly usage: string;
 }) {
   if (Option.isSome(options.provided)) {
     return options.provided.value;
@@ -51,30 +40,8 @@ export const resolveChoice = Effect.fnUntraced(function* (options: {
   const interaction = yield* Interaction.Interaction;
   return yield* interaction.select({
     message: options.message,
+    flag: options.flag,
     choices: available.map((choice) => ({ title: choice, value: choice })),
-    unanswerable: { flags: [options.flag], usage: options.usage, available },
-  });
-});
-
-/** `--public`, `--private`, or a question when neither is given. */
-export const resolveVisibility = Effect.fnUntraced(function* (options: {
-  readonly isPublic: boolean;
-  readonly isPrivate: boolean;
-  readonly usage: string;
-}) {
-  const { isPublic, isPrivate } = options;
-  // Both at once never gets here: `pkg add` rejects it as a bad command line.
-  if (isPublic || isPrivate) {
-    return isPublic ? "public" : "private";
-  }
-  const interaction = yield* Interaction.Interaction;
-  return yield* interaction.select<Model.Visibility>({
-    message: "Package type?",
-    choices: [
-      { title: "private (stays in the workspace)", value: "private" },
-      { title: "public (published to npm)", value: "public" },
-    ],
-    unanswerable: { flags: ["--public", "--private"], usage: options.usage },
   });
 });
 
@@ -88,12 +55,9 @@ to the root ${Message.code("package.json")}, and name every public package ${Mes
  * that first says what the answer will change. `undefined` when the repo
  * already has one, so the planner uses that.
  */
-export const resolveScope = Effect.fnUntraced(function* (options: {
-  readonly provided: Option.Option<string>;
-  readonly usage: string;
-}) {
-  if (Option.isSome(options.provided)) {
-    return yield* Model.decodeNpmScope(options.provided.value);
+export const resolveScope = Effect.fnUntraced(function* (provided: Option.Option<string>) {
+  if (Option.isSome(provided)) {
+    return yield* Model.decodeNpmScope(provided.value);
   }
   const workspace = yield* Workspace.Workspace;
   if ((yield* workspace.npmScope) !== undefined) {
@@ -102,9 +66,9 @@ export const resolveScope = Effect.fnUntraced(function* (options: {
   const interaction = yield* Interaction.Interaction;
   const answer = yield* interaction.text({
     message: "npm scope?",
+    flag: "--npm-scope",
     validate: (value) =>
       Model.decodeNpmScope(value).pipe(Effect.mapError((error) => Message.plain(error.text))),
-    unanswerable: { flags: ["--npm-scope"], usage: options.usage },
     intro: Output.note(SCOPE_EXPLAINER),
   });
   return yield* Model.decodeNpmScope(answer);

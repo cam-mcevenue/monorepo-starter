@@ -1,11 +1,12 @@
-import { Option } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
+import * as CliKit from "../../../CliKit.ts";
 
-/** The arguments and flags the `pkg` commands share, and the commands they suggest. */
+/** The arguments and flags the `pkg` commands share, and their examples. */
 
 export const nameArgument = Argument.String("name").pipe(
   Argument.withDescription("Package name, without the scope (prompts when omitted)"),
   Argument.optional,
+  CliKit.prompted,
 );
 
 export const dryRunFlag = Flag.Boolean("dry-run").pipe(
@@ -20,7 +21,9 @@ export const installFlag = Flag.Boolean("install").pipe(
   Flag.withDefault(true),
 );
 
+/** Asked for only when a package goes public in a repo with no scope, so not prompted. */
 export const npmScopeFlag = Flag.String("npm-scope").pipe(
+  Flag.withMetavar("scope"),
   Flag.withDescription(
     "npm scope for public packages, recorded in the root package.json when the repo has none yet",
   ),
@@ -43,35 +46,3 @@ export interface ApplyOptions {
   readonly dryRun: boolean;
   readonly install: boolean;
 }
-
-/**
- * The whole command to run instead of answering a prompt, for an error to
- * show: `vpr cli pkg <command> <name>`, then `parts`, then the apply flags as
- * given. Whatever wasn't given is a `<placeholder>`; `undefined` parts drop out.
- */
-export const usage = (options: {
-  readonly command: string;
-  readonly name: Option.Option<string>;
-  readonly parts: ReadonlyArray<string | undefined>;
-  readonly apply: ApplyOptions;
-}) =>
-  [
-    "vpr cli pkg",
-    options.command,
-    Option.getOrElse(options.name, () => "<name>"),
-    ...options.parts,
-    options.apply.dryRun ? "--dry-run" : undefined,
-    options.apply.install ? undefined : "--no-install",
-  ]
-    .filter((part) => part !== undefined)
-    .join(" ");
-
-/** `--npm-scope` as given, or as a placeholder when the command needs one and it wasn't. */
-export const scopeFlag = (options: {
-  readonly provided: Option.Option<string>;
-  readonly needsScope: boolean;
-}) =>
-  Option.match(options.provided, {
-    onNone: () => (options.needsScope ? "--npm-scope <scope>" : undefined),
-    onSome: (scope) => `--npm-scope ${scope}`,
-  });
