@@ -1,33 +1,17 @@
-import { Cause, Console, Effect, Layer, Option, Predicate, Ref, Runtime, Schema } from "effect";
+import { Cause, Console, Effect, Layer, Option, Ref, Runtime, Schema } from "effect";
 import { CliError, Command, CommandSpec, HelpDoc, Param } from "effect/cli";
 import * as CliKitError from "./CliKitError.ts";
 import * as CommandLine from "./internal/command-line.ts";
+import { tagOf } from "./internal/error.ts";
+import * as Help from "./internal/help.ts";
 import * as Interaction from "./Interaction.ts";
-import * as RunMode from "./internal/run-mode.ts";
+import * as RunMode from "./RunMode.ts";
 import * as Report from "./internal/report.ts";
-import * as RepoCliError from "./RepoCliError.ts";
 
 /**
  * Running a CLI: `run` takes the root command and turns every outcome into
  * one printed result and one exit code.
  */
-
-/**
- * CliKit's own errors, whose kinds are its contract, so `exitKinds` can't
- * change them. Some still live in `RepoCliError` until CliKit has a folder
- * of its own.
- */
-type OwnError =
-  | CliKitError.Unexpected
-  | RepoCliError.InvalidUsage
-  | RepoCliError.MissingInput
-  | RepoCliError.MissingSubcommand
-  | RepoCliError.NothingToChoose
-  | RepoCliError.Cancelled
-  | RepoCliError.FileSystemFailed
-  | RepoCliError.ProcessNotStarted
-  | RepoCliError.ProcessExited
-  | RepoCliError.UnexpectedOutput;
 
 type TagOf<E> = E extends { readonly _tag: infer Tag extends string } ? Tag : never;
 
@@ -37,7 +21,7 @@ type TagOf<E> = E extends { readonly _tag: infer Tag extends string } ? Tag : ne
  * groups, minus CliKit's own errors.
  */
 type ExitKindsFor<E> = {
-  readonly [Tag in TagOf<Exclude<E, OwnError>>]?: CliKitError.ExitKind;
+  readonly [Tag in TagOf<Exclude<E, CliKitError.CliKitError>>]?: CliKitError.ExitKind;
 };
 
 /** `run`'s `exitKinds` for a root command. */
@@ -56,9 +40,6 @@ export type ExitKinds<C> =
 export const prompted = <Kind extends Param.ParamKind, A>(
   self: Param.Param<Kind, A>,
 ): Param.Param<Kind, A> => Param.annotate(self, CommandLine.Prompted, true);
-
-const tagOf = (error: unknown) =>
-  Predicate.hasProperty(error, "_tag") && Predicate.isString(error._tag) ? error._tag : undefined;
 
 /**
  * The defect a failed run names. Effect turns every typed failure in a cause
@@ -121,7 +102,7 @@ export const run = <Name extends string, Input, ContextInput, E, R, ROut, LE, RI
         new Error(`${commandPath.join(" ")} has neither a handler nor subcommands`),
       );
     }
-    return yield* new RepoCliError.MissingSubcommand({
+    return yield* new CliKitError.MissingSubcommand({
       usage: CommandLine.make({
         invocation,
         commandPath,
@@ -135,33 +116,30 @@ export const run = <Name extends string, Input, ContextInput, E, R, ROut, LE, RI
     });
   });
   /** Effect's help shown unasked: a command line that doesn't parse, or a command without a handler. */
-  const showHelp = Effect.fnUntraced(function* (
-    help: CliError.ShowHelp,
-    heldHelp: Report.HeldHelp,
-  ) {
+  const showHelp = Effect.fnUntraced(function* (help: CliError.ShowHelp, heldHelp: Help.HeldHelp) {
     if (help.errors.length === 0) {
       return yield* withoutHandler(help.commandPath);
     }
-    yield* Report.printHeldHelp(heldHelp);
-    return yield* new RepoCliError.InvalidUsage({ errors: help.errors });
+    yield* Help.printHeldHelp(heldHelp);
+    return yield* new CliKitError.InvalidUsage({ errors: help.errors });
   });
   const root = options.command.pipe(Command.withGlobalFlags(RunMode.settings));
   // Errors are CliKit's to print, so Effect renders none: a command line
   // that doesn't parse arrives as `ShowHelp` with its errors, and a command
   // chosen without a handler as `ShowHelp` with none.
   return Effect.gen(function* () {
-    const heldHelp: Report.HeldHelp = yield* Ref.make(Option.none<HelpDoc.HelpDoc>());
+    const heldHelp: Help.HeldHelp = yield* Ref.make(Option.none<HelpDoc.HelpDoc>());
     const services = Layer.mergeAll(
       options.layer,
-      Report.presenter({ json, heldHelp }),
-      Report.builtIns,
+      Help.presenter({ json, heldHelp }),
+      Help.builtIns,
       Interaction.layer({
         noInput: mode.noInput,
         commandToRun: (asked) =>
           CommandLine.toRun({
             invocation,
             root,
-            builtIns: Report.builtInFlags,
+            builtIns: Help.builtInFlags,
             args: options.args,
             asked,
           }),
@@ -176,7 +154,7 @@ export const run = <Name extends string, Input, ContextInput, E, R, ROut, LE, RI
   }).pipe(
     Effect.catchCause((cause) => {
       if (Cause.hasInterruptsOnly(cause)) {
-        return report(new RepoCliError.Cancelled());
+        return report(new CliKitError.Cancelled());
       }
       if (Cause.hasFails(cause) && !Cause.hasDies(cause)) {
         return report(Cause.squash(cause));

@@ -1,13 +1,12 @@
 import { Effect, Path, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
-import * as CliKit from "../../../CliKit.ts";
-import * as Interaction from "../../../Interaction.ts";
+import * as CliKit from "../../../clikit/CliKit.ts";
+import * as Interaction from "../../../clikit/Interaction.ts";
 import * as Model from "../../../Model.ts";
 import * as Plan from "../../../Plan.ts";
 import * as Workspace from "../../../Workspace.ts";
-import * as Message from "../../../Message.ts";
-import * as Output from "../../../Output.ts";
-import * as Prompt from "../../prompt.ts";
+import * as Message from "../../../clikit/Message.ts";
+import * as Output from "../../../clikit/Output.ts";
 import * as PlanOutput from "./plan-output.ts";
 import * as Apply from "./apply.ts";
 import * as Options from "./options.ts";
@@ -63,7 +62,7 @@ export const rm = Command.make(
       const workspace = yield* Workspace.Workspace;
       const path = yield* Path.Path;
       const name = yield* Model.decodePackageName(
-        yield* Prompt.resolveChoice({
+        yield* Interaction.resolveChoice({
           provided: options.name,
           flag: "<name>",
           message: "Which package?",

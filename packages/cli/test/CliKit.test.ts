@@ -1,12 +1,11 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Cause, Effect, Layer, Runtime, Schema } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
-import * as CliKit from "@repo/cli/CliKit";
-import * as CliKitError from "@repo/cli/CliKitError";
-import * as Interaction from "@repo/cli/Interaction";
-import * as Message from "@repo/cli/Message";
-import * as Output from "@repo/cli/Output";
-import * as RepoCliError from "@repo/cli/RepoCliError";
+import * as CliKit from "@repo/cli/clikit/CliKit";
+import * as CliKitError from "@repo/cli/clikit/CliKitError";
+import * as Interaction from "@repo/cli/clikit/Interaction";
+import * as Message from "@repo/cli/clikit/Message";
+import * as Output from "@repo/cli/clikit/Output";
 import { exitCode, json, stderr, stdout } from "./harness.ts";
 
 /**
@@ -130,7 +129,7 @@ const toy = Command.make("toy").pipe(
     failing("misuse", new ToyUsage()),
     failing("refuse", new ToyRefused()),
     failing("fault", new ToyFailed()),
-    failing("stop", new RepoCliError.Cancelled()),
+    failing("stop", new CliKitError.Cancelled()),
     failing("plain", new Plain({ message: "plainly not" })),
     failing("teapot", new Teapot({ message: "short and stout" })),
     Command.make("crash", {}, () => Effect.die(new Error("boom"))),

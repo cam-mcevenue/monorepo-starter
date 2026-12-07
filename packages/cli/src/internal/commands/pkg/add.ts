@@ -1,13 +1,13 @@
 import { Effect, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
-import * as CliKit from "../../../CliKit.ts";
-import * as Interaction from "../../../Interaction.ts";
+import * as CliKit from "../../../clikit/CliKit.ts";
+import * as Interaction from "../../../clikit/Interaction.ts";
 import * as Model from "../../../Model.ts";
 import * as Plan from "../../../Plan.ts";
 import * as Workspace from "../../../Workspace.ts";
-import * as Message from "../../../Message.ts";
-import * as Output from "../../../Output.ts";
-import * as Prompt from "../../prompt.ts";
+import * as Message from "../../../clikit/Message.ts";
+import * as Output from "../../../clikit/Output.ts";
+import * as Prompt from "./prompt.ts";
 import * as PlanOutput from "./plan-output.ts";
 import { applyPlan } from "./apply.ts";
 import * as Options from "./options.ts";
@@ -52,7 +52,7 @@ export const add = Command.make(
     Effect.gen(function* () {
       const workspace = yield* Workspace.Workspace;
       const interaction = yield* Interaction.Interaction;
-      const templateName = yield* Prompt.resolveChoice({
+      const templateName = yield* Interaction.resolveChoice({
         provided: options.template,
         flag: "--template",
         message: "Which template?",

@@ -1,7 +1,7 @@
 import { Effect, Schema } from "effect";
 import * as Message from "./Message.ts";
 import * as Print from "./internal/print.ts";
-import * as RunMode from "./internal/run-mode.ts";
+import * as RunMode from "./RunMode.ts";
 
 /**
  * How a command prints. A command returns its result; this prints it, once,

@@ -1,6 +1,7 @@
-import { Context, Effect, Layer, Schema, Stdio, Stream, type PlatformError } from "effect";
+import { Context, Effect, Layer, Schema, Stdio } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import * as RepoCliError from "./RepoCliError.ts";
+import * as CliKitError from "./clikit/CliKitError.ts";
+import * as Process from "./clikit/Process.ts";
 
 /**
  * The repo's own tools, as the CLI calls them: pnpm to list workspace members,
@@ -8,21 +9,21 @@ import * as RepoCliError from "./RepoCliError.ts";
  * list rather than spawning pnpm.
  */
 
-/** A process that couldn't run, or exited non-zero. */
-export type Failed = RepoCliError.ProcessNotStarted | RepoCliError.ProcessExited;
-
 export interface Service {
   /** Absolute paths of the workspace members, as pnpm resolves pnpm-workspace.yaml. */
   readonly listMembers: (
     root: string,
   ) => Effect.Effect<
     ReadonlyArray<string>,
-    RepoCliError.ProcessNotStarted | RepoCliError.UnexpectedOutput
+    CliKitError.ProcessNotStarted | CliKitError.UnexpectedOutput
   >;
   /** Run the repo formatter over files the CLI wrote as plain `JSON.stringify` output. */
-  readonly format: (root: string, files: ReadonlyArray<string>) => Effect.Effect<void, Failed>;
+  readonly format: (
+    root: string,
+    files: ReadonlyArray<string>,
+  ) => Effect.Effect<void, Process.Failed>;
   /** Relink the workspace, with the install's output shown on stderr as it runs. */
-  readonly install: (root: string) => Effect.Effect<void, Failed>;
+  readonly install: (root: string) => Effect.Effect<void, Process.Failed>;
 }
 
 export class Toolchain extends Context.Service<Toolchain, Service>()("@repo/cli/Toolchain") {}
@@ -31,34 +32,17 @@ const PnpmProjects = Schema.fromJsonString(Schema.Array(Schema.Struct({ path: Sc
 
 /** The toolchain over a child-process spawner. */
 export const make = Effect.gen(function* () {
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  const stdio = yield* Stdio.Stdio;
-
-  /** Wait for a process's exit code, failing when it can't run or exits non-zero. */
-  const completed = Effect.fnUntraced(function* <R>(
-    exitCode: Effect.Effect<number, PlatformError.PlatformError, R>,
-    label: string,
-  ) {
-    const code = yield* exitCode.pipe(
-      Effect.mapError((cause) => new RepoCliError.ProcessNotStarted({ command: label, cause })),
-    );
-    if (code !== 0) {
-      return yield* new RepoCliError.ProcessExited({ command: label, exitCode: code });
-    }
-  });
-
-  /** Run to completion, failing on a non-zero exit. */
-  const run = (command: ChildProcess.Command, label: string) =>
-    completed(spawner.exitCode(command), label);
+  const context = yield* Effect.context<ChildProcessSpawner.ChildProcessSpawner | Stdio.Stdio>();
 
   const listMembers = Effect.fn("Toolchain.listMembers")(function* (root: string) {
     const args = ["ls", "-r", "--depth", "-1", "--json"];
-    const command = `pnpm ${args.join(" ")}`;
-    const output = yield* spawner
-      .string(ChildProcess.make("pnpm", args, { cwd: root }))
-      .pipe(Effect.mapError((cause) => new RepoCliError.ProcessNotStarted({ command, cause })));
+    const label = `pnpm ${args.join(" ")}`;
+    const output = yield* Process.output({
+      command: ChildProcess.make("pnpm", args, { cwd: root }),
+      label,
+    }).pipe(Effect.provideContext(context));
     const projects = yield* Schema.decodeEffect(PnpmProjects)(output).pipe(
-      Effect.mapError(() => new RepoCliError.UnexpectedOutput({ command, output })),
+      Effect.mapError(() => new CliKitError.UnexpectedOutput({ command: label, output })),
     );
     return projects.map((project) => project.path);
   });
@@ -68,27 +52,22 @@ export const make = Effect.gen(function* () {
     files: ReadonlyArray<string>,
   ) {
     if (files.length > 0) {
-      yield* run(ChildProcess.make("vp", ["fmt", ...files], { cwd: root }), "vp fmt");
+      yield* Process.run({
+        command: ChildProcess.make("vp", ["fmt", ...files], { cwd: root }),
+        label: "vp fmt",
+      }).pipe(Effect.provideContext(context));
     }
   });
 
-  /** stdout carries the CLI's result, so the install's own output goes to stderr. */
   const install = Effect.fn("Toolchain.install")(function* (root: string) {
-    yield* completed(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const handle = yield* spawner.spawn(
-            ChildProcess.make("vp", ["install"], { cwd: root, stdout: "pipe", stderr: "inherit" }),
-          );
-          const [, code] = yield* Effect.all(
-            [Stream.run(handle.stdout, stdio.stderr({ endOnDone: false })), handle.exitCode],
-            { concurrency: 2 },
-          );
-          return code;
-        }),
-      ),
-      "vp install",
-    );
+    yield* Process.runToStderr({
+      command: ChildProcess.make("vp", ["install"], {
+        cwd: root,
+        stdout: "pipe",
+        stderr: "inherit",
+      }),
+      label: "vp install",
+    }).pipe(Effect.provideContext(context));
   });
 
   return Toolchain.of({ listMembers, format, install });

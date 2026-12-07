@@ -1,10 +1,10 @@
 import { Data, Effect, Path, Schema } from "effect";
 import * as Manifest from "./Manifest.ts";
-import * as Message from "./Message.ts";
+import * as Message from "./clikit/Message.ts";
 import * as Rename from "./internal/rename.ts";
 import * as TsConfig from "./TsConfig.ts";
 import type * as Model from "./Model.ts";
-import * as RepoCliError from "./RepoCliError.ts";
+import * as WorkspaceError from "./WorkspaceError.ts";
 import * as Snapshot from "./Snapshot.ts";
 
 /**
@@ -285,16 +285,16 @@ const resolveScope = Effect.fnUntraced(function* (
 ) {
   const configured = Snapshot.npmScope(draft.snapshot());
   if (given === undefined) {
-    return configured ?? (yield* new RepoCliError.ScopeUnset());
+    return configured ?? (yield* new WorkspaceError.ScopeUnset());
   }
   if (configured !== undefined) {
     return configured === given
       ? configured
-      : yield* new RepoCliError.ScopeMismatch({ configured, given });
+      : yield* new WorkspaceError.ScopeMismatch({ configured, given });
   }
   const root = draft.snapshot().members.find((member) => member.kind === "root");
   if (root === undefined) {
-    return yield* new RepoCliError.PackageNotFound({ dir: "package.json" });
+    return yield* new WorkspaceError.PackageNotFound({ dir: "package.json" });
   }
   const current = root.json["monorepoSettings"];
   const settings: Manifest.JsonObject = Manifest.isObject(current) ? current : {};
@@ -317,7 +317,7 @@ const ensurePublishable = (snapshot: Snapshot.Snapshot, member: Snapshot.Member)
   });
   return privateDeps.length > 0
     ? Effect.fail(
-        new RepoCliError.DependsOnPrivate({
+        new WorkspaceError.DependsOnPrivate({
           dir: member.dir,
           dependencies: privateDeps,
         }),
@@ -332,7 +332,7 @@ const ensurePublishable = (snapshot: Snapshot.Snapshot, member: Snapshot.Member)
 const publish = Effect.fnUntraced(function* (draft: Draft, dir: string, path: Path.Path) {
   const member = draft.snapshot().members.find((m) => m.dir === dir);
   if (member === undefined) {
-    return yield* new RepoCliError.PackageNotFound({ dir: dir });
+    return yield* new WorkspaceError.PackageNotFound({ dir: dir });
   }
   const { private: _private, ...json } = member.json;
   yield* draft.write(Snapshot.manifestPath({ path, member }), Manifest.serialize(json));
@@ -357,17 +357,17 @@ export const makePublic = Effect.fn("Plan.makePublic")(function* (input: MakePub
   const dir = path.join(snapshot.root, Snapshot.PACKAGES_DIR, name);
   const target = snapshot.members.find((member) => member.dir === dir);
   if (target === undefined) {
-    return yield* new RepoCliError.PackageNotFound({ dir: dir });
+    return yield* new WorkspaceError.PackageNotFound({ dir: dir });
   }
   if (!Snapshot.isPrivate(target)) {
-    return yield* new RepoCliError.RefusedAlreadyPublic({ dir: dir });
+    return yield* new WorkspaceError.RefusedAlreadyPublic({ dir: dir });
   }
   const draft = makeDraft(snapshot, path);
   const resolved = yield* resolveScope(draft, path, scope);
   yield* ensurePublishable(snapshot, target);
   const from = target.manifest.name;
   if (from === undefined) {
-    return yield* new RepoCliError.MissingName({
+    return yield* new WorkspaceError.MissingName({
       path: Snapshot.manifestPath({ path, member: target }),
     });
   }
@@ -405,7 +405,7 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
   const path = yield* Path.Path;
   const packagePath = path.join(snapshot.root, Snapshot.PACKAGES_DIR, name);
   if (snapshot.members.some((member) => member.dir === packagePath)) {
-    return yield* new RepoCliError.AlreadyExists({ dir: packagePath });
+    return yield* new WorkspaceError.AlreadyExists({ dir: packagePath });
   }
   const draft = makeDraft(snapshot, path);
   const packageName =
@@ -418,12 +418,12 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
   const templateManifestPath = path.join(template.dir, "package.json");
   const templateManifest = template.files.get("package.json");
   if (templateManifest === undefined) {
-    return yield* new RepoCliError.MissingName({ path: templateManifestPath });
+    return yield* new WorkspaceError.MissingName({ path: templateManifestPath });
   }
   const templatePackageName = (yield* Manifest.decodeText(templateManifest, templateManifestPath))
     .manifest.name;
   if (templatePackageName === undefined) {
-    return yield* new RepoCliError.MissingName({ path: templateManifestPath });
+    return yield* new WorkspaceError.MissingName({ path: templateManifestPath });
   }
 
   draft.copy(template.dir, packagePath);
@@ -484,16 +484,16 @@ export const remove = Effect.fn("Plan.remove")(function* (input: RemoveInput) {
   const path = yield* Path.Path;
   const packagePath = path.join(snapshot.root, Snapshot.PACKAGES_DIR, name);
   if (Snapshot.PROTECTED_PACKAGES.includes(name)) {
-    return yield* new RepoCliError.ProtectedPackage({ dir: packagePath });
+    return yield* new WorkspaceError.ProtectedPackage({ dir: packagePath });
   }
   const target = snapshot.members.find((member) => member.dir === packagePath);
   if (target === undefined) {
-    return yield* new RepoCliError.PackageNotFound({ dir: packagePath });
+    return yield* new WorkspaceError.PackageNotFound({ dir: packagePath });
   }
   const packageName = target.manifest.name ?? `${Snapshot.PRIVATE_SCOPE}/${name}`;
   const dependents = dependentsOf(snapshot, packageName, path);
   if (dependents.length > 0) {
-    return yield* new RepoCliError.HasDependents({ packageName, dependents });
+    return yield* new WorkspaceError.HasDependents({ packageName, dependents });
   }
 
   const draft = makeDraft(snapshot, path);

@@ -2,9 +2,10 @@ import { Effect, Option, Schema } from "effect";
 import { Command } from "effect/cli";
 import * as Model from "../../../Model.ts";
 import * as Workspace from "../../../Workspace.ts";
-import * as Message from "../../../Message.ts";
-import * as Output from "../../../Output.ts";
-import * as Prompt from "../../prompt.ts";
+import * as Message from "../../../clikit/Message.ts";
+import * as Output from "../../../clikit/Output.ts";
+import * as Interaction from "../../../clikit/Interaction.ts";
+import * as Prompt from "./prompt.ts";
 import * as PlanOutput from "./plan-output.ts";
 import * as Apply from "./apply.ts";
 import * as Options from "./options.ts";
@@ -48,7 +49,7 @@ export const makePublic = Command.make(
     Effect.gen(function* () {
       const workspace = yield* Workspace.Workspace;
       const name = yield* Model.decodePackageName(
-        yield* Prompt.resolveChoice({
+        yield* Interaction.resolveChoice({
           provided: options.name,
           flag: "<name>",
           message: "Which package?",

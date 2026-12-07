@@ -8,6 +8,7 @@
     ".": "./src/index.ts",
     "./*": "./src/*.ts",
     "./internal/*": null,
+    "./clikit/internal/*": null,
     "./index": null,
     "./*/index": null
   },

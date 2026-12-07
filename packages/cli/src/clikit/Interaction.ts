@@ -1,6 +1,6 @@
 import { Context, Effect, FileSystem, Layer, Option, Path, Terminal } from "effect";
 import { Prompt, TerminalCapabilities } from "effect/cli";
-import * as RepoCliError from "./RepoCliError.ts";
+import * as CliKitError from "./CliKitError.ts";
 
 /**
  * The capability to ask the person running the CLI for something, and the
@@ -15,7 +15,7 @@ import * as RepoCliError from "./RepoCliError.ts";
  * `CliKit.prompted`, so a refusal names every one still missing.
  */
 
-export type Failure = RepoCliError.MissingInput | RepoCliError.Cancelled;
+export type Failure = CliKitError.MissingInput | CliKitError.Cancelled;
 
 export interface Choice<A> {
   readonly title: string;
@@ -77,7 +77,7 @@ const interactive = Layer.effect(
     const run = <A>(prompt: Prompt.Prompt<A>) =>
       Prompt.run(prompt).pipe(
         Effect.provideContext(context),
-        Effect.mapError(() => new RepoCliError.Cancelled()),
+        Effect.mapError(() => new CliKitError.Cancelled()),
       );
     return Interaction.of(
       make({
@@ -124,7 +124,7 @@ const nonInteractive = (commandToRun: (flag: string) => string | undefined) => {
       if (usage === undefined) {
         return yield* Effect.die(new Error(`asked for ${question.flag}, which the command lacks`));
       }
-      return yield* new RepoCliError.MissingInput({
+      return yield* new CliKitError.MissingInput({
         flags: [question.flag],
         usage,
         ...(question.choices === undefined
@@ -156,3 +156,31 @@ export const layer = (options: {
       return canPrompt && !options.noInput ? interactive : nonInteractive(options.commandToRun);
     }),
   );
+
+/**
+ * A value given, or one picked from `choices` when it wasn't: refuses with
+ * `NothingToChoose` when there is nothing to pick, naming `what` was looked
+ * for, and with `MissingInput` when nobody can pick.
+ */
+export const resolveChoice = Effect.fnUntraced(function* <E, R>(options: {
+  readonly provided: Option.Option<string>;
+  /** The flag or argument that answers this, as `--flag` or `<name>`. */
+  readonly flag: string;
+  readonly message: string;
+  readonly choices: Effect.Effect<ReadonlyArray<string>, E, R>;
+  readonly what: string;
+}) {
+  if (Option.isSome(options.provided)) {
+    return options.provided.value;
+  }
+  const available = yield* options.choices;
+  if (available.length === 0) {
+    return yield* new CliKitError.NothingToChoose({ what: options.what });
+  }
+  const interaction = yield* Interaction;
+  return yield* interaction.select({
+    message: options.message,
+    flag: options.flag,
+    choices: available.map((choice) => ({ title: choice, value: choice })),
+  });
+});

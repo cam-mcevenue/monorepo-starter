@@ -3,7 +3,7 @@ import * as path from "node:path";
 import { NodePath } from "@effect/platform-node";
 import { Effect, Path, Schema } from "effect";
 import * as Manifest from "@repo/cli/Manifest";
-import * as Message from "@repo/cli/Message";
+import * as Message from "@repo/cli/clikit/Message";
 import * as Model from "@repo/cli/Model";
 import * as Plan from "@repo/cli/Plan";
 import * as Snapshot from "@repo/cli/Snapshot";
