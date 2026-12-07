@@ -52,8 +52,11 @@ export interface CliKitError extends Error {
 export const isCliKitError = (u: unknown): u is CliKitError =>
   Predicate.isError(u) && Predicate.hasProperty(u, TypeId);
 
-/** The constructor a wrapper extends: any error class, such as `Schema.TaggedError`'s. */
-// oxlint-disable-next-line typescript/no-explicit-any -- a mixin's base must take `...args: any[]`
+/**
+ * The constructor a wrapper extends: any error class, such as
+ * `Schema.TaggedError`'s. `any[]`, not `unknown[]`: TypeScript accepts a
+ * mixin's base only with a single rest parameter of type `any[]`.
+ */
 type ErrorClass = abstract new (...args: any[]) => Error;
 
 const wrap =
