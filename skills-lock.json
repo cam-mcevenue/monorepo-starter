@@ -316,8 +316,8 @@
       "sourceType": "github"
     },
     "tdd": {
-      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
-      "computedHash": "61dda7020dcf70b9772e1909cdbe8cc2c977bd08eaa48a9c8b8db99cbe99635f",
+      "commit": "dbb3eb46629973aa0603460fa523342314f4d9e4",
+      "computedHash": "b26b764ab7fae287ea2ab5c9e8e8fc472478854eddb8a2609f05d4997728adba",
       "skillPath": "skills/engineering/tdd/SKILL.md",
       "source": "cam-mcevenue/skills",
       "sourceType": "github"
@@ -365,8 +365,8 @@
       "sourceType": "github"
     },
     "typescript-effect": {
-      "commit": "c05044292039c79ff1413c461e9c533d54d3013e",
-      "computedHash": "c807a0df267761b0be32b920c110955534a28929b3f1284584dafad44f50eb8d",
+      "commit": "dbb3eb46629973aa0603460fa523342314f4d9e4",
+      "computedHash": "f9c0d338b5a67e83bd29c2534b2bf09b8a3020502842a5da671e5e952a685cc7",
       "skillPath": "skills/stack-typescript/typescript-effect/SKILL.md",
       "source": "cam-mcevenue/skills",
       "sourceType": "github"
@@ -407,8 +407,8 @@
       "sourceType": "github"
     },
     "writing-for-agents": {
-      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
-      "computedHash": "849b81bb6245f83bffff5eb12f9f39d1c791fba0c638a079493f6fc4db6aad2f",
+      "commit": "dbb3eb46629973aa0603460fa523342314f4d9e4",
+      "computedHash": "78048ea6b927d1d8bfd2f2051a51ba42e8a8c14413544c23ca3f935d754a494a",
       "skillPath": "skills/core/writing-for-agents/SKILL.md",
       "source": "cam-mcevenue/skills",
       "sourceType": "github"
