@@ -1,5 +1,5 @@
-import { Console, Data, Effect, Exit, Predicate, Runtime, Schema } from "effect";
-import { CliConfig, CliError, CliOutput, GlobalFlag } from "effect/cli";
+import { Console, Data, Effect, Exit, Option, Predicate, Ref, Runtime, Schema } from "effect";
+import { CliConfig, CliError, CliOutput, GlobalFlag, HelpDoc } from "effect/cli";
 import * as CliKitError from "../CliKitError.ts";
 import * as Message from "../Message.ts";
 import * as Print from "./print.ts";
@@ -91,27 +91,51 @@ export const fail = Effect.fnUntraced(function* (
 });
 
 /**
- * Effect's CLI output, routed by the stdout rule: a requested `--help` or
- * `--version` is the answer, so stdout; a bad command line's help and errors
- * are commentary, so stderr, and under `--json` nothing, since the error
- * printed as JSON carries the failure.
+ * Help Effect showed without being asked, held until `CliKit.run` knows why:
+ * Effect shows the same implicit help for a command line that doesn't parse
+ * and for a command chosen without a handler.
  */
-export const presenter = (options: { readonly json: boolean }) =>
+export type HeldHelp = Ref.Ref<Option.Option<HelpDoc.HelpDoc>>;
+
+/** A command's help, and any parse errors, on stderr: commentary on a failure. */
+const printHelp = Effect.fnUntraced(function* (
+  helpDoc: HelpDoc.HelpDoc,
+  errors: ReadonlyArray<CliError.NonShowHelpErrors>,
+) {
+  const stderrColor = yield* Print.colorOnStderr;
+  const formatter = CliOutput.defaultFormatter({ colors: stderrColor });
+  yield* Console.error(formatter.formatHelpDoc(helpDoc));
+  if (errors.length > 0) {
+    yield* Console.error(formatter.formatErrors(errors));
+  }
+});
+
+/**
+ * Effect's CLI output, routed by the stdout rule: a requested `--help` or
+ * `--version` is the answer, so stdout; any other help is commentary, so
+ * stderr, and under `--json` nothing, since the error printed as JSON
+ * carries the failure. Implicit help is held rather than printed, for
+ * `printHeldHelp`.
+ */
+export const presenter = (options: { readonly json: boolean; readonly heldHelp: HeldHelp }) =>
   CliOutput.layerPresenter({
     present: (event) =>
       event._tag === "Version" || (event._tag === "Help" && event.reason === "Requested")
         ? CliOutput.defaultPresenter.present(event)
         : options.json
           ? Effect.void
-          : Effect.gen(function* () {
-              const stderrColor = yield* Print.colorOnStderr;
-              const formatter = CliOutput.defaultFormatter({ colors: stderrColor });
-              yield* Console.error(formatter.formatHelpDoc(event.helpDoc));
-              if (event._tag === "InvalidInvocation") {
-                yield* Console.error(formatter.formatErrors(event.errors));
-              }
-            }),
+          : event._tag === "Help"
+            ? Ref.set(options.heldHelp, Option.some(event.helpDoc))
+            : printHelp(event.helpDoc, event.errors),
   });
+
+/** The held help on stderr, for a command line that didn't parse: it shows what's accepted. */
+export const printHeldHelp = (heldHelp: HeldHelp) =>
+  Ref.get(heldHelp).pipe(
+    Effect.flatMap(
+      Option.match({ onNone: () => Effect.void, onSome: (helpDoc) => printHelp(helpDoc, []) }),
+    ),
+  );
 
 /** Effect's built-in global flags this CLI offers: no `--wizard`, no `--log-level`. */
 export const builtIns = CliConfig.layer({

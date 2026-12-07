@@ -1,6 +1,7 @@
-import { Cause, Console, Context, Effect, Layer, Predicate, Runtime, Schema } from "effect";
-import { CliError, Command } from "effect/cli";
+import { Cause, Console, Effect, Layer, Option, Predicate, Ref, Runtime, Schema } from "effect";
+import { CliError, Command, CommandSpec, HelpDoc } from "effect/cli";
 import * as CliKitError from "./CliKitError.ts";
+import * as CommandLine from "./internal/command-line.ts";
 import * as Interaction from "./internal/interaction.ts";
 import * as RunMode from "./internal/run-mode.ts";
 import * as Report from "./internal/report.ts";
@@ -10,14 +11,6 @@ import * as RepoCliError from "./RepoCliError.ts";
  * Running a CLI: `run` takes the root command and turns every outcome into
  * one printed result and one exit code.
  */
-
-/**
- * The words a person types to start the tool, such as `vpr cli`. Every
- * command the CLI suggests begins with it.
- */
-export class Invocation extends Context.Service<Invocation, string>()(
-  "@repo/cli/CliKit/Invocation",
-) {}
 
 /**
  * CliKit's own errors, whose kinds are its contract, so `exitKinds` can't
@@ -65,12 +58,16 @@ const tagOf = (error: unknown) =>
  * - a typed failure, with the first code that applies: its kind in
  *   `exitKinds`, then its own `Runtime.errorExitCode`, then 1;
  * - a command line that doesn't parse, as `InvalidUsage`;
+ * - a group run without a subcommand, as `MissingSubcommand`;
  * - a defect, as `Unexpected`, with the stack on stderr;
  * - an interruption, as `Cancelled`.
  */
 export const run = <Name extends string, Input, ContextInput, E, R, ROut, LE, RIn>(options: {
   readonly command: Command.Command<Name, Input, ContextInput, E, R>;
-  /** Defaults to the root command's name. */
+  /**
+   * The words a person types to start the tool, such as `vpr cli`. Every
+   * command the CLI suggests begins with it. Defaults to the root command's name.
+   */
   readonly invocation?: string;
   readonly version: string;
   readonly args: ReadonlyArray<string>;
@@ -86,25 +83,59 @@ export const run = <Name extends string, Input, ContextInput, E, R, ROut, LE, RI
     return kind === undefined ? Runtime.getErrorExitCode(error) : CliKitError.exitCodes[kind];
   };
   const report = (error: unknown) => Report.fail(error, { json, exitCode: exitCode(error) });
-  const services = Layer.mergeAll(
-    options.layer,
-    Report.presenter({ json }),
-    Report.builtIns,
-    Interaction.layer(mode),
-    Layer.succeed(Invocation, options.invocation ?? options.command.name),
-  );
+  /**
+   * Effect's answer to a command chosen without a handler is help, reason
+   * `"Implicit"`, which goes unprinted. A group's is a missing subcommand; a
+   * leaf's is a bug in the CLI.
+   */
+  const withoutHandler = Effect.fnUntraced(function* (commandPath: ReadonlyArray<string>) {
+    const subcommands = Option.match(CommandSpec.resolve(options.command, commandPath), {
+      onNone: () => [],
+      onSome: (spec) => spec.subcommands.filter((subcommand) => !subcommand.unlisted),
+    });
+    if (subcommands.length === 0) {
+      return yield* Effect.die(
+        new Error(`${commandPath.join(" ")} has neither a handler nor subcommands`),
+      );
+    }
+    return yield* new RepoCliError.MissingSubcommand({
+      usage: CommandLine.make({
+        invocation: options.invocation ?? options.command.name,
+        commandPath,
+        args: options.args,
+        next: ["<command>"],
+      }),
+      available: subcommands.map((subcommand) => subcommand.name),
+    });
+  });
   const root = options.command.pipe(Command.withGlobalFlags(RunMode.settings));
-  // Errors are CliKit's to print, so Effect renders none, and a command line
-  // that doesn't parse arrives as `ShowHelp` with its errors.
-  return Command.runWith(root, { version: options.version, renderErrors: false })(
-    options.args,
-  ).pipe(
-    Effect.catchIf(Schema.is(CliError.ShowHelp), (help) =>
-      help.errors.length === 0
-        ? Effect.void
-        : Effect.fail(new RepoCliError.InvalidUsage({ errors: help.errors })),
-    ),
-    Effect.provide(services),
+  // Errors are CliKit's to print, so Effect renders none: a command line
+  // that doesn't parse arrives as `ShowHelp` with its errors, and a command
+  // chosen without a handler as `ShowHelp` with none.
+  return Effect.gen(function* () {
+    const heldHelp: Report.HeldHelp = yield* Ref.make(Option.none<HelpDoc.HelpDoc>());
+    const services = Layer.mergeAll(
+      options.layer,
+      Report.presenter({ json, heldHelp }),
+      Report.builtIns,
+      Interaction.layer(mode),
+    );
+    return yield* Command.runWith(root, { version: options.version, renderErrors: false })(
+      options.args,
+    ).pipe(
+      Effect.catchIf(
+        Schema.is(CliError.ShowHelp),
+        Effect.fnUntraced(function* (help) {
+          if (help.errors.length === 0) {
+            return yield* withoutHandler(help.commandPath);
+          }
+          yield* Report.printHeldHelp(heldHelp);
+          return yield* new RepoCliError.InvalidUsage({ errors: help.errors });
+        }),
+      ),
+      Effect.provide(services),
+    );
+  }).pipe(
     Effect.catchCause((cause) => {
       if (Cause.hasInterruptsOnly(cause)) {
         return report(new RepoCliError.Cancelled());

@@ -1,5 +1,4 @@
 import { Command } from "effect/cli";
-import * as Group from "./group.ts";
 import { add } from "./pkg/add.ts";
 import { makePublic } from "./pkg/make-public.ts";
 import * as Options from "./pkg/options.ts";
@@ -13,11 +12,7 @@ import { sync } from "./pkg/sync.ts";
  */
 const commands = [add, makePublic, sync, rm];
 
-export const pkg = Command.make(
-  "pkg",
-  {},
-  Group.withoutCommand({ path: ["cli", "pkg"], commands }),
-).pipe(
+export const pkg = Command.make("pkg").pipe(
   Command.withDescription("Manage packages in packages/"),
   Options.examples([
     { args: "add --help", description: "How to stub a new package" },
