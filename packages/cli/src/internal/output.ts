@@ -10,13 +10,13 @@ import {
   Schema,
   Stdio,
 } from "effect";
-import { CliConfig, CliOutput, Flag, GlobalFlag, TerminalCapabilities } from "effect/cli";
+import { CliConfig, CliOutput, GlobalFlag, TerminalCapabilities } from "effect/cli";
 import * as CliKitError from "../CliKitError.ts";
 import * as RepoCliError from "../RepoCliError.ts";
 import * as Workspace from "../Workspace.ts";
 import * as Change from "./change.ts";
 import * as Message from "../Message.ts";
-import * as Args from "./args.ts";
+import * as RunMode from "./run-mode.ts";
 import * as Result from "./result.ts";
 
 /**
@@ -25,15 +25,6 @@ import * as Result from "./result.ts";
  * answer, stderr the commentary. A failure is printed the same way, then
  * reaches the runtime as `Reported`, which carries only the exit code.
  */
-
-export const Json = GlobalFlag.Setting(Args.JSON_FLAG)({
-  flag: Flag.Boolean(Args.JSON_FLAG).pipe(
-    Flag.withDescription(
-      "Print one JSON object on stdout, the result or the failure (pair with --no-input to never prompt)",
-    ),
-    Flag.withDefault(false),
-  ),
-});
 
 /** A failure already printed. `runMain` exits with its code and logs nothing more. */
 export class Reported extends Data.TaggedError("Reported")<{
@@ -180,7 +171,7 @@ export const command =
   }) =>
   <E, R>(handler: Effect.Effect<S["Type"], E, R>) =>
     Effect.gen(function* () {
-      const json = yield* Json;
+      const json = yield* RunMode.Json;
       const workspace = yield* Workspace.Workspace;
       const path = yield* Path.Path;
       const root = workspace.root;

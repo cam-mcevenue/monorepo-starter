@@ -1,10 +1,10 @@
 import { Effect, Layer, Schema } from "effect";
 import { CliError, Command } from "effect/cli";
 import { pkg } from "./internal/commands/pkg.ts";
-import * as Args from "./internal/args.ts";
 import * as Group from "./internal/commands/group.ts";
 import * as Interaction from "./internal/interaction.ts";
 import * as Output from "./internal/output.ts";
+import * as RunMode from "./internal/run-mode.ts";
 import * as RepoCliError from "./RepoCliError.ts";
 import * as Workspace from "./Workspace.ts";
 
@@ -26,7 +26,7 @@ export const cli = Command.make(
   ]),
   Command.withSubcommands([pkg]),
   // After the subcommands, so the setting they read counts as provided.
-  Command.withGlobalFlags([Output.Json, Interaction.NoInput]),
+  Command.withGlobalFlags(RunMode.settings),
 );
 
 const VERSION = "0.0.0";
@@ -43,12 +43,12 @@ export const main = <E, RIn>(options: {
   readonly args: ReadonlyArray<string>;
   readonly layer: Layer.Layer<Workspace.Workspace, E, RIn>;
 }) => {
-  const flags = Args.read(options.args);
-  const { json } = flags;
+  const mode = RunMode.read(options.args);
+  const { json } = mode;
   const output = Layer.mergeAll(
     Output.presenter({ json }),
     Output.builtIns,
-    Interaction.layer(flags),
+    Interaction.layer(mode),
   );
   return Command.runWith(cli, { version: VERSION, renderErrors: !json })(options.args).pipe(
     Effect.provide(Layer.merge(options.layer, output)),
