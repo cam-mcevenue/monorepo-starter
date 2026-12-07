@@ -6,8 +6,7 @@ import * as RepoCliError from "@repo/cli/RepoCliError";
 
 /**
  * The error module is the contract for every failure the CLI reports: each
- * class is in the union `Failure.error` is decoded with, and each says which
- * exit code it ends the run with.
+ * class takes its exit code from a CliKit wrapper, and says its sentence.
  */
 
 /**
@@ -28,10 +27,6 @@ const errorClasses = Object.entries(RepoCliError).flatMap(([name, value]) =>
 describe("RepoCliError", () => {
   it("exports the CLI's error classes", () => {
     expect(errorClasses.map(({ name }) => name)).toContain("PackageNotFound");
-  });
-
-  it.each(errorClasses)("$name is in the RepoCliError union", ({ value }) => {
-    expect(Object.values(RepoCliError.RepoCliError.cases)).toContain(value);
   });
 
   it.each(errorClasses)("$name takes its exit code from a CliKit wrapper", ({ value }) => {
@@ -62,7 +57,7 @@ describe("RepoCliError", () => {
   });
 
   /** One instance of every error, so each one's sentence is rendered at least once. */
-  const samples: Record<string, RepoCliError.RepoCliError> = {
+  const samples: Record<string, CliKitError.CliKitError> = {
     InvalidUsage: new RepoCliError.InvalidUsage({
       errors: [new CliError.UnrecognizedOption({ option: "--bogus", suggestions: [] })],
     }),

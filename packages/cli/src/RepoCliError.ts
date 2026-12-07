@@ -2,10 +2,11 @@ import { Effect, Schema, type PlatformError } from "effect";
 import { CliError } from "effect/cli";
 import * as CliKitError from "./CliKitError.ts";
 import * as Change from "./internal/change.ts";
+import * as PlanOutput from "./internal/commands/pkg/plan-output.ts";
 import * as Message from "./Message.ts";
 
 /**
- * Every way the CLI can fail, and the union `Failure.error` is decoded with.
+ * Every way the CLI can fail.
  *
  * Each error takes its exit kind from a `CliKitError` wrapper: `usage` when
  * the command line alone is malformed or incomplete, `refused` when a
@@ -13,7 +14,8 @@ import * as Message from "./Message.ts";
  * underneath failed, and `cancelled` when the person stopped a prompt.
  *
  * Each error writes its sentence once, as `text`, which the CLI renders on a
- * terminal, plain in JSON, and relative to the repo root where it names a path.
+ * terminal, plain in JSON, and relative to the current directory where it
+ * names a path in text.
  * `message` is that text plain, with paths absolute, for logs and defects.
  */
 
@@ -262,6 +264,10 @@ export class OutOfSync extends CliKitError.refused(
     changes: Schema.Array(Change.Change),
   }),
 ) {
+  /** What sync wrote before finding problems: still the answer, so it goes to stdout. */
+  get [CliKitError.partialResult]() {
+    return PlanOutput.wroteLines(this.changes);
+  }
   /** `[file]: problem`, the ones sync can repair first, each pointing at the command that does. */
   get text() {
     const line = (finding: Change.Finding) =>
@@ -343,35 +349,6 @@ export class UnexpectedOutput extends CliKitError.failed(
     return Message.msg`${Message.code(this.command)} printed unexpected output: ${this.output}`;
   }
 }
-
-/** Every error the CLI can report. */
-export const RepoCliError = Schema.Union([
-  InvalidUsage,
-  InvalidName,
-  InvalidScope,
-  MissingInput,
-  MissingSubcommand,
-  NoWorkspaceRoot,
-  UnknownTemplate,
-  NothingToChoose,
-  PackageNotFound,
-  AlreadyExists,
-  ProtectedPackage,
-  HasDependents,
-  ScopeUnset,
-  ScopeMismatch,
-  RefusedAlreadyPublic,
-  DependsOnPrivate,
-  MissingName,
-  InvalidManifest,
-  OutOfSync,
-  Cancelled,
-  FileSystemFailed,
-  ProcessNotStarted,
-  ProcessExited,
-  UnexpectedOutput,
-]).pipe(Schema.toTaggedUnion("_tag"));
-export type RepoCliError = typeof RepoCliError.Type;
 
 /** Name a filesystem failure by what was being done, and to which path. */
 export const fileSystemFailed =

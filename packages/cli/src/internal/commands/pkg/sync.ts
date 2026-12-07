@@ -4,19 +4,19 @@ import * as RepoCliError from "../../../RepoCliError.ts";
 import * as Workspace from "../../../Workspace.ts";
 import * as Message from "../../../Message.ts";
 import * as Output from "../../output.ts";
-import * as Result from "../../result.ts";
+import * as PlanOutput from "./plan-output.ts";
 import { changesOf } from "./apply.ts";
 import * as Options from "./options.ts";
 
 /** `dryRun` is `--check`. Sync never relinks, so it carries no `installed`. */
 export const SyncResult = Schema.Struct({
-  dryRun: Result.PlanOutcome.fields.dryRun,
-  changes: Result.PlanOutcome.fields.changes,
+  dryRun: PlanOutput.PlanOutcome.fields.dryRun,
+  changes: PlanOutput.PlanOutcome.fields.changes,
 });
 export interface SyncResult extends Schema.Schema.Type<typeof SyncResult> {}
 
 const text: Output.Text<SyncResult> = (result) => ({
-  stdout: Output.wroteLines(result.changes),
+  stdout: PlanOutput.wroteLines(result.changes),
   stderr: [],
 });
 
@@ -49,7 +49,7 @@ export const sync = Command.make(
         });
       }
       return { dryRun: check, changes } satisfies SyncResult;
-    }).pipe(Output.command({ name: "pkg sync", result: SyncResult, text })),
+    }).pipe(Output.command({ result: SyncResult, text })),
 ).pipe(
   Command.withDescription(
     "Derive build configs, references and publish fields for every public package",

@@ -5,12 +5,12 @@ import * as Workspace from "../../../Workspace.ts";
 import * as Message from "../../../Message.ts";
 import * as Output from "../../output.ts";
 import * as Prompt from "../../prompt.ts";
-import * as Result from "../../result.ts";
+import * as PlanOutput from "./plan-output.ts";
 import { applyPlan } from "./apply.ts";
 import * as Options from "./options.ts";
 
 export const AddResult = Schema.Struct({
-  ...Result.PlanOutcome.fields,
+  ...PlanOutput.PlanOutcome.fields,
   ...Plan.PackageTarget.fields,
   visibility: Schema.Literals(["public", "private"]),
   /** The template's directory. */
@@ -19,11 +19,11 @@ export const AddResult = Schema.Struct({
 export interface AddResult extends Schema.Schema.Type<typeof AddResult> {}
 
 const text: Output.Text<AddResult> = (result) =>
-  Output.planText(result, () => ({
+  PlanOutput.planText(result, () => ({
     stdout: [
       Message.msg`${Message.tag("Created", "success")} ${result.visibility} package ${Message.code(result.packageName)} at ${Message.path(result.packagePath)} from the template -> ${Message.path(result.template)}`,
     ],
-    stderr: Output.installHint(result),
+    stderr: PlanOutput.installHint(result),
   }));
 
 export const add = Command.make(
@@ -97,7 +97,7 @@ export const add = Command.make(
         visibility,
         template: template.dir,
       } satisfies AddResult;
-    }).pipe(Output.command({ name: "pkg add", result: AddResult, text })),
+    }).pipe(Output.command({ result: AddResult, text })),
 ).pipe(
   Command.validate((options) =>
     options.public && options.private

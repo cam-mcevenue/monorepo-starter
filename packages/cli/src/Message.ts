@@ -16,7 +16,7 @@ import { Predicate } from "effect";
  * | `info`    | a status tag for what to do next             | bold cyan     |
  * | `danger`  | a destructive step                           | red           |
  *
- * A path is kept absolute in the message and shown relative to the repo root
+ * A path is kept absolute in the message and shown relative to the current directory
  * when rendered, styled as `code` unless it says otherwise; without a root it
  * renders as given.
  */
@@ -28,7 +28,7 @@ export interface Styled {
   readonly style: Style;
 }
 
-/** An absolute path, shown relative to the repo root when rendered. */
+/** An absolute path, shown relative to the current directory when rendered. */
 export interface PathPart {
   readonly path: string;
   readonly style: Style;
@@ -54,7 +54,7 @@ const partsOf = (value: Value): ReadonlyArray<Part> =>
 
 export const styled = (text: string, style: Style): Styled => ({ text, style });
 
-/** An absolute path inside a sentence, shown relative to the repo root. */
+/** An absolute path inside a sentence, shown relative to the current directory. */
 export const path = (absolute: string, style: Style = "code"): PathPart => ({
   path: absolute,
   style,
@@ -90,7 +90,7 @@ export const join = (values: ReadonlyArray<Value>, separator: string): Message =
   ),
 });
 
-/** How a renderer shows an absolute path: relative to the repo root, or as given. */
+/** How a renderer shows an absolute path: relative to the current directory, or as given. */
 export type Relative = (absolute: string) => string;
 
 const asGiven: Relative = (absolute) => absolute;
