@@ -3,7 +3,7 @@ import { CliError, Command } from "effect/cli";
 import * as CliKitError from "./CliKitError.ts";
 import * as Interaction from "./internal/interaction.ts";
 import * as RunMode from "./internal/run-mode.ts";
-import * as Output from "./Output.ts";
+import * as Report from "./internal/report.ts";
 import * as RepoCliError from "./RepoCliError.ts";
 
 /**
@@ -85,11 +85,11 @@ export const run = <Name extends string, Input, ContextInput, E, R, ROut, LE, RI
     const kind = tag === undefined ? undefined : exitKinds[tag];
     return kind === undefined ? Runtime.getErrorExitCode(error) : CliKitError.exitCodes[kind];
   };
-  const report = (error: unknown) => Output.fail(error, { json, exitCode: exitCode(error) });
+  const report = (error: unknown) => Report.fail(error, { json, exitCode: exitCode(error) });
   const services = Layer.mergeAll(
     options.layer,
-    Output.presenter({ json }),
-    Output.builtIns,
+    Report.presenter({ json }),
+    Report.builtIns,
     Interaction.layer(mode),
     Layer.succeed(Invocation, options.invocation ?? options.command.name),
   );

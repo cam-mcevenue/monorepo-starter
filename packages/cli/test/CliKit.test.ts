@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, Layer, Runtime, Schema } from "effect";
+import { Cause, Effect, Layer, Runtime, Schema } from "effect";
 import { Command } from "effect/cli";
 import * as CliKit from "@repo/cli/CliKit";
 import * as CliKitError from "@repo/cli/CliKitError";
@@ -82,6 +82,12 @@ const toy = Command.make("toy").pipe(
     failing("teapot", new Teapot({ message: "short and stout" })),
     Command.make("crash", {}, () => Effect.die(new Error("boom"))),
     Command.make("halt", {}, () => Effect.interrupt),
+    // A typed failure and a defect at once, as from two fibers run together.
+    Command.make("spill", {}, () =>
+      Effect.failCause(
+        Cause.combine(Cause.fail(new ToyRefused()), Cause.die(new Error("cleanup broke"))),
+      ),
+    ),
     deep,
   ]),
 );
@@ -156,6 +162,16 @@ describe("a defect", () => {
         message: "Unexpected failure: boom",
       });
       expect((yield* stderr).join("\n")).toMatch(/\n\s+at /);
+    }),
+  );
+  it.effect("alongside a typed failure is still Unexpected, with every defect on stderr", () =>
+    Effect.gen(function* () {
+      // Effect turns the typed failure into a defect too, so both are defects here.
+      expect(yield* run(["spill", "--json"])).toBe(3);
+      expect(yield* json).toMatchObject({ _tag: "Unexpected" });
+      const errors = (yield* stderr).join("\n");
+      expect(errors).toContain("cleanup broke");
+      expect(errors).toContain("the toy won't");
     }),
   );
 });
