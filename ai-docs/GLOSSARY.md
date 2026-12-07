@@ -1,3 +1,25 @@
 # Monorepo template
 
 ## Language
+
+### Dev CLI
+
+**CliKit**:
+The base every command-line tool in this repo is built on: how a run starts, prints, prompts and fails, whatever its commands do.
+_Avoid_: CLI core, framework, CLI base
+
+**Exit kind**:
+Which of four reasons a run failed for, each with one exit code: `usage` (2, the command line alone is wrong), `refused` (1, a complete command the tool declined), `broken` (3, something underneath failed) and `cancelled` (130, the person stopped it).
+_Avoid_: error category, error level
+
+**Invocation**:
+The words a person types to start the tool, such as `vpr cli`, which every suggested command begins with.
+_Avoid_: binary name, prefix
+
+**Run mode**:
+How one run behaves whatever its command: whether it prints JSON (`--json`) and whether it may prompt (`--no-input`).
+_Avoid_: global flags, output mode
+
+**Prompted parameter**:
+A flag or argument a command asks for when it was not given, and names as a placeholder in the command to run instead when nobody can answer.
+_Avoid_: interactive flag, optional flag

@@ -2,6 +2,16 @@
 
 The skill-specific branch of [`writing-for-agents`](SKILL.md): what changes when the document is a skill (frontmatter, the invocation choice, naming other skills, and router skills). Everything else about writing it is the universal reference in `SKILL.md`.
 
+## Frontmatter
+
+Write every frontmatter string in double quotes, and write the `description` with commas or dashes where a colon would go:
+
+```yaml
+description: "Test-driven development, an agreed test list and then one red-green-refactor slice at a time."
+```
+
+In an unquoted YAML value, a colon followed by a space starts a new key, so the frontmatter fails to parse and the skill silently stops loading. Escape a double quote inside the value as `\"`.
+
 ## Invocation
 
 Two choices, trading the two loads:
