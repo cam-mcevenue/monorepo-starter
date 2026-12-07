@@ -1,7 +1,8 @@
 import { Cause, Console, Effect, Layer, Option, Ref, Runtime, Schema } from "effect";
 import { CliError, Command, CommandSpec, HelpDoc, Param } from "effect/cli";
 import * as CliKitError from "./CliKitError.ts";
-import * as CommandLine from "./internal/command-line.ts";
+import * as Arguments from "./internal/arguments.ts";
+import * as CommandToRun from "./internal/command-to-run.ts";
 import { tagOf } from "./internal/error.ts";
 import * as Help from "./internal/help.ts";
 import * as Interaction from "./Interaction.ts";
@@ -39,7 +40,7 @@ export type ExitKinds<C> =
  */
 export const prompted = <Kind extends Param.ParamKind, A>(
   self: Param.Param<Kind, A>,
-): Param.Param<Kind, A> => Param.annotate(self, CommandLine.Prompted, true);
+): Param.Param<Kind, A> => Param.annotate(self, CommandToRun.Prompted, true);
 
 /**
  * The defect a failed run names. Effect turns every typed failure in a cause
@@ -87,6 +88,7 @@ export const run = <Name extends string, Input, ContextInput, E, R, ROut, LE, RI
     return kind === undefined ? Runtime.getErrorExitCode(error) : CliKitError.exitCodes[kind];
   };
   const report = (error: unknown) => Report.fail(error, { json, exitCode: exitCode(error) });
+  const root = options.command.pipe(Command.withGlobalFlags(RunMode.settings));
   /**
    * Effect's answer to a command chosen without a handler is help, reason
    * `"Implicit"`, which goes unprinted. A group's is a missing subcommand; a
@@ -102,10 +104,14 @@ export const run = <Name extends string, Input, ContextInput, E, R, ROut, LE, RI
         new Error(`${commandPath.join(" ")} has neither a handler nor subcommands`),
       );
     }
+    const reading = Arguments.read({ root, args: options.args, builtIns: Help.builtInFlags });
+    if (Option.isNone(reading)) {
+      return yield* Effect.die(new Error(`the arguments don't read as ${commandPath.join(" ")}`));
+    }
     return yield* new CliKitError.MissingSubcommand({
-      usage: CommandLine.make({
+      usage: CommandToRun.make({
         invocation,
-        commandPath,
+        reading: reading.value,
         args: options.args,
         next: ["<command>"],
       }),
@@ -123,7 +129,6 @@ export const run = <Name extends string, Input, ContextInput, E, R, ROut, LE, RI
     yield* Help.printHeldHelp(heldHelp);
     return yield* new CliKitError.InvalidUsage({ errors: help.errors });
   });
-  const root = options.command.pipe(Command.withGlobalFlags(RunMode.settings));
   // Errors are CliKit's to print, so Effect renders none: a command line
   // that doesn't parse arrives as `ShowHelp` with its errors, and a command
   // chosen without a handler as `ShowHelp` with none.
@@ -136,7 +141,7 @@ export const run = <Name extends string, Input, ContextInput, E, R, ROut, LE, RI
       Interaction.layer({
         noInput: mode.noInput,
         commandToRun: (asked) =>
-          CommandLine.toRun({
+          CommandToRun.toRun({
             invocation,
             root,
             builtIns: Help.builtInFlags,
