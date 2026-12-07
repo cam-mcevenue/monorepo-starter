@@ -3,7 +3,7 @@ import { CliError, Command, CommandSpec, HelpDoc, Param } from "effect/cli";
 import * as CliKitError from "./CliKitError.ts";
 import * as Arguments from "./internal/arguments.ts";
 import * as CommandToRun from "./internal/command-to-run.ts";
-import { tagOf } from "./internal/error.ts";
+import { tagOf } from "./internal/unknown-error.ts";
 import * as Help from "./internal/help.ts";
 import * as Interaction from "./Interaction.ts";
 import * as RunMode from "./RunMode.ts";

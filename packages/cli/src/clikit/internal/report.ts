@@ -2,7 +2,7 @@ import { Console, Data, Effect, Exit, Predicate, Runtime, Schema } from "effect"
 import { CliError } from "effect/cli";
 import * as CliKitError from "../CliKitError.ts";
 import * as Message from "../Message.ts";
-import { messageOf, tagOf } from "./error.ts";
+import * as UnknownError from "./unknown-error.ts";
 import * as Print from "./print.ts";
 
 /**
@@ -37,7 +37,7 @@ const sentence = (error: unknown): Message.Message => {
   if (userMessage !== undefined) {
     return Message.msg`${userMessage}`;
   }
-  return Message.msg`${messageOf(error)}`;
+  return Message.msg`${UnknownError.messageOf(error)}`;
 };
 
 /**
@@ -60,7 +60,7 @@ const encodeError = Effect.fnUntraced(function* (error: unknown, message: string
       return { ...encoded.value, message };
     }
   }
-  const tag = tagOf(error);
+  const tag = UnknownError.tagOf(error);
   return tag === undefined ? { message } : { _tag: tag, message };
 });
 

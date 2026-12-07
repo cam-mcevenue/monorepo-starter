@@ -1,6 +1,6 @@
 import { Effect, Predicate, Runtime, Schema, type PlatformError } from "effect";
 import { CliError } from "effect/cli";
-import { messageOf } from "./internal/error.ts";
+import { messageOf } from "./internal/unknown-error.ts";
 import * as Message from "./Message.ts";
 
 /**
