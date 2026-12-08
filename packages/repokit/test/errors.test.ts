@@ -1,8 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Runtime } from "effect";
-import * as CliKitError from "@repo/clikit/CliKitError";
-import * as Testing from "@repo/clikit/Testing";
-import * as RepoError from "@repo/repokit/RepoError";
+import * as CliKitError from "@camocado/clikit/CliKitError";
+import * as Testing from "@camocado/clikit/Testing";
+import * as RepoError from "@camocado/repokit/RepoError";
 
 /**
  * repokit's own errors are the contract for every failure about the repo:

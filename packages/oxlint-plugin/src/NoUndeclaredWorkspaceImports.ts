@@ -12,7 +12,7 @@ import { everySpecifier } from "./internal/specifiers.ts";
  * the import is allowed.
  */
 
-/** The package a bare scoped specifier names, such as `@repo/clikit` for `@repo/clikit/Message`. */
+/** The package a bare scoped specifier names, such as `@camocado/clikit` for `@camocado/clikit/Message`. */
 const scopedPackageOf = (specifier: string) => {
   const match = /^(@[^/]+)\/([^/]+)/.exec(specifier);
   return match === null ? undefined : { scope: match[1] ?? "", name: `${match[1]}/${match[2]}` };

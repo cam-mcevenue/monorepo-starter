@@ -1,8 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Runtime, Schema } from "effect";
 import { CliError } from "effect/cli";
-import * as CliKitError from "@repo/clikit/CliKitError";
-import * as Testing from "@repo/clikit/Testing";
+import * as CliKitError from "@camocado/clikit/CliKitError";
+import * as Testing from "@camocado/clikit/Testing";
 
 /**
  * CliKit's own errors are part of its contract: each takes its exit code from
@@ -26,7 +26,7 @@ export type WrappedWithoutText = WithoutText;
  * becomes unused and `vpr check` fails. Type-only, so nothing resolves at runtime.
  */
 // @ts-expect-error internals are not importable across the package boundary
-export type BoundaryGuard = typeof import("@repo/clikit/internal/report");
+export type BoundaryGuard = typeof import("@camocado/clikit/internal/report");
 
 const ownErrors = Testing.errorClassesOf(CliKitError);
 

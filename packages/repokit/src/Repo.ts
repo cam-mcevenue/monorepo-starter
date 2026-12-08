@@ -3,11 +3,11 @@ import { decodeText } from "./Manifest.ts";
 import * as Rename from "./internal/rename.ts";
 import { BUILD_CONFIG } from "./TsConfig.ts";
 import type * as Model from "./Model.ts";
-import * as CliKitError from "@repo/clikit/CliKitError";
+import * as CliKitError from "@camocado/clikit/CliKitError";
 import * as RepoError from "./RepoError.ts";
 import * as Plan from "./Plan.ts";
 import * as Snapshot from "./Snapshot.ts";
-import type * as Process from "@repo/clikit/Process";
+import type * as Process from "@camocado/clikit/Process";
 import * as Toolchain from "./Toolchain.ts";
 import * as Settings from "./Settings.ts";
 
@@ -64,7 +64,7 @@ export interface Service {
   readonly install: Effect.Effect<void, Process.Failed>;
 }
 
-export class Repo extends Context.Service<Repo, Service>()("@repo/repokit/Repo") {}
+export class Repo extends Context.Service<Repo, Service>()("@camocado/repokit/Repo") {}
 
 /**
  * Build the repo service for `given`, which must already be the repo

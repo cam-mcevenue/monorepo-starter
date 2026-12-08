@@ -21,7 +21,7 @@ import * as Report from "./internal/report.ts";
  * of every help example.
  */
 export class Invocation extends Context.Service<Invocation, string>()(
-  "@repo/clikit/CliKit/Invocation",
+  "@camocado/clikit/CliKit/Invocation",
 ) {}
 
 type TagOf<E> = E extends { readonly _tag: infer Tag extends string } ? Tag : never;

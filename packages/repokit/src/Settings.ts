@@ -1,5 +1,5 @@
 import { Schema } from "effect";
-import * as Message from "@repo/clikit/Message";
+import * as Message from "@camocado/clikit/Message";
 import { type JsonObject, isObject } from "./internal/json.ts";
 
 /**

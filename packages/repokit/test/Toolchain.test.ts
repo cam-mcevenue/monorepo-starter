@@ -1,8 +1,8 @@
 import { NodeServices } from "@effect/platform-node";
 import { expect, layer } from "@effect/vitest";
 import { Effect, FileSystem, Layer, Path } from "effect";
-import * as Toolchain from "@repo/repokit/Toolchain";
-import * as Repo from "@repo/repokit/Repo";
+import * as Toolchain from "@camocado/repokit/Toolchain";
+import * as Repo from "@camocado/repokit/Repo";
 
 /**
  * The one test on the real toolchain: `pnpm ls` resolving the repo

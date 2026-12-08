@@ -1,10 +1,16 @@
 {
-  "name": "@repo/repokit",
+  "name": "@camocado/repokit",
   "version": "0.0.0",
-  "private": true,
   "bin": {
     "rk": "./src/bin.ts"
   },
+  "files": [
+    "src/**/*.ts",
+    "dist/**/*.js",
+    "dist/**/*.js.map",
+    "dist/**/*.d.ts",
+    "dist/**/*.d.ts.map"
+  ],
   "type": "module",
   "exports": {
     "./package.json": "./package.json",
@@ -14,12 +20,32 @@
     "./index": null,
     "./*/index": null
   },
+  "publishConfig": {
+    "bin": {
+      "rk": "./dist/bin.js"
+    },
+    "exports": {
+      "./package.json": "./package.json",
+      ".": "./dist/index.js",
+      "./*": "./dist/*.js",
+      "./internal/*": null,
+      "./index": null,
+      "./*/index": null
+    },
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsrs -b tsconfig.build.json"
+  },
   "dependencies": {
+    "@camocado/clikit": "workspace:*",
     "@effect/platform-node": "catalog:effect",
-    "@repo/clikit": "workspace:*",
     "effect": "catalog:effect"
   },
   "devDependencies": {
     "@effect/vitest": "catalog:effect"
+  },
+  "engines": {
+    "node": ">=26"
   }
 }

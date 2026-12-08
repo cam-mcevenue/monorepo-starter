@@ -57,7 +57,7 @@ export interface Service {
 }
 
 export class Interaction extends Context.Service<Interaction, Service>()(
-  "@repo/clikit/Interaction",
+  "@camocado/clikit/Interaction",
 ) {}
 
 /** The service from its three questions, with `orAsk` asking `text`. */

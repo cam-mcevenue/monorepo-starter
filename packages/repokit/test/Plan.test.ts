@@ -2,12 +2,12 @@ import { describe, expect, it, layer } from "@effect/vitest";
 import * as path from "node:path";
 import { NodePath } from "@effect/platform-node";
 import { Effect, Path, Schema } from "effect";
-import * as Manifest from "@repo/repokit/Manifest";
-import * as Message from "@repo/clikit/Message";
-import * as Model from "@repo/repokit/Model";
-import * as Plan from "@repo/repokit/Plan";
-import * as Settings from "@repo/repokit/Settings";
-import * as Snapshot from "@repo/repokit/Snapshot";
+import * as Manifest from "@camocado/repokit/Manifest";
+import * as Message from "@camocado/clikit/Message";
+import * as Model from "@camocado/repokit/Model";
+import * as Plan from "@camocado/repokit/Plan";
+import * as Settings from "@camocado/repokit/Settings";
+import * as Snapshot from "@camocado/repokit/Snapshot";
 
 /**
  * Fixtures describe a repo by paths under a root; planners see them

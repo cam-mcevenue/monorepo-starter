@@ -1,12 +1,12 @@
 import { Effect, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
-import * as CliKit from "@repo/clikit/CliKit";
-import * as Interaction from "@repo/clikit/Interaction";
+import * as CliKit from "@camocado/clikit/CliKit";
+import * as Interaction from "@camocado/clikit/Interaction";
 import * as Model from "../../../Model.ts";
 import * as Plan from "../../../Plan.ts";
 import * as Repo from "../../../Repo.ts";
-import * as Message from "@repo/clikit/Message";
-import * as Output from "@repo/clikit/Output";
+import * as Message from "@camocado/clikit/Message";
+import * as Output from "@camocado/clikit/Output";
 import * as Prompt from "./prompt.ts";
 import * as PlanOutput from "./plan-output.ts";
 import { applyPlan } from "./apply.ts";

@@ -41,7 +41,7 @@ export const exitCodes = {
   cancelled: 130,
 } as const satisfies Record<ExitKind, number>;
 
-const TypeId = "~@repo/clikit/CliKitError";
+const TypeId = "~@camocado/clikit/CliKitError";
 
 /** What every wrapped error has, whatever its own fields. */
 export interface Wrapped extends Error {
@@ -61,7 +61,7 @@ export const isWrapped = (u: unknown): u is Wrapped =>
  * problems. Text mode prints them on stdout before the error; under `--json`
  * the error's own fields carry them.
  */
-export const partialResult = "~@repo/clikit/CliKitError/partialResult";
+export const partialResult = "~@camocado/clikit/CliKitError/partialResult";
 
 /** An error with lines for stdout. */
 export interface HasPartialResult {
@@ -110,7 +110,7 @@ export const failed = wrap("failed");
 /** The person stopped it: exit 130. */
 export const cancelled = wrap("cancelled");
 
-const OwnTypeId = "~@repo/clikit/CliKitError/Own";
+const OwnTypeId = "~@camocado/clikit/CliKitError/Own";
 
 /**
  * One of CliKit's own errors, below. Their kinds are CliKit's contract, so

@@ -1,6 +1,6 @@
 import { Data, Effect, Path, Schema } from "effect";
 import * as Manifest from "./Manifest.ts";
-import * as Message from "@repo/clikit/Message";
+import * as Message from "@camocado/clikit/Message";
 import * as Rename from "./internal/rename.ts";
 import * as TsConfig from "./TsConfig.ts";
 import type * as Model from "./Model.ts";

@@ -23,7 +23,7 @@ export const recommended = {
   // Without this key, oxlint's extends turns its default plugins back on for a
   // Repo whose own config lists `plugins`. Empty adds none and removes none.
   plugins: [],
-  jsPlugins: [{ name: "repokit", specifier: "@repo/oxlint-plugin" }],
+  jsPlugins: [{ name: "repokit", specifier: "@camocado/oxlint" }],
   rules: {
     // A relative import never leaves its package: packages reach each other by name.
     "repokit/no-relative-package-imports": "error",

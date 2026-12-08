@@ -1,6 +1,6 @@
 import { Schema } from "effect";
-import * as CliKitError from "@repo/clikit/CliKitError";
-import * as Message from "@repo/clikit/Message";
+import * as CliKitError from "@camocado/clikit/CliKitError";
+import * as Message from "@camocado/clikit/Message";
 import * as Settings from "./Settings.ts";
 
 /**

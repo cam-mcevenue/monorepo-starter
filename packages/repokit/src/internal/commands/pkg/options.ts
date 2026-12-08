@@ -1,5 +1,5 @@
 import { Argument, Command, Flag } from "effect/cli";
-import * as CliKit from "@repo/clikit/CliKit";
+import * as CliKit from "@camocado/clikit/CliKit";
 
 /** The arguments and flags the `pkg` commands share, and their examples. */
 

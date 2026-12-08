@@ -1,5 +1,5 @@
 import { recommended } from "@effect/tsgo/oxlint-presets";
-import { recommended as repokit } from "@repo/oxlint-plugin";
+import { recommended as repokit } from "@camocado/oxlint";
 import type { OxlintConfig } from "vite-plus/lint";
 
 /**

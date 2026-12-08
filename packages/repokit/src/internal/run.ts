@@ -1,7 +1,7 @@
 import { NodeRuntime, NodeServices } from "@effect/platform-node";
 import { Effect, Layer } from "effect";
 import packageJson from "../../package.json" with { type: "json" };
-import * as CliKit from "@repo/clikit/CliKit";
+import * as CliKit from "@camocado/clikit/CliKit";
 import { rk } from "../index.ts";
 import * as Toolchain from "../Toolchain.ts";
 import * as Repo from "../Repo.ts";

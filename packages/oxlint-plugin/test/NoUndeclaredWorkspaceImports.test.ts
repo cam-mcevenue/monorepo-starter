@@ -1,4 +1,4 @@
-import * as NoUndeclaredWorkspaceImports from "@repo/oxlint-plugin/NoUndeclaredWorkspaceImports";
+import * as NoUndeclaredWorkspaceImports from "@camocado/oxlint/NoUndeclaredWorkspaceImports";
 import { inCustomFixture, inFixture, tester } from "./tester.ts";
 
 tester.run("no-undeclared-workspace-imports", NoUndeclaredWorkspaceImports.rule, {

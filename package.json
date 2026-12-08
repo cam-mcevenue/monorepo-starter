@@ -11,9 +11,9 @@
     "test": "vp test"
   },
   "devDependencies": {
+    "@camocado/oxlint": "workspace:*",
+    "@camocado/repokit": "workspace:*",
     "@effect/tsgo": "catalog:tooling",
-    "@repo/oxlint-plugin": "workspace:*",
-    "@repo/repokit": "workspace:*",
     "@types/node": "catalog:tooling",
     "tsrs": "catalog:tooling",
     "vite": "catalog:tooling",
@@ -35,6 +35,7 @@
       "clikit",
       "oxlint-plugin",
       "repokit"
-    ]
+    ],
+    "publicScope": "@camocado"
   }
 }

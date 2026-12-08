@@ -12,7 +12,7 @@ import * as Arguments from "./arguments.ts";
  * for, and so names as a placeholder when nobody can answer. Set by
  * `CliKit.prompted`, read from `CommandSpec`.
  */
-export const Prompted = Context.Service<never, true>("@repo/clikit/CliKit/Prompted");
+export const Prompted = Context.Service<never, true>("@camocado/clikit/CliKit/Prompted");
 
 /**
  * The invocation in place of the root command's name, the rest of the command
