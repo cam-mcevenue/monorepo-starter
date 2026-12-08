@@ -6,7 +6,7 @@ import * as CliKitError from "@repo/clikit/CliKitError";
 import * as Interaction from "@repo/clikit/Interaction";
 import * as Message from "@repo/clikit/Message";
 import * as Output from "@repo/clikit/Output";
-import { exitCode, json, stderr, stdout } from "@repo/clikit/Testing";
+import * as Testing from "@repo/clikit/Testing";
 
 /**
  * Seam A: CliKit's contract, through `CliKit.run` over a toy command tree
@@ -161,7 +161,7 @@ const toy = Command.make("toy").pipe(
 );
 
 const run = (args: ReadonlyArray<string>, exitKinds?: CliKit.ExitKinds<typeof toy>) =>
-  exitCode(
+  Testing.exitCode(
     CliKit.run({
       command: toy,
       version: "1.2.3",
@@ -193,14 +193,14 @@ describe("a result", () => {
   it.effect("prints as text on stdout, exiting 0", () =>
     Effect.gen(function* () {
       expect(yield* run(["greet"])).toBe(0);
-      expect(yield* stdout).toEqual(["hello"]);
+      expect(yield* Testing.stdout).toEqual(["hello"]);
     }),
   );
 
   it.effect("under --json is the result alone", () =>
     Effect.gen(function* () {
       expect(yield* run(["greet", "--json"])).toBe(0);
-      expect(yield* json).toEqual({ greeting: "hello" });
+      expect(yield* Testing.json).toEqual({ greeting: "hello" });
     }),
   );
 });
@@ -209,14 +209,14 @@ describe("a prompted parameter", () => {
   it.effect("given, is not asked for", () =>
     Effect.gen(function* () {
       expect(yield* run(["deploy", "staging", "--tag", "v1", "--json"])).toBe(0);
-      expect(yield* json).toEqual({ target: "staging", tag: "v1", region: "local" });
+      expect(yield* Testing.json).toEqual({ target: "staging", tag: "v1", region: "local" });
     }),
   );
 
   it.effect("missing, is asked for when someone can answer", () =>
     Effect.gen(function* () {
       // Asking meets an ended input, so a question shows as Cancelled (130).
-      const code = yield* exitCode(
+      const code = yield* Testing.exitCode(
         CliKit.run({ command: toy, version: "1.2.3", args: ["deploy"], layer: Layer.empty }),
         { terminal: true, cancelled: true },
       );
@@ -227,7 +227,7 @@ describe("a prompted parameter", () => {
   it.effect("missing with nobody to answer, refuses naming every one missing in one line", () =>
     Effect.gen(function* () {
       expect(yield* run(["deploy", "--json"])).toBe(2);
-      expect(yield* json).toEqual({
+      expect(yield* Testing.json).toEqual({
         _tag: "MissingInput",
         message:
           "no prompt can be answered here, so pass <target>\n  toy deploy --json <target> --tag <image-tag>",
@@ -240,7 +240,7 @@ describe("a prompted parameter", () => {
   it.effect("keeps a global flag's value spelled like the subcommand after it", () =>
     Effect.gen(function* () {
       expect(yield* run(["--profile", "deploy", "--json", "deploy", "--tag", "v1"])).toBe(2);
-      expect(yield* json).toMatchObject({
+      expect(yield* Testing.json).toMatchObject({
         _tag: "MissingInput",
         usage: "toy deploy --profile deploy --json --tag v1 <target>",
       });
@@ -249,7 +249,7 @@ describe("a prompted parameter", () => {
 
   it.effect("under --no-input at a terminal, refuses the same way, keeping the flags given", () =>
     Effect.gen(function* () {
-      const code = yield* exitCode(
+      const code = yield* Testing.exitCode(
         CliKit.run({
           command: toy,
           version: "1.2.3",
@@ -259,7 +259,7 @@ describe("a prompted parameter", () => {
         { terminal: true },
       );
       expect(code).toBe(2);
-      expect((yield* stderr).join("\n")).toContain(
+      expect((yield* Testing.stderr).join("\n")).toContain(
         "toy deploy --no-input --verbose <target> --tag <image-tag>",
       );
     }),
@@ -288,14 +288,14 @@ describe("a prompted parameter", () => {
   ])("$args leaves out what was given", ({ args, usage }) =>
     Effect.gen(function* () {
       expect(yield* run(args)).toBe(2);
-      expect(yield* json).toMatchObject({ _tag: "MissingInput", usage });
+      expect(yield* Testing.json).toMatchObject({ _tag: "MissingInput", usage });
     }),
   );
 
   it.effect("asked only sometimes, is named only when it is the one asked", () =>
     Effect.gen(function* () {
       expect(yield* run(["deploy", "production", "--tag", "v1", "--json"])).toBe(2);
-      expect(yield* json).toMatchObject({
+      expect(yield* Testing.json).toMatchObject({
         _tag: "MissingInput",
         flags: ["--region"],
         usage: "toy deploy production --tag v1 --json --region <region>",
@@ -315,15 +315,15 @@ describe("each exit kind", () => {
   it.effect.each(kinds)("$leaf exits $code with its sentence on stderr", (kind) =>
     Effect.gen(function* () {
       expect(yield* run([kind.leaf])).toBe(kind.code);
-      expect(yield* stdout).toEqual([]);
-      expect((yield* stderr).join("\n")).toContain(kind.sentence);
+      expect(yield* Testing.stdout).toEqual([]);
+      expect((yield* Testing.stderr).join("\n")).toContain(kind.sentence);
     }),
   );
 
   it.effect.each(kinds)("$leaf under --json exits $code as one JSON value", (kind) =>
     Effect.gen(function* () {
       expect(yield* run([kind.leaf, "--json"])).toBe(kind.code);
-      expect(yield* json).toEqual({ _tag: kind.tag, message: kind.sentence });
+      expect(yield* Testing.json).toEqual({ _tag: kind.tag, message: kind.sentence });
     }),
   );
 });
@@ -332,8 +332,8 @@ describe("a defect", () => {
   it.effect("exits 3 as Unexpected, with the stack on stderr", () =>
     Effect.gen(function* () {
       expect(yield* run(["crash"])).toBe(3);
-      expect(yield* stdout).toEqual([]);
-      const errors = (yield* stderr).join("\n");
+      expect(yield* Testing.stdout).toEqual([]);
+      const errors = (yield* Testing.stderr).join("\n");
       expect(errors).toContain("Unexpected failure: boom");
       expect(errors).toMatch(/\n\s+at /);
     }),
@@ -342,18 +342,18 @@ describe("a defect", () => {
   it.effect("under --json is one JSON value, with the stack on stderr", () =>
     Effect.gen(function* () {
       expect(yield* run(["crash", "--json"])).toBe(3);
-      expect(yield* json).toMatchObject({
+      expect(yield* Testing.json).toMatchObject({
         _tag: "Unexpected",
         message: "Unexpected failure: boom",
       });
-      expect((yield* stderr).join("\n")).toMatch(/\n\s+at /);
+      expect((yield* Testing.stderr).join("\n")).toMatch(/\n\s+at /);
     }),
   );
   it.effect("thrown inside Effect.sync exits 3 as Unexpected, with the stack on stderr", () =>
     Effect.gen(function* () {
       expect(yield* run(["throw"])).toBe(3);
-      expect(yield* stdout).toEqual([]);
-      const errors = (yield* stderr).join("\n");
+      expect(yield* Testing.stdout).toEqual([]);
+      const errors = (yield* Testing.stderr).join("\n");
       expect(errors).toContain("Unexpected failure: thrown");
       expect(errors).toMatch(/\n\s+at /);
     }),
@@ -363,11 +363,11 @@ describe("a defect", () => {
     Effect.gen(function* () {
       expect(yield* run(["spill", "--json"])).toBe(3);
       // The sentence names the defect, not the typed failure beside it.
-      expect(yield* json).toMatchObject({
+      expect(yield* Testing.json).toMatchObject({
         _tag: "Unexpected",
         message: "Unexpected failure: cleanup broke",
       });
-      const errors = (yield* stderr).join("\n");
+      const errors = (yield* Testing.stderr).join("\n");
       expect(errors).toContain("cleanup broke");
       expect(errors).toContain("the toy won't");
     }),
@@ -378,14 +378,14 @@ describe("an interruption", () => {
   it.effect("exits 130 as Cancelled", () =>
     Effect.gen(function* () {
       expect(yield* run(["halt"])).toBe(130);
-      expect(yield* stderr).toContain("Cancelled.");
+      expect(yield* Testing.stderr).toContain("Cancelled.");
     }),
   );
 
   it.effect("under --json is one Cancelled", () =>
     Effect.gen(function* () {
       expect(yield* run(["halt", "--json"])).toBe(130);
-      expect(yield* json).toEqual({ _tag: "Cancelled", message: "Cancelled." });
+      expect(yield* Testing.json).toEqual({ _tag: "Cancelled", message: "Cancelled." });
     }),
   );
 });
@@ -399,7 +399,7 @@ describe("exit codes", () => {
         Effect.fail(new Inherited({ message: "named like a built-in" })),
       );
       expect(
-        yield* exitCode(
+        yield* Testing.exitCode(
           CliKit.run({ command: inherited, version: "1.2.3", args: [], layer: Layer.empty }),
         ),
       ).toBe(42);
@@ -441,8 +441,8 @@ describe("a group without a subcommand", () => {
   it.effect("at the root exits 2 with the error on stderr, not a help dump", () =>
     Effect.gen(function* () {
       expect(yield* run([])).toBe(2);
-      expect(yield* stdout).toEqual([]);
-      const errors = (yield* stderr).join("\n");
+      expect(yield* Testing.stdout).toEqual([]);
+      const errors = (yield* Testing.stderr).join("\n");
       expect(errors).toContain(`no command given. Available: ${rootCommands.join(", ")}`);
       expect(errors).toContain("toy <command>");
       expect(errors).not.toContain("USAGE");
@@ -452,7 +452,7 @@ describe("a group without a subcommand", () => {
   it.effect("at the root under --json is one MissingSubcommand", () =>
     Effect.gen(function* () {
       expect(yield* run(["--json"])).toBe(2);
-      expect(yield* json).toEqual({
+      expect(yield* Testing.json).toEqual({
         _tag: "MissingSubcommand",
         message: `no command given. Available: ${rootCommands.join(", ")}\n  toy <command> --json`,
         usage: "toy <command> --json",
@@ -464,8 +464,8 @@ describe("a group without a subcommand", () => {
   it.effect("nested exits 2 listing its own subcommands", () =>
     Effect.gen(function* () {
       expect(yield* run(["deep"])).toBe(2);
-      expect(yield* stdout).toEqual([]);
-      const errors = (yield* stderr).join("\n");
+      expect(yield* Testing.stdout).toEqual([]);
+      const errors = (yield* Testing.stderr).join("\n");
       expect(errors).toContain("no command given. Available: down");
       expect(errors).toContain("toy deep <command>");
       expect(errors).not.toContain("USAGE");
@@ -475,7 +475,7 @@ describe("a group without a subcommand", () => {
   it.effect("nested under --json keeps the arguments as given", () =>
     Effect.gen(function* () {
       expect(yield* run(["--no-input", "deep", "--json"])).toBe(2);
-      expect(yield* json).toMatchObject({
+      expect(yield* Testing.json).toMatchObject({
         _tag: "MissingSubcommand",
         usage: "toy deep <command> --no-input --json",
         available: ["down"],
@@ -485,7 +485,7 @@ describe("a group without a subcommand", () => {
 
   it.effect("starts its command with the invocation given to run", () =>
     Effect.gen(function* () {
-      const code = yield* exitCode(
+      const code = yield* Testing.exitCode(
         CliKit.run({
           command: toy,
           invocation: "npx toy",
@@ -495,7 +495,7 @@ describe("a group without a subcommand", () => {
         }),
       );
       expect(code).toBe(2);
-      expect(yield* json).toMatchObject({ usage: "npx toy deep <command> --json" });
+      expect(yield* Testing.json).toMatchObject({ usage: "npx toy deep <command> --json" });
     }),
   );
 
@@ -507,7 +507,7 @@ describe("a group without a subcommand", () => {
   ])("$args prints help on stdout and exits 0", ({ args, path }) =>
     Effect.gen(function* () {
       expect(yield* run(args)).toBe(0);
-      expect((yield* stdout).join("\n")).toContain(`${path} <subcommand>`);
+      expect((yield* Testing.stdout).join("\n")).toContain(`${path} <subcommand>`);
     }),
   );
 });
@@ -516,14 +516,14 @@ describe("a leaf with no handler", () => {
   it.effect("exits 3 as Unexpected", () =>
     Effect.gen(function* () {
       expect(yield* run(["bare"])).toBe(3);
-      expect((yield* stderr).join("\n")).toContain("Unexpected failure");
+      expect((yield* Testing.stderr).join("\n")).toContain("Unexpected failure");
     }),
   );
 
   it.effect("under --json is one Unexpected", () =>
     Effect.gen(function* () {
       expect(yield* run(["bare", "--json"])).toBe(3);
-      expect(yield* json).toMatchObject({ _tag: "Unexpected" });
+      expect(yield* Testing.json).toMatchObject({ _tag: "Unexpected" });
     }),
   );
 });
@@ -532,7 +532,7 @@ describe("--version", () => {
   it.effect("prints the version given to run", () =>
     Effect.gen(function* () {
       expect(yield* run(["--version"])).toBe(0);
-      expect((yield* stdout).join("\n")).toContain("1.2.3");
+      expect((yield* Testing.stdout).join("\n")).toContain("1.2.3");
     }),
   );
 });

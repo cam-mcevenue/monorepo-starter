@@ -2,10 +2,12 @@ import { NodeServices } from "@effect/platform-node";
 import {
   Cause,
   ConfigProvider,
+  Data,
   Effect,
   Exit,
   Layer,
   Path,
+  Predicate,
   Queue,
   Runtime,
   Stdio,
@@ -16,8 +18,8 @@ import { TestConsole } from "effect/testing";
 
 /**
  * Testing a CLI built on CliKit: run it in-process on a described machine,
- * then read its exit code, stdout, stderr and `--json` value. Nothing here
- * asserts, so it needs no particular test runner; output is read through
+ * then read its exit code, stdout, stderr and `--json` value, and list the
+ * error classes a module exports. Nothing here asserts, so it needs no particular test runner; output is read through
  * Effect's `TestConsole`, which `@effect/vitest`'s `it.effect` provides.
  */
 
@@ -102,13 +104,27 @@ export const exitCode = <E>(
 export const stdout = Effect.map(TestConsole.logLines, (lines) => lines.map(String));
 export const stderr = Effect.map(TestConsole.errorLines, (lines) => lines.map(String));
 
-/** stdout as the one JSON value `--json` prints. */
+/** stdout was not the one line `--json` promises. */
+export class NotOneJsonValue extends Data.TaggedError("NotOneJsonValue")<{
+  readonly lines: ReadonlyArray<string>;
+}> {
+  override get message() {
+    return `expected one JSON value on stdout, got ${this.lines.length} lines:\n${this.lines.join("\n")}`;
+  }
+}
+
+/** stdout as the one JSON value `--json` prints; fails when stdout is not exactly one line. */
 export const json = Effect.flatMap(stdout, (lines) =>
   lines.length === 1
     ? Effect.sync((): unknown => JSON.parse(lines[0] ?? ""))
-    : Effect.die(
-        new Error(
-          `expected one JSON value on stdout, got ${lines.length} lines:\n${lines.join("\n")}`,
-        ),
-      ),
+    : Effect.fail(new NotOneJsonValue({ lines })),
 );
+
+/**
+ * The error classes a module exports, by export name, so a test can check
+ * every error a CLI may report: its exit code, and that it says a sentence.
+ */
+export const errorClassesOf = (module: object) =>
+  Object.entries(module).flatMap(([name, value]) =>
+    Predicate.isFunction(value) && value.prototype instanceof Error ? [{ name, value }] : [],
+  );

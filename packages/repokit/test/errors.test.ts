@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Predicate, Runtime } from "effect";
+import { Runtime } from "effect";
 import * as CliKitError from "@repo/clikit/CliKitError";
+import * as Testing from "@repo/clikit/Testing";
 import * as RepoError from "@repo/repokit/RepoError";
 
 /**
@@ -8,9 +9,7 @@ import * as RepoError from "@repo/repokit/RepoError";
  * each takes its exit code from a CliKit wrapper, and says its sentence.
  */
 
-const errorClasses = Object.entries(RepoError).flatMap(([name, value]) =>
-  Predicate.isFunction(value) && value.prototype instanceof Error ? [{ name, value }] : [],
-);
+const errorClasses = Testing.errorClassesOf(RepoError);
 
 describe("repokit's errors", () => {
   it("exports the repo's error classes", () => {

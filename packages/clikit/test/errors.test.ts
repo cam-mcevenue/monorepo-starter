@@ -1,7 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Predicate, Runtime, Schema } from "effect";
+import { Runtime, Schema } from "effect";
 import { CliError } from "effect/cli";
 import * as CliKitError from "@repo/clikit/CliKitError";
+import * as Testing from "@repo/clikit/Testing";
 
 /**
  * CliKit's own errors are part of its contract: each takes its exit code from
@@ -19,9 +20,15 @@ class WithoutText extends CliKitError.refused(
 /** Exported only so the class above counts as used. */
 export type WrappedWithoutText = WithoutText;
 
-const ownErrors = Object.entries(CliKitError).flatMap(([name, value]) =>
-  Predicate.isFunction(value) && value.prototype instanceof Error ? [{ name, value }] : [],
-);
+/**
+ * Guards the package boundary: CliKit's `internal` must stay unreachable from
+ * outside. If the `exports` map ever stops blocking it, this suppression
+ * becomes unused and `vpr check` fails. Type-only, so nothing resolves at runtime.
+ */
+// @ts-expect-error internals are not importable across the package boundary
+export type BoundaryGuard = typeof import("@repo/clikit/internal/report");
+
+const ownErrors = Testing.errorClassesOf(CliKitError);
 
 describe("CliKit's own errors", () => {
   it("are exactly the ones whose kinds are CliKit's contract", () => {
