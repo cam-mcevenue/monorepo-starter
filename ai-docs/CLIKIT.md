@@ -60,7 +60,8 @@ A defect is always `Unexpected`, exit 3, with the stack on stderr. An interrupti
 
 - Under `--json`, one JSON value on stdout: the result, or the error. No envelope.
 - Text paths render relative to the current directory; JSON paths stay absolute. There is no base-path setting.
-- Every suggested command starts with the **invocation**, one value given to `CliKit.run` (`vpr rk` here), defaulting to the root command's name.
+- Every suggested command starts with the **invocation**, one value given to `CliKit.run` (`vpr rk` here), defaulting to the root command's name. CliKit puts it at the start of the commands it builds ("run this instead", a missing subcommand) and of every help example: a CLI writes its examples from the command path (`${commandPath.join(" ")} …`), and CliKit swaps the root command's name for the invocation as it prints help. An example that starts with anything else prints as written.
+- A command that suggests a command of its own reads the invocation from the `CliKit.Invocation` service, as `pkg sync` does for the command that repairs what it found. A message built in an error's `text` getter can't read a service, so the command reads it when it raises the error and stores the suggested command as one of the error's fields.
 
 ## Prompting
 

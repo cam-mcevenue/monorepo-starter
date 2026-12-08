@@ -1,4 +1,4 @@
-import { Cause, Console, Effect, Layer, Option, Ref, Runtime, Schema } from "effect";
+import { Cause, Console, Context, Effect, Layer, Option, Ref, Runtime, Schema } from "effect";
 import { CliError, Command, CommandSpec, HelpDoc, Param } from "effect/cli";
 import * as CliKitError from "./CliKitError.ts";
 import * as Arguments from "./internal/arguments.ts";
@@ -13,6 +13,16 @@ import * as Report from "./internal/report.ts";
  * Running a CLI: `run` takes the root command and turns every outcome into
  * one printed result and one exit code.
  */
+
+/**
+ * The invocation the run was started with: the words a person types to start
+ * the tool, such as `vpr rk`. A command reads it to suggest a command of its
+ * own; CliKit already puts it at the start of every command it suggests, and
+ * of every help example.
+ */
+export class Invocation extends Context.Service<Invocation, string>()(
+  "@repo/clikit/CliKit/Invocation",
+) {}
 
 type TagOf<E> = E extends { readonly _tag: infer Tag extends string } ? Tag : never;
 
@@ -136,7 +146,8 @@ export const run = <Name extends string, Input, ContextInput, E, R, ROut, LE, RI
     const heldHelp: Help.HeldHelp = yield* Ref.make(Option.none<HelpDoc.HelpDoc>());
     const services = Layer.mergeAll(
       options.layer,
-      Help.presenter({ json, heldHelp }),
+      Help.presenter({ json, heldHelp, root: options.command.name, invocation }),
+      Layer.succeed(Invocation, invocation),
       Help.builtIns,
       Interaction.layer({
         noInput: mode.noInput,

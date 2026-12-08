@@ -1,5 +1,6 @@
 import { Effect, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
+import * as CliKit from "@repo/clikit/CliKit";
 import * as CliKitError from "@repo/clikit/CliKitError";
 import * as Change from "../../../Change.ts";
 import * as Repo from "../../../Repo.ts";
@@ -8,7 +9,6 @@ import * as Output from "@repo/clikit/Output";
 import * as PlanOutput from "./plan-output.ts";
 import { changesOf } from "./apply.ts";
 import * as Options from "./options.ts";
-import { invocation } from "../../invocation.ts";
 
 /** `pkg sync` found problems: each finding, and what it wrote before finding them. */
 export class OutOfSync extends CliKitError.refused(
@@ -16,6 +16,8 @@ export class OutOfSync extends CliKitError.refused(
     findings: Schema.Array(Change.Finding),
     /** Empty under `--check`, which writes nothing. */
     changes: Schema.Array(Change.Change),
+    /** The command that repairs the fixable findings, starting with the invocation. */
+    repairCommand: Schema.String,
   }),
 ) {
   /** What sync wrote before finding problems: still the answer, so it goes to stdout. */
@@ -28,9 +30,7 @@ export class OutOfSync extends CliKitError.refused(
       Message.msg`[${Message.path(finding.path, "label")}]: ${finding.problem}`;
     const fixable = this.findings
       .filter((finding) => finding.fixable)
-      .map(
-        (finding) => Message.msg`${line(finding)} (run ${Message.code(`${invocation} pkg sync`)})`,
-      );
+      .map((finding) => Message.msg`${line(finding)} (run ${Message.code(this.repairCommand)})`);
     const byHand = this.findings.filter((finding) => !finding.fixable).map(line);
     const count = this.findings.length;
     return Message.join(
@@ -82,6 +82,7 @@ export const sync = Command.make(
             fixable,
           })),
           changes,
+          repairCommand: `${yield* CliKit.Invocation} pkg sync`,
         });
       }
       return { dryRun: check, changes } satisfies SyncResult;
