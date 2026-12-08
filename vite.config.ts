@@ -12,7 +12,7 @@ export default defineConfig({
       // Interactive tasks must not be cached: the task runner captures output
       // instead of attaching a TTY, so prompts print and then exit immediately.
       rk: { command: "rk", cache: false },
-      // Vendored skills from cam-mcevenue/skills, tracked in skills-lock.json.
+      // Vendored skills from camocado/skills, tracked in skills-lock.json.
       // Edit a skill upstream and pull it in: an update overwrites local edits.
       skills: { command: "DISABLE_TELEMETRY=1 vpx skills@1.9.0", cache: false },
     },

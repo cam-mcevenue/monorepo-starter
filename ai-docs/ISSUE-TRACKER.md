@@ -2,7 +2,7 @@
 
 Context for `use-issue-tracker` in this repo. The skill defines the workflow; this file adds what's specific to this repo.
 
-**Repo:** cam-mcevenue/monorepo-starter
+**Repo:** camocado/monorepo-starter
 **Fork:** no
 
 ## Notes
