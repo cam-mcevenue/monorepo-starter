@@ -14,6 +14,27 @@ import * as Print from "./print.ts";
  */
 export type HeldHelp = Ref.Ref<Option.Option<HelpDoc.HelpDoc>>;
 
+/**
+ * Help with the invocation in place of the root command's name at the start
+ * of each example, so a CLI writes its examples from the command path and
+ * they print runnable. An example that starts with anything else is kept.
+ */
+const withInvocation = (
+  helpDoc: HelpDoc.HelpDoc,
+  options: { readonly root: string; readonly invocation: string },
+): HelpDoc.HelpDoc => {
+  const { root, invocation } = options;
+  if (helpDoc.examples === undefined || root === invocation) return helpDoc;
+  return {
+    ...helpDoc,
+    examples: helpDoc.examples.map((example) =>
+      example.command === root || example.command.startsWith(`${root} `)
+        ? { ...example, command: `${invocation}${example.command.slice(root.length)}` }
+        : example,
+    ),
+  };
+};
+
 /** A command's help, and any parse errors, on stderr: commentary on a failure. */
 const printHelp = Effect.fnUntraced(function* (options: {
   readonly helpDoc: HelpDoc.HelpDoc;
@@ -34,16 +55,27 @@ const printHelp = Effect.fnUntraced(function* (options: {
  * carries the failure. Implicit help is held rather than printed, for
  * `printHeldHelp`.
  */
-export const presenter = (options: { readonly json: boolean; readonly heldHelp: HeldHelp }) =>
+export const presenter = (options: {
+  readonly json: boolean;
+  readonly heldHelp: HeldHelp;
+  /** The root command's name, which examples start with. */
+  readonly root: string;
+  readonly invocation: string;
+}) =>
   CliOutput.layerPresenter({
-    present: (event) =>
-      event._tag === "Version" || (event._tag === "Help" && event.reason === "Requested")
-        ? CliOutput.defaultPresenter.present(event)
+    present: (event) => {
+      if (event._tag === "Version") {
+        return CliOutput.defaultPresenter.present(event);
+      }
+      const helpDoc = withInvocation(event.helpDoc, options);
+      return event._tag === "Help" && event.reason === "Requested"
+        ? CliOutput.defaultPresenter.present({ ...event, helpDoc })
         : options.json
           ? Effect.void
           : event._tag === "Help"
-            ? Ref.set(options.heldHelp, Option.some(event.helpDoc))
-            : printHelp({ helpDoc: event.helpDoc, errors: event.errors }),
+            ? Ref.set(options.heldHelp, Option.some(helpDoc))
+            : printHelp({ helpDoc, errors: event.errors });
+    },
   });
 
 /** The held help on stderr, for a command line that didn't parse: it shows what's accepted. */

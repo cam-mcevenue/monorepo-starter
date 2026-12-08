@@ -1,5 +1,4 @@
 import { Command } from "effect/cli";
-import { commandLine } from "./internal/invocation.ts";
 import { pkg } from "./internal/commands/pkg.ts";
 
 /**
@@ -10,7 +9,7 @@ export const rk = Command.make("rk").pipe(
   Command.withDescription("Manage this repo"),
   Command.withExamples(({ commandPath }) => [
     {
-      command: commandLine(commandPath, "pkg --help"),
+      command: `${commandPath.join(" ")} pkg --help`,
       description: "The commands for packages in packages/",
     },
   ]),

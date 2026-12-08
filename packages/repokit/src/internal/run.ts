@@ -3,7 +3,6 @@ import { Effect, Layer } from "effect";
 import packageJson from "../../package.json" with { type: "json" };
 import * as CliKit from "@repo/clikit/CliKit";
 import { rk } from "../index.ts";
-import { invocation } from "./invocation.ts";
 import * as Toolchain from "../Toolchain.ts";
 import * as Repo from "../Repo.ts";
 
@@ -17,7 +16,8 @@ const MainLive = Repo.layer.pipe(Layer.provide(Toolchain.layer));
 
 CliKit.run({
   command: rk,
-  invocation,
+  // The `rk` task, then the root command: how this repo starts repokit.
+  invocation: "vpr rk",
   version: packageJson.version,
   args: process.argv.slice(2),
   layer: MainLive,

@@ -1,6 +1,5 @@
 import { Argument, Command, Flag } from "effect/cli";
 import * as CliKit from "@repo/clikit/CliKit";
-import { commandLine } from "../../invocation.ts";
 
 /** The arguments and flags the `pkg` commands share, and their examples. */
 
@@ -31,13 +30,13 @@ export const publicScopeFlag = Flag.String("public-scope").pipe(
   Flag.optional,
 );
 
-/** How people and agents run the CLI: the invocation, then the command path. */
+/** Examples from the command path; CliKit prints them starting with the invocation. */
 export const examples = (
   list: ReadonlyArray<{ readonly args: string; readonly description: string }>,
 ) =>
   Command.withExamples(({ commandPath }) =>
     list.map(({ args, description }) => ({
-      command: commandLine(commandPath, args),
+      command: [...commandPath, args].filter((part) => part !== "").join(" "),
       description,
     })),
   );

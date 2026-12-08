@@ -552,3 +552,66 @@ export const exitKindsTypes = (): ReadonlyArray<CliKit.ExitKinds<typeof toy>> =>
   // @ts-expect-error only the four kinds
   { Plain: "fatal" },
 ];
+
+describe("the invocation", () => {
+  /** A tool whose examples are written from the command path, and a command that names the invocation. */
+  const tool = Command.make("tool").pipe(
+    Command.withExamples(({ commandPath }) => [
+      { command: `${commandPath.join(" ")} where`, description: "Where to run it from" },
+      { command: "toolish where", description: "Starts with another word" },
+    ]),
+    Command.withSubcommands([
+      Command.make("where", {}, () =>
+        Effect.gen(function* () {
+          return { invocation: yield* CliKit.Invocation };
+        }).pipe(
+          Output.command({
+            result: Schema.Struct({ invocation: Schema.String }),
+            text: (result) => ({ stdout: [Message.msg`${result.invocation}`], stderr: [] }),
+          }),
+        ),
+      ),
+    ]),
+  );
+  const runTool = (args: ReadonlyArray<string>, invocation?: string) =>
+    Testing.exitCode(
+      CliKit.run({
+        command: tool,
+        ...(invocation === undefined ? {} : { invocation }),
+        version: "1.2.3",
+        args,
+        layer: Layer.empty,
+      }),
+    );
+
+  it.effect("is readable by a running command", () =>
+    Effect.gen(function* () {
+      expect(yield* runTool(["where"], "npx tool")).toBe(0);
+      expect(yield* Testing.stdout).toEqual(["npx tool"]);
+    }),
+  );
+
+  it.effect("defaults to the root command's name", () =>
+    Effect.gen(function* () {
+      expect(yield* runTool(["where"])).toBe(0);
+      expect(yield* Testing.stdout).toEqual(["tool"]);
+    }),
+  );
+
+  it.effect("replaces the root command's name at the start of each help example", () =>
+    Effect.gen(function* () {
+      expect(yield* runTool(["--help"], "npx tool")).toBe(0);
+      const help = (yield* Testing.stdout).join("\n");
+      expect(help).toContain("npx tool where");
+      expect(help).toContain("toolish where");
+      expect(help).not.toContain("npx toolish");
+    }),
+  );
+
+  it.effect("replaces it in help printed for a command line that doesn't parse", () =>
+    Effect.gen(function* () {
+      expect(yield* runTool(["--bogus"], "npx tool")).toBe(2);
+      expect((yield* Testing.stderr).join("\n")).toContain("npx tool where");
+    }),
+  );
+});
