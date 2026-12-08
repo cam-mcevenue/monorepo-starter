@@ -10,10 +10,11 @@ what every generated repo inherits.
 | --- | --- |
 | `ai-docs/` | agent docs: routers, glossaries, ADRs, and overrides to the shared skills |
 | `apps/*` | deployable applications |
-| `packages/*` | libraries, scope `@repo/*` |
+| `packages/*` | libraries: private ones under `@repo/*`, Public packages under `@camocado/*` |
 | `packages/clikit` | CliKit, the base this repo's CLIs are built on |
 | `packages/repokit` | repokit, the `rk` CLI that manages this repo, and the templates `pkg add` copies |
-| `packages/oxlint-plugin` | this repo's own lint rules, as the `repokit` plugin; `oxlint.config.ts` extends its `recommended` config |
+| `packages/oxlint-plugin` | `@camocado/oxlint`, this repo's own lint rules, as the `repokit` plugin; `oxlint.config.ts` extends its `recommended` config |
+| `packages/release-check` | the release check: the Public packages packed, installed into a throwaway Repo and run from `node_modules`, as a `vp test` suite |
 | `tsconfig.base.json` | the shared compiler rules every project extends by relative path |
 | `scratchpad/` | throwaway playground, outside the conventions |
 

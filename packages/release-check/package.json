@@ -1,0 +1,21 @@
+{
+  "name": "@repo/release-check",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./package.json": "./package.json",
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts",
+    "./internal/*": null,
+    "./index": null,
+    "./*/index": null
+  },
+  "dependencies": {
+    "effect": "catalog:effect"
+  },
+  "devDependencies": {
+    "@effect/platform-node": "catalog:effect",
+    "@effect/vitest": "catalog:effect"
+  }
+}
