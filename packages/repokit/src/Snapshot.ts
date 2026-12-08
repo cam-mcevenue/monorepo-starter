@@ -76,8 +76,10 @@ const packagesWhere = Effect.fnUntraced(function* (
 export const privatePackages = (snapshot: Snapshot) => packagesWhere(snapshot, isPrivate);
 
 /** `packages/<name>` members that `pkg rm` may delete. */
-export const removablePackages = (snapshot: Snapshot) =>
-  Effect.map(
+export const removablePackages = (snapshot: Snapshot) => {
+  const settings = settingsOf(snapshot);
+  return Effect.map(
     packagesWhere(snapshot, () => true),
-    (names) => names.filter((name) => !Settings.isProtected(settingsOf(snapshot), name)),
+    (names) => names.filter((name) => !Settings.isProtected(settings, name)),
   );
+};

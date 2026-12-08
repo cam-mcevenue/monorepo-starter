@@ -86,7 +86,7 @@ export const makePublic = Command.make(
 ).pipe(
   Command.withDescription("Make a private package in packages/ publishable to npm"),
   Options.examples([
-    { args: "widget", description: "Publish under the repo's npm scope" },
+    { args: "widget", description: "Publish under the repo's public scope" },
     {
       args: "widget --public-scope @acme",
       description: "Publish, setting the repo's scope if it has none",

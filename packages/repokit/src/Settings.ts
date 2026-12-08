@@ -1,5 +1,6 @@
 import { Schema } from "effect";
 import * as Message from "@repo/clikit/Message";
+import { type JsonObject, isObject } from "./internal/json.ts";
 
 /**
  * A Repo's settings for repokit: the `"repokit"` block of the root
@@ -60,14 +61,6 @@ export interface Recorded {
   readonly publicScope?: Scope;
 }
 
-/** `Schema.JsonObject`, restated: lint reads that name as the schema value and flags spreads. */
-interface JsonObject {
-  readonly [key: string]: Schema.Json;
-}
-
-const isObject = (value: Schema.Json | undefined): value is JsonObject =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
 /**
  * The root manifest's exact contents with `recorded` added to the block,
  * creating it when missing. Every other key, in the block and around it,
@@ -80,11 +73,11 @@ export const record = (root: JsonObject, recorded: Recorded): JsonObject => {
 };
 
 /** One setting as it reads in the root manifest: `"repokit": { "publicScope": "@acme" }`. */
-export const setting = (key: keyof Settings, value?: string): Message.Message => {
+export const asWritten = (key: keyof Settings, value?: string): Message.Message => {
   const shown = value === undefined ? `"${key}"` : `"${key}": ${JSON.stringify(value)}`;
   return Message.msg`${Message.code(`"${KEY}": { ${shown} }`)}`;
 };
 
-/** One setting and where it lives, for a message read away from the root manifest. */
-export const describe = (key: keyof Settings, value?: string): Message.Message =>
-  Message.msg`${setting(key, value)} in the root ${Message.code("package.json")}`;
+/** One setting as written, and where: for a message read away from the root manifest. */
+export const asWrittenInRoot = (key: keyof Settings, value?: string): Message.Message =>
+  Message.msg`${asWritten(key, value)} in the root ${Message.code("package.json")}`;

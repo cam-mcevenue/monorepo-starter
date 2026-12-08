@@ -1,6 +1,8 @@
 import { Effect, Schema } from "effect";
 import * as RepoError from "./RepoError.ts";
 import * as Settings from "./Settings.ts";
+import * as Json from "./internal/json.ts";
+import type { JsonObject } from "./internal/json.ts";
 
 /**
  * `package.json` as the CLI sees it. A manifest is kept twice: `json` is the
@@ -23,10 +25,7 @@ export const Manifest = Schema.Struct({
 });
 export interface Manifest extends Schema.Schema.Type<typeof Manifest> {}
 
-/** `Schema.JsonObject`, restated: lint reads that name as the schema value and flags spreads. */
-export interface JsonObject {
-  readonly [key: string]: Schema.Json;
-}
+export type { JsonObject } from "./internal/json.ts";
 
 export interface Decoded {
   readonly json: JsonObject;
@@ -53,8 +52,7 @@ export const decodeText = (
     Effect.flatMap((json) => decodeJson(json, path)),
   );
 
-export const isObject = (value: Schema.Json | undefined): value is JsonObject =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
+export const isObject = Json.isObject;
 
 export const serialize = (value: Schema.Json) => `${JSON.stringify(value, null, 2)}\n`;
 

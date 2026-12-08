@@ -24,7 +24,7 @@ export const packageName: Interaction.Text = {
 
 const SCOPE_EXPLAINER = Message.msg`Public packages publish to npm under a scope, such as ${Message.code("@your-org")}.
 This repo has none set yet, so the CLI will add
-  ${Settings.describe("publicScope", "<your answer>")}
+  ${Settings.asWrittenInRoot("publicScope", "<your answer>")}
 and name every public package ${Message.code("<scope>/<name>")}.`;
 
 /**

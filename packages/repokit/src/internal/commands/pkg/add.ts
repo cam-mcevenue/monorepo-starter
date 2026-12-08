@@ -40,7 +40,7 @@ export const add = Command.make(
     ),
     visibility: Flag.Literals("visibility", ["public", "private"]).pipe(
       Flag.withDescription(
-        "public: published to npm, in the repo's npm scope; private: used only inside the repo (the default)",
+        "public: published to npm, in the repo's public scope; private: used only inside the repo (the default)",
       ),
       Flag.withDefault("private"),
     ),

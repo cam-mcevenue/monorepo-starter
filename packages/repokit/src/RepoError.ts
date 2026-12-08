@@ -37,7 +37,7 @@ export class InvalidScope extends CliKitError.usage(
   }),
 ) {
   get text() {
-    return Message.msg`${Message.code(this.input)} is not a valid npm scope — use a lowercase name such as ${Message.code("@your-org")}`;
+    return Message.msg`${Message.code(this.input)} is not a valid scope — use a lowercase name such as ${Message.code("@your-org")}`;
   }
 }
 
@@ -99,7 +99,7 @@ export class ProtectedPackage extends CliKitError.refused(
   }),
 ) {
   get text() {
-    return Message.msg`${Message.path(this.dir)} is protected by ${Settings.describe("protectedPackages")}: take it out of that list first, or delete it by hand`;
+    return Message.msg`${Message.path(this.dir)} is protected by ${Settings.asWrittenInRoot("protectedPackages")}: take it out of that list first, or delete it by hand`;
   }
 }
 
@@ -123,7 +123,7 @@ export class ScopeUnset extends CliKitError.refused(
   Schema.TaggedError<ScopeUnset, { readonly brand: unique symbol }>()("ScopeUnset", {}),
 ) {
   get text() {
-    return Message.msg`Set the public scope first: pass ${Message.code("--public-scope @your-scope")}, or add ${Settings.describe("publicScope", "@your-scope")}`;
+    return Message.msg`Set the public scope first: pass ${Message.code("--public-scope @your-scope")}, or add ${Settings.asWrittenInRoot("publicScope", "@your-scope")}`;
   }
 }
 
@@ -135,7 +135,7 @@ export class ScopeMismatch extends CliKitError.refused(
   }),
 ) {
   get text() {
-    return Message.msg`This repo's public scope is ${Message.code(this.configured)}, not ${Message.code(this.given)}: drop ${Message.code("--public-scope")}, or change ${Settings.describe("publicScope", this.configured)}`;
+    return Message.msg`This repo's public scope is ${Message.code(this.configured)}, not ${Message.code(this.given)}: drop ${Message.code("--public-scope")}, or change ${Settings.asWrittenInRoot("publicScope", this.configured)}`;
   }
 }
 

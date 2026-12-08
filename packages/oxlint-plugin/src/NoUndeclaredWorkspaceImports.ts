@@ -1,6 +1,6 @@
 import * as path from "node:path";
 import { defineRule } from "vite-plus/lint/plugins";
-import { type PackageListing, listingOf, ownerOf, workspaceScopesOf } from "./internal/packages.ts";
+import { type PackageListing, listingOf, ownerOf, repoScopesOf } from "./internal/packages.ts";
 import { everySpecifier } from "./internal/specifiers.ts";
 
 /**
@@ -35,7 +35,7 @@ export const rule = defineRule({
         const dir = path.dirname(context.filename);
         const owner = ownerOf(dir);
         listing = owner === undefined ? undefined : listingOf(owner);
-        scopes = workspaceScopesOf(dir);
+        scopes = repoScopesOf(dir);
       },
       check: (specifier, node) => {
         const scoped = scopedPackageOf(specifier);

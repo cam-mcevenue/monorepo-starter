@@ -85,7 +85,7 @@ const scopesByRoot = new Map<string, ReadonlySet<string>>();
  * `@repo` unless set, and the public scope once set. Outside any Repo, only
  * the default private scope.
  */
-export const workspaceScopesOf = (dir: string): ReadonlySet<string> => {
+export const repoScopesOf = (dir: string): ReadonlySet<string> => {
   const root = rootOf(dir);
   if (root === undefined) return new Set([DEFAULT_PRIVATE_SCOPE]);
   const cached = scopesByRoot.get(root);

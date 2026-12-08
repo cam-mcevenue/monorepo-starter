@@ -34,7 +34,7 @@ export interface Service {
     name: string,
   ) => Effect.Effect<Snapshot.Template, RepoError.UnknownTemplate | CliKitError.FileSystemFailed>;
   /** The Repo's public scope, when one is set. */
-  readonly publicScope: Effect.Effect<string | undefined, LoadError>;
+  readonly publicScope: Effect.Effect<Settings.Scope | undefined, LoadError>;
   /** Private `packages/<name>` members `pkg make-public` may convert. */
   readonly privatePackages: Effect.Effect<ReadonlyArray<string>, LoadError>;
   /** `packages/<name>` members `pkg rm` may delete. */

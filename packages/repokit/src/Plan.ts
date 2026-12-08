@@ -63,7 +63,7 @@ export interface RemovePlan extends Plan, PackageTarget {
   readonly wasPublic: boolean;
 }
 
-export const PUBLIC_SCOPE_UNSET = Message.msg`public packages exist but ${Settings.setting("publicScope")} is not set`;
+export const PUBLIC_SCOPE_UNSET = Message.msg`public packages exist but ${Settings.asWritten("publicScope")} is not set`;
 
 /** Every `<member>/package.json (<field>)` that lists `name`, in any dependency field. */
 const dependentsOf = (
@@ -102,7 +102,7 @@ const privateLeftovers = (member: Snapshot.Member, path: Path.Path): ReadonlyArr
 const outsideScope = (name: string, scope: string): Message.Message => {
   const [own = "", ...rest] = name.split("/");
   const isScoped = own.startsWith("@") && rest.length > 0;
-  const setting = Settings.describe("publicScope", scope);
+  const setting = Settings.asWrittenInRoot("publicScope", scope);
   const renamed = Message.code(`${scope}/${isScoped ? rest.join("/") : name}`);
   return isScoped
     ? Message.msg`public package ${Message.code(name)} has scope ${Message.code(own)}, which does not match ${setting}; rename it to ${renamed}`
@@ -359,7 +359,7 @@ const publish = Effect.fnUntraced(function* (draft: Draft, dir: string, path: Pa
 });
 
 /**
- * Make `packages/<name>` public: rename it into the repo's npm scope in every
+ * Make `packages/<name>` public: rename it into the repo's public scope in every
  * source file and manifest, drop `private`, and sync.
  */
 export interface MakePublicInput {

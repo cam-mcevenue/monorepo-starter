@@ -5,6 +5,7 @@ import { rk } from "@repo/repokit";
 import * as CliKit from "@repo/clikit/CliKit";
 import * as Plan from "@repo/repokit/Plan";
 import * as RepoError from "@repo/repokit/RepoError";
+import * as Settings from "@repo/repokit/Settings";
 import * as Snapshot from "@repo/repokit/Snapshot";
 import * as Repo from "@repo/repokit/Repo";
 import * as Testing from "@repo/clikit/Testing";
@@ -65,7 +66,9 @@ const stub = (
     root,
     templates: Effect.succeed(["pkg-effect"]),
     template: () => Effect.succeed(template),
-    publicScope: Effect.succeed(options.publicScope),
+    publicScope: Effect.succeed(
+      options.publicScope === undefined ? undefined : Settings.Scope.make(options.publicScope),
+    ),
     privatePackages: Effect.succeed([]),
     removablePackages: Effect.succeed(["foo"]),
     planSync: unused,
