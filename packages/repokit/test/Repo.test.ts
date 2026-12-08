@@ -145,6 +145,45 @@ layer(NodeServices.layer)("Repo", (it) => {
     );
   });
 
+  describe("planMakePublic", () => {
+    it.effect("renames in dotfiles and dot-directories, never inside pruned directories", () =>
+      inRepo(
+        {
+          "packages/foo/package.json": { name: "@repo/foo", private: true },
+          "packages/app/src/index.ts": 'import * as Foo from "@repo/foo";\n',
+          "packages/app/.oxlintrc.json": '{ "uses": "@repo/foo" }\n',
+          ".config/settings.json": '{ "uses": "@repo/foo" }\n',
+          "node_modules/cache.json": '{ "uses": "@repo/foo" }\n',
+          "packages/app/node_modules/x.ts": 'import "@repo/foo";\n',
+          "packages/app/dist/index.ts": 'import "@repo/foo";\n',
+          ".git/state.json": '{ "uses": "@repo/foo" }\n',
+        },
+        (repo, root) =>
+          Effect.gen(function* () {
+            const plan = yield* repo.planMakePublic({ name: Model.PackageName.make("foo") });
+            const written = plan.steps.flatMap((step) =>
+              step._tag === "Write" ? [step.path.slice(root.length + 1)] : [],
+            );
+            expect(written).toEqual(
+              expect.arrayContaining([
+                "packages/app/src/index.ts",
+                "packages/app/.oxlintrc.json",
+                ".config/settings.json",
+              ]),
+            );
+            for (const pruned of [
+              "node_modules/cache.json",
+              "packages/app/node_modules/x.ts",
+              "packages/app/dist/index.ts",
+              ".git/state.json",
+            ]) {
+              expect(written).not.toContain(pruned);
+            }
+          }),
+      ),
+    );
+  });
+
   describe("planCreate and apply", () => {
     it.effect("copies the real template, prunes its install, and writes the renamed copy", () =>
       inRepo({}, (repo, root) =>
