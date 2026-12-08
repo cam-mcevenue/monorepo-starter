@@ -12,27 +12,27 @@ catalog:
 
 catalogs:
   effect:
-    "@effect/ai-anthropic": 4.1.4
-    "@effect/ai-openai": 4.1.4
-    "@effect/ai-openai-compat": 4.1.4
-    "@effect/ai-openrouter": 4.1.4
-    "@effect/ai-typesafe": 4.1.4
-    "@effect/opentelemetry": 4.1.4
-    "@effect/platform-node": 4.1.4
-    "@effect/sql-sqlite-node": 4.1.4
-    "@effect/vitest": 4.1.4
-    effect: 4.1.4
+    "@effect/ai-anthropic": 4.2.1
+    "@effect/ai-openai": 4.2.1
+    "@effect/ai-openai-compat": 4.2.1
+    "@effect/ai-openrouter": 4.2.1
+    "@effect/ai-typesafe": 4.2.1
+    "@effect/opentelemetry": 4.2.1
+    "@effect/platform-node": 4.2.1
+    "@effect/sql-sqlite-node": 4.2.1
+    "@effect/vitest": 4.2.1
+    effect: 4.2.1
   infra:
     "@alchemy.run/frontend-frameworks": 2.0.0-beta.85
     "@alchemy.run/cloudflare": 2.0.0-beta.85
     "@alchemy.run/doppler": 2.0.0-beta.85
     alchemy: 2.0.0-beta.85
   tooling:
-    "@effect/tsgo": 0.70.0
-    "@types/node": 26.6.6
-    tsrs: 7.1.0-beta.tsrs3
-    vite: npm:@voidzero-dev/vite-plus-core@8.3.8000
-    vite-plus: 1.7.0
+    "@effect/tsgo": 0.76.0
+    "@types/node": 26.6.11
+    tsrs: 7.1.0-rc.1
+    vite: npm:@voidzero-dev/vite-plus-core@8.4.0
+    vite-plus: 1.9.0
     vitest: 5.1.0
 
 overrides:

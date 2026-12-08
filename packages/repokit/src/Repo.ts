@@ -1,4 +1,4 @@
-import { Context, Duration, Effect, FileSystem, Layer, Path } from "effect";
+import { Context, Duration, Effect, FileSystem, Layer, Path, PathFilter } from "effect";
 import { decodeText } from "./Manifest.ts";
 import * as Rename from "./internal/rename.ts";
 import { BUILD_CONFIG } from "./TsConfig.ts";
@@ -144,11 +144,16 @@ export const make = Effect.fnUntraced(function* (given: string) {
     extensions: ReadonlyArray<string>,
   ) {
     const matching = yield* fs
-      .glob(`**/*.${anyOf(extensions.map((extension) => extension.slice(1)))}`, {
-        root: dir,
-        dot: true,
-        exclude: [`**/${anyOf(prune)}`],
-      })
+      .glob(
+        PathFilter.select(
+          [
+            `**/*.${anyOf(extensions.map((extension) => extension.slice(1)))}`,
+            `!**/${anyOf(prune)}`,
+          ],
+          { dot: true },
+        ),
+        { root: dir },
+      )
       .pipe(CliKitError.fileSystemFailed("read", dir));
     const files = new Map<string, string>();
     for (const file of matching) {
@@ -211,11 +216,13 @@ export const make = Effect.fnUntraced(function* (given: string) {
     const files = yield* collect(dir, Rename.TEMPLATE_PRUNE, Rename.TEMPLATE_EXTENSIONS);
     // The pruned directories themselves, but nothing inside them: `x/**` would include `x`.
     const pruned = yield* fs
-      .glob(`**/${anyOf(Rename.TEMPLATE_PRUNE)}`, {
-        root: dir,
-        dot: true,
-        exclude: [`**/${anyOf(Rename.TEMPLATE_PRUNE)}/**/*`],
-      })
+      .glob(
+        PathFilter.select(
+          [`**/${anyOf(Rename.TEMPLATE_PRUNE)}`, `!**/${anyOf(Rename.TEMPLATE_PRUNE)}/**/*`],
+          { dot: true },
+        ),
+        { root: dir },
+      )
       .pipe(CliKitError.fileSystemFailed("read", dir));
     return { name, dir, files, pruned } satisfies Snapshot.Template;
   });
