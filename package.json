@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "effect-tsgo --tsrs-lint vp check && vpx packages/cli/src/bin.ts repo pkg sync --check",
+    "check": "effect-tsgo --tsrs-lint vp check && rk pkg sync --check",
     "lint": "effect-tsgo --tsrs-lint vp lint",
     "format": "vp fmt",
     "format:check": "vp fmt --check",
@@ -12,6 +12,7 @@
   },
   "devDependencies": {
     "@effect/tsgo": "catalog:tooling",
+    "@repo/repokit": "workspace:*",
     "@types/node": "catalog:tooling",
     "tsrs": "catalog:tooling",
     "vite": "catalog:tooling",

@@ -2,10 +2,14 @@
 
 ## Language
 
-### Dev CLI
+### CLIs
+
+**repokit**:
+The CLI that manages a Repo, built on CliKit and invoked as `rk`.
+_Avoid_: dev CLI, repo CLI
 
 **CliKit**:
-The base every command-line tool in this repo is built on: how a run starts, prints, prompts and fails, whatever its commands do.
+The base a command-line tool is built on: how a run starts, prints, prompts and fails, whatever its commands do.
 _Avoid_: CLI core, framework, CLI base
 
 **Exit kind**:
@@ -13,11 +17,11 @@ Which of four reasons a run ended without success, each with one exit code: `usa
 _Avoid_: error category, error level
 
 **Invocation**:
-The words a person types to start the tool, such as `vpr cli`, which every suggested command begins with.
+The words a person types to start the tool, such as `vpr rk`, which every suggested command begins with.
 _Avoid_: binary name, prefix
 
 **Repo**:
-The repository the dev CLI works in: one root, its packages, and how they depend on each other.
+The repository repokit works in: one root, its packages, and how they depend on each other.
 _Avoid_: workspace, monorepo, project
 
 **Run mode**:

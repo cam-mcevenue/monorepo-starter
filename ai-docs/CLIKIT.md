@@ -2,13 +2,20 @@
 
 How CliKit, the base for this repo's CLIs, applies the general practices in the `typescript-effect` skill's CLI reference, and what it adds on top of Effect. Read that reference first; this page covers only CliKit's own choices. Terms are in [GLOSSARY.md](./GLOSSARY.md).
 
-Designed in issue #12; built by its sub-issues #13–#20.
+Designed in issue #12; built by its sub-issues #13–#20. Made a package of its own in #29.
 
 ## Where it lives
 
-`packages/cli/src/clikit/`: `CliKit`, `CliKitError`, `RunMode`, `Output`, `Message`, `Interaction` and `Process`, with its internals under `clikit/internal/`. It imports nothing outside that folder, so it stays a move away from a package of its own: a `no-restricted-imports` override in the root `oxlint.config.ts` fails `vpr check` on any import that leaves it. The package's `exports` make it importable as `@repo/cli/clikit/<Module>` and block `@repo/cli/clikit/internal/*`.
+`packages/clikit`, the package `@repo/clikit`: `CliKit`, `CliKitError`, `RunMode`, `Output`, `Message`, `Interaction`, `Process` and `Testing`, with its internals under `src/internal/`. It is private for now and shaped as it will be published: `rk pkg make-public clikit` adds the build and `publishConfig`.
 
-`CliKitError` holds only CliKit's own errors. An application's errors live with the domain that raises them, as the dev CLI's do in `repo/RepoError`.
+- **Imports** follow Effect: the root re-exports each module as a namespace (`import { CliKit, Message } from "@repo/clikit"`), and each is also its own path (`@repo/clikit/Message`). `Testing` is only a path, as Effect keeps `effect/testing` out of its root. `"sideEffects": false` lets a bundler drop what a CLI doesn't use. `@repo/clikit/internal/*` is blocked.
+- **Dependencies**: `effect` is a peer at `^4.1.4`, the catalog's version as a floor, so a CLI and CliKit share one Effect. It is not `catalog:`, which pins an exact version and would publish an exact peer. `@effect/platform-node` is an optional peer, for `Testing` only. Both are devDependencies at `catalog:` for CliKit's own tests.
+- **Boundary**: CliKit lists no workspace package, and two rules in the root `lint-plugin.ts` hold every package to that: a relative import never leaves its package, and a `@repo/*` import needs the importer's `package.json` to list it.
+- **Testing** runs a CLI in-process on a described machine and reads its exit code, stdout, stderr and `--json` value. It asserts nothing, so it needs no test runner; output comes through Effect's `TestConsole`, which `@effect/vitest`'s `it.effect` provides.
+
+repokit (`packages/repokit`, `@repo/repokit`) is the CLI built on it: the `rk` bin, the repo model, the `pkg` commands, and the templates and fragments they copy. The root lists it as a devDependency, so pnpm links `rk` and the `rk` task runs it as an install would. It runs from `src/` because the workspace link resolves outside `node_modules`, where Node strips types; a published install would run built JavaScript.
+
+`CliKitError` holds only CliKit's own errors. An application's errors live with the domain that raises them, as repokit's do in `RepoError`.
 
 ## Errors
 
@@ -51,7 +58,7 @@ A defect is always `Unexpected`, exit 3, with the stack on stderr. An interrupti
 
 - Under `--json`, one JSON value on stdout: the result, or the error. No envelope.
 - Text paths render relative to the current directory; JSON paths stay absolute. There is no base-path setting.
-- Every suggested command starts with the **invocation**, one value given to `CliKit.run` (`vpr cli` here), defaulting to the root command's name.
+- Every suggested command starts with the **invocation**, one value given to `CliKit.run` (`vpr rk` here), defaulting to the root command's name.
 
 ## Prompting
 
