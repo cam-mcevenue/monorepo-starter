@@ -221,6 +221,9 @@ importers:
       '@effect/tsgo':
         specifier: catalog:tooling
         version: 0.70.0
+      '@repo/oxlint-plugin':
+        specifier: workspace:*
+        version: link:packages/oxlint-plugin
       '@repo/repokit':
         specifier: workspace:*
         version: link:packages/repokit
@@ -254,6 +257,15 @@ importers:
       effect:
         specifier: catalog:effect
         version: 4.1.4
+
+  packages/oxlint-plugin:
+    devDependencies:
+      '@effect/vitest':
+        specifier: catalog:effect
+        version: 4.1.4(effect@4.1.4)(vitest@5.1.0)
+      vite-plus:
+        specifier: catalog:tooling
+        version: 1.7.0(@types/node@26.6.6)(@vitest/ui@5.1.0)(typescript@7.0.2)
 
   packages/repokit:
     dependencies:

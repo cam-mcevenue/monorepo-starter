@@ -1,0 +1,6 @@
+{
+  "name": "@repo/app",
+  "dependencies": {
+    "@repo/lib": "workspace:*"
+  }
+}

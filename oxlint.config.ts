@@ -14,8 +14,8 @@ export default {
   plugins: ["import"],
   jsPlugins: [
     { name: "vite-plus", specifier: "vite-plus/oxlint-plugin" },
-    // This repo's own rules, in `lint-plugin.ts`.
-    { name: "repo", specifier: "./lint-plugin.ts" },
+    // This repo's own rules, in packages/oxlint-plugin.
+    { name: "repo", specifier: "@repo/oxlint-plugin" },
   ],
   rules: {
     "vite-plus/prefer-vite-plus-imports": "error",

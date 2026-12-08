@@ -12,6 +12,7 @@
   },
   "devDependencies": {
     "@effect/tsgo": "catalog:tooling",
+    "@repo/oxlint-plugin": "workspace:*",
     "@repo/repokit": "workspace:*",
     "@types/node": "catalog:tooling",
     "tsrs": "catalog:tooling",
