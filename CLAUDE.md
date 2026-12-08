@@ -13,7 +13,7 @@ what every generated repo inherits.
 | `packages/*` | libraries, scope `@repo/*` |
 | `packages/clikit` | CliKit, the base this repo's CLIs are built on |
 | `packages/repokit` | repokit, the `rk` CLI that manages this repo, and the templates `pkg add` copies |
-| `packages/oxlint-plugin` | this repo's own lint rules, loaded by `oxlint.config.ts` as the `repo` plugin |
+| `packages/oxlint-plugin` | this repo's own lint rules, as the `repokit` plugin; `oxlint.config.ts` extends its `recommended` config |
 | `tsconfig.base.json` | the shared compiler rules every project extends by relative path |
 | `scratchpad/` | throwaway playground, outside the conventions |
 

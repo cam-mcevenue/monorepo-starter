@@ -1,13 +1,21 @@
 import { describe, expect, it } from "@effect/vitest";
-import plugin from "@repo/oxlint-plugin";
+import plugin, { recommended } from "@repo/oxlint-plugin";
 
-describe("the repo plugin", () => {
-  it("is named repo and carries both rules", () => {
-    expect(plugin.meta?.name).toBe("repo");
-    expect(Object.keys(plugin.rules).sort()).toEqual([
-      "no-relative-package-imports",
-      "no-undeclared-workspace-imports",
-    ]);
+const RULES = ["no-relative-package-imports", "no-undeclared-workspace-imports"];
+
+describe("the repokit plugin", () => {
+  it("is named repokit and carries both rules", () => {
+    expect(plugin.meta?.name).toBe("repokit");
+    expect(Object.keys(plugin.rules).sort()).toEqual(RULES);
+  });
+
+  it("recommended loads this package as repokit and turns both rules on", () => {
+    // An empty list, so extending it never changes which built-in plugins a Repo has on.
+    expect(recommended.plugins).toEqual([]);
+    expect(recommended.jsPlugins).toEqual([{ name: "repokit", specifier: "@repo/oxlint-plugin" }]);
+    expect(recommended.rules).toEqual(
+      Object.fromEntries(RULES.map((rule) => [`repokit/${rule}`, "error"])),
+    );
   });
 });
 

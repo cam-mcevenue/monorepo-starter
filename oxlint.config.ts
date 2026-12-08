@@ -1,4 +1,5 @@
 import { recommended } from "@effect/tsgo/oxlint-presets";
+import { recommended as repokit } from "@repo/oxlint-plugin";
 import type { OxlintConfig } from "vite-plus/lint";
 
 /**
@@ -9,24 +10,17 @@ import type { OxlintConfig } from "vite-plus/lint";
  * `effect-tsgo --tsrs-lint oxlint --lsp`.
  */
 export default {
-  extends: [recommended],
+  // repokit's rules keep packages apart: see packages/oxlint-plugin.
+  extends: [recommended, repokit],
   // Added to the preset's own plugins, which it keeps.
   plugins: ["import"],
-  jsPlugins: [
-    { name: "vite-plus", specifier: "vite-plus/oxlint-plugin" },
-    // This repo's own rules, in packages/oxlint-plugin.
-    { name: "repo", specifier: "@repo/oxlint-plugin" },
-  ],
+  jsPlugins: [{ name: "vite-plus", specifier: "vite-plus/oxlint-plugin" }],
   rules: {
     "vite-plus/prefer-vite-plus-imports": "error",
     // Owned here rather than in tsconfig: this is what Oxlint reads.
     "effecttsgo/effect-fn-opportunity": "error",
     // Modules never import each other in a cycle, inside a package or across packages.
     "import/no-cycle": "error",
-    // A relative import never leaves its package: packages reach each other by name.
-    "repo/no-relative-package-imports": "error",
-    // A workspace package is imported only by a package whose package.json lists it.
-    "repo/no-undeclared-workspace-imports": "error",
   },
   overrides: [
     {
