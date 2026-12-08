@@ -3,7 +3,7 @@ packages:
   - apps/*
   - packages/*
   # Templates are workspace members so `vp check`/`lint`/`test` keep them valid.
-  - packages/cli/templates/*
+  - packages/repokit/templates/*
   - scratchpad
 
 catalogMode: prefer

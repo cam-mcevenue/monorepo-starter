@@ -11,7 +11,9 @@ what every generated repo inherits.
 | `ai-docs/` | agent docs: routers, glossaries, ADRs, and overrides to the shared skills |
 | `apps/*` | deployable applications |
 | `packages/*` | libraries, scope `@repo/*` |
-| `packages/cli` | the dev CLI, and the templates `pkg add` copies |
+| `packages/clikit` | CliKit, the base this repo's CLIs are built on |
+| `packages/repokit` | repokit, the `rk` CLI that manages this repo, and the templates `pkg add` copies |
+| `packages/oxlint-plugin` | this repo's own lint rules, loaded by `oxlint.config.ts` as the `repo` plugin |
 | `tsconfig.base.json` | the shared compiler rules every project extends by relative path |
 | `scratchpad/` | throwaway playground, outside the conventions |
 

@@ -1,0 +1,6 @@
+{
+  "name": "@repo/other",
+  "devDependencies": {
+    "@repo/lib": "workspace:*"
+  }
+}

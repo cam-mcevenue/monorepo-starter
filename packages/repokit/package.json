@@ -1,0 +1,25 @@
+{
+  "name": "@repo/repokit",
+  "version": "0.0.0",
+  "private": true,
+  "bin": {
+    "rk": "./src/bin.ts"
+  },
+  "type": "module",
+  "exports": {
+    "./package.json": "./package.json",
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts",
+    "./internal/*": null,
+    "./index": null,
+    "./*/index": null
+  },
+  "dependencies": {
+    "@effect/platform-node": "catalog:effect",
+    "@repo/clikit": "workspace:*",
+    "effect": "catalog:effect"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:effect"
+  }
+}
