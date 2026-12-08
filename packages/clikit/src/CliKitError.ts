@@ -11,9 +11,10 @@ import * as Message from "./Message.ts";
  * `Schema.TaggedError` exits 1 with its own `message`. A wrapper is shorthand
  * for a CLI-owned error that wants a styled sentence or another kind: it sets
  * the code and `kind`, makes `message` the plain sentence, and requires
- * `text`, so an error without a sentence fails to compile. `text` takes
- * `override`: a mixin's declaration can't keep it abstract, so from the
- * published package it's a concrete member `noImplicitOverride` guards.
+ * `text`: compiled from source, an error without a sentence fails to compile.
+ * `text` takes `override`: a mixin's declaration can't keep it abstract, so
+ * from the published package it's a concrete member, which
+ * `noImplicitOverride` guards, and leaving it out compiles there.
  *
  * ```ts
  * class AlreadyExists extends CliKitError.refused(

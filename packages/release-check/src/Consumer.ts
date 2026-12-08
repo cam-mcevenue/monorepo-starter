@@ -14,7 +14,7 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 /**
  * A Repo that installs this Repo's Public packages the way another Repo
  * would: built, packed with pnpm, and installed from the tarballs into a
- * throwaway Repo outside this workspace, laid out as repokit expects. Inside
+ * throwaway Repo outside this Repo, laid out as repokit expects. Inside
  * this Repo every package runs from source through workspace links; only here
  * do they run from `node_modules`, where Node won't strip types.
  *
@@ -63,6 +63,7 @@ const CONSUMER_SCOPE = "@acme";
 /** The fields of a member's manifest this reads. */
 const Manifest = Schema.Struct({
   name: Schema.String,
+  version: Schema.String,
   private: Schema.optional(Schema.Boolean),
 });
 const decodeManifest = Schema.decodeUnknownEffect(Schema.fromJsonString(Manifest));
@@ -76,9 +77,20 @@ interface Public {
 const collect = (stream: Stream.Stream<Uint8Array, PlatformError.PlatformError>) =>
   stream.pipe(Stream.decodeText(), Stream.mkString);
 
-/** Run `command` to its end, collecting its output whatever its exit code. */
-const ran = Effect.fnUntraced(function* (command: ChildProcess.Command, step: string) {
+/** A process to run in `cwd`. */
+interface Invocation {
+  readonly cwd: string;
+  readonly command: string;
+  readonly args: ReadonlyArray<string>;
+}
+
+const labelOf = (invocation: Invocation) => [invocation.command, ...invocation.args].join(" ");
+
+/** Run a process to its end, collecting its output whatever its exit code. */
+const ran = Effect.fnUntraced(function* (invocation: Invocation) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const step = labelOf(invocation);
+  const command = ChildProcess.make(invocation.command, invocation.args, { cwd: invocation.cwd });
   return yield* Effect.scoped(
     Effect.gen(function* () {
       const handle = yield* spawner.spawn(command);
@@ -92,19 +104,11 @@ const ran = Effect.fnUntraced(function* (command: ChildProcess.Command, step: st
 });
 
 /** Run one setup step, failing with its output when it exits non-zero. */
-const run = Effect.fnUntraced(function* (options: {
-  readonly cwd: string;
-  readonly command: string;
-  readonly args: ReadonlyArray<string>;
-}) {
-  const step = [options.command, ...options.args].join(" ");
-  const result = yield* ran(
-    ChildProcess.make(options.command, options.args, { cwd: options.cwd }),
-    step,
-  );
+const run = Effect.fnUntraced(function* (invocation: Invocation) {
+  const result = yield* ran(invocation);
   if (result.exitCode !== 0) {
     return yield* new StepFailed({
-      step,
+      step: labelOf(invocation),
       exitCode: result.exitCode,
       output: `${result.stdout}${result.stderr}`,
     });
@@ -204,10 +208,6 @@ const layoutFiles = (options: {
 /** This Repo's root: this module is at `packages/release-check/src`. */
 const repoRoot = (path: Path.Path) => path.resolve(import.meta.dirname, "../../..");
 
-const decodeVersion = Schema.decodeUnknownEffect(
-  Schema.fromJsonString(Schema.Struct({ version: Schema.String })),
-);
-
 export const make = Effect.gen(function* () {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const fs = yield* FileSystem.FileSystem;
@@ -224,7 +224,7 @@ export const make = Effect.gen(function* () {
 
   // The throwaway Repo's catalog pins the effect this Repo runs on.
   const effectManifest = createRequire(import.meta.url).resolve("effect/package.json");
-  const effectVersion = (yield* decodeVersion(yield* fs.readFileString(effectManifest))).version;
+  const effectVersion = (yield* decodeManifest(yield* fs.readFileString(effectManifest))).version;
 
   const consumer = yield* fs.makeTempDirectoryScoped({ prefix: "release-check-repo-" });
   for (const [file, contents] of Object.entries(layoutFiles({ tarballs, effectVersion }))) {
@@ -238,12 +238,11 @@ export const make = Effect.gen(function* () {
   return Consumer.of({
     root: consumer,
     packages: packages.map((pkg) => pkg.name),
-    rk: (args) =>
-      Effect.provideService(
-        ran(ChildProcess.make(bin, args, { cwd: consumer }), ["rk", ...args].join(" ")),
-        ChildProcessSpawner.ChildProcessSpawner,
-        spawner,
-      ),
+    rk: Effect.fn("Consumer.rk")(function* (args: ReadonlyArray<string>) {
+      return yield* ran({ cwd: consumer, command: bin, args }).pipe(
+        Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+      );
+    }),
   });
 });
 
