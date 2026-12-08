@@ -32,6 +32,14 @@ _Avoid_: workspace scope, internal scope
 The npm scope a Repo's public packages publish under, set the first time a package goes public.
 _Avoid_: npm scope, publish scope
 
+**Public package**:
+A package in `packages/` published to npm under the Public scope, so other Repos can install it.
+_Avoid_: published package, external package
+
+**Release**:
+One new version of every Public package, staged on npm by CI and live only once the operator approves it.
+_Avoid_: publish, deploy
+
 **Protected package**:
 A package the Repo's settings name so that `pkg rm` refuses it, whether or not anything depends on it.
 _Avoid_: reserved package, locked package
