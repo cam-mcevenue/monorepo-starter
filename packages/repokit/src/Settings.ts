@@ -4,10 +4,12 @@ import { type JsonObject, isObject } from "./internal/json.ts";
 
 /**
  * A Repo's settings for repokit: the `"repokit"` block of the root
- * `package.json`, which npm and pnpm ignore. This module owns their shape,
- * their defaults, how they are recorded, and how messages name them.
- * Nothing else reads or writes the key, so the settings could move to a
- * file of their own by changing this module alone.
+ * `package.json`, which npm and pnpm ignore. This module owns what the
+ * settings are: the key, their shape, their defaults, how a recorded value
+ * merges into the block, and how messages name them. When they are read and
+ * written belongs to the rest of the pipeline: `Manifest` decodes the block
+ * with the root manifest, `Snapshot.settingsOf` hands it out, and the planner
+ * records values as plan steps, so `--dry-run` and `apply` cover them too.
  *
  * - `privateScope`: the scope private packages are named under, `@repo`
  *   when unset.
