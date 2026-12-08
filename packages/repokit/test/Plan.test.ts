@@ -61,6 +61,7 @@ const snapshot = (...members: ReadonlyArray<Snapshot.Member>): Snapshot.Snapshot
       files: ["src/**/*.ts", "dist/**/*.js"],
       scripts: { build: "tsrs -b tsconfig.build.json" },
       publishConfig: { access: "public" },
+      engines: { node: ">=26" },
     },
   },
 });
@@ -151,6 +152,29 @@ describe("Plan.sync", () => {
     });
   });
 
+  it("derives publishConfig.bin from a bin string or map, and none without a bin", () => {
+    const asString = snapshot(publicPackage("packages/foo", { bin: "./src/bin.ts" }));
+    expect(editedManifest(asString, "packages/foo")?.publishConfig.bin).toBe("./dist/bin.js");
+
+    const asMap = snapshot(
+      publicPackage("packages/foo", { bin: { foo: "./src/bin.ts", "foo-x": "./src/x/run.ts" } }),
+    );
+    expect(editedManifest(asMap, "packages/foo")?.publishConfig.bin).toEqual({
+      foo: "./dist/bin.js",
+      "foo-x": "./dist/x/run.js",
+    });
+
+    const none = snapshot(publicPackage("packages/foo"));
+    expect(editedManifest(none, "packages/foo")?.publishConfig).not.toHaveProperty("bin");
+  });
+
+  it("drops a publishConfig.bin left behind once the bin is gone", () => {
+    const stale = snapshot(
+      publicPackage("packages/foo", { publishConfig: { access: "public", bin: "./dist/bin.js" } }),
+    );
+    expect(editedManifest(stale, "packages/foo")?.publishConfig).not.toHaveProperty("bin");
+  });
+
   it("adds a missing ./package.json export, first, to both maps", () => {
     const snap = snapshot(publicPackage("packages/foo", { exports: { ".": "./src/index.ts" } }));
     const manifest = editedManifest(snap, "packages/foo");
@@ -182,7 +206,9 @@ describe("Plan.sync", () => {
   });
 
   it("ignores key order, since the formatter sorts package.json", () => {
-    const stale = snapshot(publicPackage("packages/foo", { exports: { ".": "./src/index.ts" } }));
+    const stale = snapshot(
+      publicPackage("packages/foo", { bin: "./src/bin.ts", exports: { ".": "./src/index.ts" } }),
+    );
     const synced = editedManifest(stale, "packages/foo");
     const reversed = (value: unknown): unknown =>
       value !== null && typeof value === "object" && !Array.isArray(value)
@@ -398,6 +424,7 @@ layer(Path.layer)("Plan.makePublic", (it) => {
       expect(manifest.name).toBe("@acme/foo");
       expect(manifest.private).toBeUndefined();
       expect(manifest.publishConfig.access).toBe("public");
+      expect(manifest.engines).toEqual({ node: ">=26" });
       expect(written(plan, "packages/foo/tsconfig.build.json")).toBeDefined();
       expect(written(plan, "packages/foo/test/index.test.ts")).toContain('from "@acme/foo"');
       expect(Object.keys(writtenJson(plan, "packages/app/package.json").dependencies)).toEqual([
@@ -410,6 +437,35 @@ layer(Path.layer)("Plan.makePublic", (it) => {
       // One write per file, even where the rename and the sync both touched it.
       const paths = plan.steps.map((step) => (step._tag === "Write" ? step.path : ""));
       expect(new Set(paths).size).toBe(paths.length);
+    }),
+  );
+
+  it.effect("points bin into dist, and a later sync keeps it and extra files", () =>
+    Effect.gen(function* () {
+      const { snapshot: snap, sources } = repoOf({
+        "packages/foo/package.json": {
+          name: "@repo/foo",
+          private: true,
+          bin: { foo: "./src/bin.ts" },
+          files: ["AGENTS.md"],
+        },
+      });
+
+      const plan = yield* Plan.makePublic({ snapshot: snap, sources: sources, name: name("foo") });
+
+      const manifest = writtenJson(plan, "packages/foo/package.json");
+      expect(manifest.bin).toEqual({ foo: "./src/bin.ts" });
+      expect(manifest.publishConfig.bin).toEqual({ foo: "./dist/bin.js" });
+      expect(manifest.files).toContain("AGENTS.md");
+      const after = snapshot(
+        member(
+          "packages/foo",
+          "package",
+          manifest,
+          written(plan, "packages/foo/tsconfig.build.json"),
+        ),
+      );
+      expect(run(Plan.sync(after))).toEqual({ steps: [], findings: [] });
     }),
   );
 

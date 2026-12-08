@@ -200,6 +200,7 @@ layer(NodeServices.layer)("Repo", (it) => {
           const manifest = JSON.parse(yield* read(root, "packages/widget/package.json"));
           expect(manifest.name).toBe("@acme/widget");
           expect(manifest.publishConfig.exports["."]).toBe("./dist/index.js");
+          expect(manifest.engines).toEqual({ node: ">=26" });
           expect(yield* exists(root, "packages/widget/node_modules")).toBe(false);
           expect(yield* exists(root, "packages/widget/tsconfig.build.json")).toBe(true);
           expect(yield* read(root, "packages/widget/test/Greeter.test.ts")).toContain(

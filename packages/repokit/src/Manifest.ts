@@ -115,15 +115,24 @@ const mergeFragment = (target: JsonObject, fragment: JsonObject, atRoot: boolean
   return merged;
 };
 
-/** Everything a public manifest must carry: the fragment, and exports mapped to dist. */
+/**
+ * Everything a public manifest must carry: the fragment, and `exports` and
+ * `bin` mapped to dist. A `publishConfig.bin` is derived, so it goes when `bin` does.
+ */
 export const withPublishFields = (json: JsonObject, fragment: JsonObject): JsonObject => {
   const merged = mergeFragment(json, fragment, true);
   const exports = withManifestExport(merged["exports"]);
+  const bin = merged["bin"];
   const existing = merged["publishConfig"];
-  const publishConfig: JsonObject = isObject(existing) ? existing : {};
+  // Assigning over the existing object keeps each key where it was, so sync sees no drift.
+  const derived: JsonObject = {
+    ...(isObject(existing) ? existing : {}),
+    exports: toPublished(exports),
+  };
+  const { bin: _stale, ...withoutBin } = derived;
   return {
     ...merged,
     exports,
-    publishConfig: { ...publishConfig, exports: toPublished(exports) },
+    publishConfig: bin === undefined ? withoutBin : { ...derived, bin: toPublished(bin) },
   };
 };
