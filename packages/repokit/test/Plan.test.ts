@@ -6,6 +6,7 @@ import * as Manifest from "@repo/repokit/Manifest";
 import * as Message from "@repo/clikit/Message";
 import * as Model from "@repo/repokit/Model";
 import * as Plan from "@repo/repokit/Plan";
+import * as Settings from "@repo/repokit/Settings";
 import * as Snapshot from "@repo/repokit/Snapshot";
 
 /**
@@ -49,7 +50,7 @@ const snapshot = (...members: ReadonlyArray<Snapshot.Member>): Snapshot.Snapshot
     member(
       "",
       "root",
-      { name: "monorepo", private: true, monorepoSettings: { npmScope: "@acme" } },
+      { name: "monorepo", private: true, repokit: { publicScope: "@acme" } },
       undefined,
     ),
     ...members,
@@ -114,11 +115,7 @@ describe("Plan.sync", () => {
     const snap: Snapshot.Snapshot = {
       root,
       members: [
-        at(
-          "",
-          { name: "monorepo", private: true, monorepoSettings: { npmScope: "@acme" } },
-          "root",
-        ),
+        at("", { name: "monorepo", private: true, repokit: { publicScope: "@acme" } }, "root"),
         at("packages\\foo", { name: "@acme/foo", dependencies: { "@acme/bar": "workspace:*" } }),
         at("packages\\bar", { name: "@acme/bar" }),
       ],
@@ -295,16 +292,16 @@ describe("Plan.sync", () => {
       {
         path: "packages/foo/package.json",
         problem:
-          'public package @acm/foo has scope @acm, which does not match "monorepoSettings": { "npmScope": "@acme" } in the root package.json; rename it to @acme/foo',
+          'public package @acm/foo has scope @acm, which does not match "repokit": { "publicScope": "@acme" } in the root package.json; rename it to @acme/foo',
         fixable: false,
       },
     ]);
     expect(findingFor("foo")[0]?.problem).toBe(
-      'public package foo has no scope, but "monorepoSettings": { "npmScope": "@acme" } in the root package.json sets one; rename it to @acme/foo',
+      'public package foo has no scope, but "repokit": { "publicScope": "@acme" } in the root package.json sets one; rename it to @acme/foo',
     );
   });
 
-  it("asks for monorepoSettings.npmScope only once a public package exists", () => {
+  it("asks for repokit.publicScope only once a public package exists", () => {
     const unscoped = (...members: ReadonlyArray<Snapshot.Member>): Snapshot.Snapshot => {
       const base = snapshot(...members);
       return {
@@ -325,7 +322,7 @@ describe("Plan.sync", () => {
     expect(findingsOf(unscoped(synced))).toEqual([
       {
         path: "package.json",
-        problem: 'public packages exist but "monorepoSettings": { "npmScope" } is not set',
+        problem: 'public packages exist but "repokit": { "publicScope" } is not set',
         fixable: false,
       },
     ]);
@@ -342,7 +339,7 @@ const repoOf = (
   root: Manifest.JsonObject = {
     name: "monorepo",
     private: true,
-    monorepoSettings: { npmScope: "@acme" },
+    repokit: { publicScope: "@acme" },
   },
 ) => {
   const all: Record<string, Manifest.JsonObject | string> = { "package.json": root, ...files };
@@ -585,18 +582,31 @@ layer(Path.layer)("Plan.remove", (it) => {
     }),
   );
 
-  it.effect("refuses repokit and CliKit, and a directory that is not a member", () =>
+  it.effect("refuses a package the Repo's settings protect, whatever depends on it", () =>
     Effect.gen(function* () {
-      const { snapshot: snap } = repoOf({});
-      for (const protectedName of ["repokit", "clikit"]) {
-        expect(
-          (yield* Effect.flip(Plan.remove({ snapshot: snap, name: name(protectedName) })))._tag,
-        ).toBe("ProtectedPackage");
-      }
-      expect((yield* Effect.flip(Plan.remove({ snapshot: snap, name: name("ghost") })))._tag).toBe(
-        "PackageNotFound",
+      const { snapshot: snap } = repoOf(
+        { "packages/kit/package.json": { name: "@repo/kit", private: true } },
+        { name: "monorepo", private: true, repokit: { protectedPackages: ["kit"] } },
       );
+      const error = yield* Effect.flip(Plan.remove({ snapshot: snap, name: name("kit") }));
+      expect(error._tag).toBe("ProtectedPackage");
+      expect(error.message).toContain('"repokit": { "protectedPackages" }');
     }),
+  );
+
+  it.effect(
+    "protects nothing the settings don't name, and refuses a directory that is not a member",
+    () =>
+      Effect.gen(function* () {
+        const { snapshot: snap } = repoOf({
+          "packages/kit/package.json": { name: "@repo/kit", private: true },
+        });
+        const plan = yield* Plan.remove({ snapshot: snap, name: name("kit") });
+        expect(plan.packageName).toBe("@repo/kit");
+        expect(
+          (yield* Effect.flip(Plan.remove({ snapshot: snap, name: name("ghost") })))._tag,
+        ).toBe("PackageNotFound");
+      }),
   );
 });
 
@@ -606,7 +616,7 @@ layer(Path.layer)("a scope given for a repo that has none", (it) => {
     private: true,
     scripts: { x: "@repo/foo" },
   };
-  const scope = Model.NpmScope.make("@given");
+  const scope = Settings.Scope.make("@given");
 
   it.effect("make-public records it in the root manifest, which the rename then keeps", () =>
     Effect.gen(function* () {
@@ -626,7 +636,7 @@ layer(Path.layer)("a scope given for a repo that has none", (it) => {
         name: "monorepo",
         private: true,
         scripts: { x: "@given/foo" },
-        monorepoSettings: { npmScope: "@given" },
+        repokit: { publicScope: "@given" },
       });
     }),
   );
@@ -648,7 +658,7 @@ layer(Path.layer)("a scope given for a repo that has none", (it) => {
         scope,
       });
       expect(plan.packageName).toBe("@given/widget");
-      expect(writtenJson(plan, "package.json").monorepoSettings).toEqual({ npmScope: "@given" });
+      expect(writtenJson(plan, "package.json").repokit).toEqual({ publicScope: "@given" });
     }),
   );
 
@@ -661,6 +671,50 @@ layer(Path.layer)("a scope given for a repo that has none", (it) => {
         Plan.makePublic({ snapshot: snap, sources: sources, name: name("foo"), scope }),
       );
       expect(error).toMatchObject({ _tag: "ScopeMismatch", configured: "@acme", given: "@given" });
+    }),
+  );
+});
+
+layer(Path.layer)("the private scope", (it) => {
+  const template: Snapshot.Template = {
+    name: "pkg-lib",
+    dir: "/repo/packages/repokit/templates/pkg-lib",
+    files: new Map([["package.json", '{ "name": "@repo/template", "private": true }']]),
+    pruned: [],
+  };
+  const createPrivate = (root: Manifest.JsonObject) =>
+    Plan.create({
+      snapshot: repoOf({}, root).snapshot,
+      template,
+      name: name("widget"),
+      visibility: "private",
+    });
+
+  it.effect("is @repo when unset, and add records it, keeping the root's other keys", () =>
+    Effect.gen(function* () {
+      const plan = yield* createPrivate({
+        name: "monorepo",
+        private: true,
+        repokit: { publicScope: "@acme" },
+      });
+      expect(plan.packageName).toBe("@repo/widget");
+      expect(writtenJson(plan, "package.json")).toEqual({
+        name: "monorepo",
+        private: true,
+        repokit: { publicScope: "@acme", privateScope: "@repo" },
+      });
+    }),
+  );
+
+  it.effect("names a new package from the settings, writing nothing to the root", () =>
+    Effect.gen(function* () {
+      const plan = yield* createPrivate({
+        name: "monorepo",
+        private: true,
+        repokit: { privateScope: "@internal" },
+      });
+      expect(plan.packageName).toBe("@internal/widget");
+      expect(written(plan, "package.json")).toBeUndefined();
     }),
   );
 });

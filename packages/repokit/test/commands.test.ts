@@ -5,6 +5,7 @@ import { rk } from "@repo/repokit";
 import * as CliKit from "@repo/clikit/CliKit";
 import * as Plan from "@repo/repokit/Plan";
 import * as RepoError from "@repo/repokit/RepoError";
+import * as Settings from "@repo/repokit/Settings";
 import * as Snapshot from "@repo/repokit/Snapshot";
 import * as Repo from "@repo/repokit/Repo";
 import * as Testing from "@repo/clikit/Testing";
@@ -51,7 +52,7 @@ const createPlan: Plan.CreatePlan = {
 
 const stub = (
   options: {
-    readonly npmScope?: string;
+    readonly publicScope?: string;
     /** Replaces the matching methods of the stub. */
     readonly overrides?: Partial<Repo.Service>;
   } = {},
@@ -65,7 +66,9 @@ const stub = (
     root,
     templates: Effect.succeed(["pkg-effect"]),
     template: () => Effect.succeed(template),
-    npmScope: Effect.succeed(options.npmScope),
+    publicScope: Effect.succeed(
+      options.publicScope === undefined ? undefined : Settings.Scope.make(options.publicScope),
+    ),
     privatePackages: Effect.succeed([]),
     removablePackages: Effect.succeed(["foo"]),
     planSync: unused,
@@ -351,31 +354,31 @@ describe("pkg add --visibility public", () => {
     "--no-install",
   ];
 
-  it.effect("in a repo with no scope and no terminal, refuses naming --npm-scope", () =>
+  it.effect("in a repo with no scope and no terminal, refuses naming --public-scope", () =>
     Effect.gen(function* () {
       const { scopes, repo } = stub();
       expect(yield* run(repo, [...args, "--json"])).toBe(2);
       expect(yield* Testing.json).toMatchObject({
         _tag: "MissingInput",
-        flags: ["--npm-scope"],
+        flags: ["--public-scope"],
         usage:
-          "vpr rk pkg add widget --template pkg-effect --visibility public --no-install --json --npm-scope <scope>",
+          "vpr rk pkg add widget --template pkg-effect --visibility public --no-install --json --public-scope <scope>",
       });
       expect(scopes).toEqual([]);
     }),
   );
 
-  it.effect("--npm-scope is decoded, adding the @ when it was left off", () =>
+  it.effect("--public-scope is decoded, adding the @ when it was left off", () =>
     Effect.gen(function* () {
       const { scopes, repo } = stub();
-      expect(yield* run(repo, [...args, "--npm-scope", "acme"])).toBe(0);
+      expect(yield* run(repo, [...args, "--public-scope", "acme"])).toBe(0);
       expect(scopes).toEqual(["@acme"]);
     }),
   );
 
   it.effect("in a repo with a scope, asks nothing and leaves it to the repo's", () =>
     Effect.gen(function* () {
-      const { scopes, repo } = stub({ npmScope: "@acme" });
+      const { scopes, repo } = stub({ publicScope: "@acme" });
       expect(yield* run(repo, args)).toBe(0);
       expect(scopes).toEqual([undefined]);
     }),
@@ -393,7 +396,7 @@ describe("pkg make-public", () => {
   it.effect("reports the rename, as text on stdout", () =>
     Effect.gen(function* () {
       const { applied, installs, repo } = stub({
-        npmScope: "@acme",
+        publicScope: "@acme",
         overrides: { planMakePublic: () => Effect.succeed(madePublic) },
       });
       expect(yield* run(repo, ["pkg", "make-public", "foo"])).toBe(0);
@@ -406,7 +409,7 @@ describe("pkg make-public", () => {
   it.effect("reports the rename, as JSON", () =>
     Effect.gen(function* () {
       const { repo } = stub({
-        npmScope: "@acme",
+        publicScope: "@acme",
         overrides: { planMakePublic: () => Effect.succeed(madePublic) },
       });
       expect(yield* run(repo, ["pkg", "make-public", "foo", "--no-install", "--json"])).toBe(0);
@@ -424,7 +427,7 @@ describe("pkg make-public", () => {
   it.effect("on a package that is already public, succeeds and changes nothing", () =>
     Effect.gen(function* () {
       const { applied, installs, repo } = stub({
-        npmScope: "@acme",
+        publicScope: "@acme",
         overrides: {
           planMakePublic: () =>
             Effect.fail(new RepoError.RefusedAlreadyPublic({ dir: "/repo/packages/foo" })),
@@ -440,7 +443,7 @@ describe("pkg make-public", () => {
   it.effect("already public, under --json, is its own result", () =>
     Effect.gen(function* () {
       const { repo } = stub({
-        npmScope: "@acme",
+        publicScope: "@acme",
         overrides: {
           planMakePublic: () =>
             Effect.fail(new RepoError.RefusedAlreadyPublic({ dir: "/repo/packages/foo" })),
@@ -470,7 +473,7 @@ describe("pkg make-public", () => {
     }),
   );
 
-  it.effect("in a repo with no scope and no terminal, refuses naming --npm-scope", () =>
+  it.effect("in a repo with no scope and no terminal, refuses naming --public-scope", () =>
     Effect.gen(function* () {
       const { repo } = stub({
         overrides: {
@@ -481,8 +484,8 @@ describe("pkg make-public", () => {
       expect(yield* run(repo, ["pkg", "make-public", "foo", "--dry-run", "--json"])).toBe(2);
       expect(yield* Testing.json).toMatchObject({
         _tag: "MissingInput",
-        flags: ["--npm-scope"],
-        usage: "vpr rk pkg make-public foo --dry-run --json --npm-scope <scope>",
+        flags: ["--public-scope"],
+        usage: "vpr rk pkg make-public foo --dry-run --json --public-scope <scope>",
       });
     }),
   );
@@ -490,7 +493,7 @@ describe("pkg make-public", () => {
   it.effect("of a package that does not exist, fails listing the private packages", () =>
     Effect.gen(function* () {
       const { repo } = stub({
-        npmScope: "@acme",
+        publicScope: "@acme",
         overrides: {
           privatePackages: Effect.succeed(["bar"]),
           planMakePublic: () =>
@@ -508,7 +511,7 @@ describe("pkg make-public", () => {
   it.effect("a missing root manifest is not reported with a package list", () =>
     Effect.gen(function* () {
       const { repo } = stub({
-        npmScope: "@acme",
+        publicScope: "@acme",
         overrides: {
           planMakePublic: () =>
             Effect.fail(new RepoError.PackageNotFound({ dir: "/repo/package.json" })),

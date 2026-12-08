@@ -23,10 +23,10 @@ export const installFlag = Flag.Boolean("install").pipe(
 );
 
 /** Asked for only when a package goes public in a repo with no scope, so not prompted. */
-export const npmScopeFlag = Flag.String("npm-scope").pipe(
+export const publicScopeFlag = Flag.String("public-scope").pipe(
   Flag.withMetavar("scope"),
   Flag.withDescription(
-    "npm scope for public packages, recorded in the root package.json when the repo has none yet",
+    "Scope public packages publish under, recorded in the repo's settings when it has none yet",
   ),
   Flag.optional,
 );

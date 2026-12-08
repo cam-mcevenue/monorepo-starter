@@ -10,10 +10,12 @@ Designed in issue #12; built by its sub-issues #13–#20. Made a package of its 
 
 - **Imports** follow Effect: the root re-exports each module as a namespace (`import { CliKit, Message } from "@repo/clikit"`), and each is also its own path (`@repo/clikit/Message`). `Testing` is only a path, as Effect keeps `effect/testing` out of its root. `"sideEffects": false` lets a bundler drop what a CLI doesn't use. `@repo/clikit/internal/*` is blocked.
 - **Dependencies**: `effect` is a peer at `^4.1.4`, the catalog's version as a floor, so a CLI and CliKit share one Effect. It is not `catalog:`, which pins an exact version and would publish an exact peer. `@effect/platform-node` is an optional peer, for `Testing` only. Both are devDependencies at `catalog:` for CliKit's own tests.
-- **Boundary**: CliKit lists no workspace package, and two rules in `@repo/oxlint-plugin` (`packages/oxlint-plugin`) hold every package to that: a relative import never leaves its package, and a `@repo/*` import needs the importer's `package.json` to list it.
+- **Boundary**: CliKit lists no workspace package, and two rules in `@repo/oxlint-plugin` (`packages/oxlint-plugin`) hold every package to that: a relative import never leaves its package, and an import of a workspace package (one under the Repo's private or public scope) needs the importer's `package.json` to list it.
 - **Testing** runs a CLI in-process on a described machine and reads its exit code, stdout, stderr and `--json` value. It asserts nothing, so it needs no test runner; output comes through Effect's `TestConsole`, which `@effect/vitest`'s `it.effect` provides.
 
 repokit (`packages/repokit`, `@repo/repokit`) is the CLI built on it: the `rk` bin, the repo model, the `pkg` commands, and the templates and fragments they copy. The root lists it as a devDependency, so pnpm links `rk` and the `rk` task runs it as an install would. It runs from `src/` because the workspace link resolves outside `node_modules`, where Node strips types; a published install would run built JavaScript.
+
+repokit reads a Repo's settings from the `"repokit"` block of the root `package.json`, owned by its `Settings` module: `privateScope` (the **private scope**, `@repo` unless set), `publicScope` (the **public scope**, recorded the first time one is given) and `protectedPackages` (each a **protected package**, set by hand). A command that uses an unset scope records the value it used. The lint plugin reads both scopes from the same block, without validating them; repokit does that.
 
 `CliKitError` holds only CliKit's own errors. An application's errors live with the domain that raises them, as repokit's do in `RepoError`.
 
@@ -65,7 +67,7 @@ A defect is always `Unexpected`, exit 3, with the stack on stderr. An interrupti
 One mechanism: [ADR-0001](./_adrs/0001-one-prompting-mechanism.md).
 
 - Commands ask through `Interaction`; `orAsk` returns a given value or asks for a missing one.
-- Each parameter a command may ask for is marked `CliKit.prompted`, which makes it a **prompted parameter**. A parameter asked only when an earlier answer calls for it (`--npm-scope`, only for public packages) stays unmarked: the command to run names it only when it is the one asked.
+- Each parameter a command may ask for is marked `CliKit.prompted`, which makes it a **prompted parameter**. A parameter asked only when an earlier answer calls for it (`--public-scope`, only for public packages) stays unmarked: the command to run names it only when it is the one asked.
 - Every question names the one flag or argument that answers it (`--tag`, `<name>`), and a select's choices are listed as available.
 - When nobody can answer (`--no-input`, or no terminal), CliKit fails with `MissingInput` and builds the command to run instead from Effect's `CommandSpec`: the invocation, the command path, the arguments as given, then a placeholder for every prompted parameter still missing (`--flag <metavar>`, or `<name>` for a positional argument). Commands never build usage strings.
 

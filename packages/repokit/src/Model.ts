@@ -1,5 +1,6 @@
 import { Effect, Schema } from "effect";
 import * as RepoError from "./RepoError.ts";
+import * as Settings from "./Settings.ts";
 
 /** A package's directory name under `packages/`: lowercase kebab-case, no scope. */
 export const PackageName = Schema.String.pipe(
@@ -16,19 +17,14 @@ export const decodePackageName = (
     Effect.mapError(() => new RepoError.InvalidName({ input })),
   );
 
-/** The npm scope public packages publish under, `@` included. */
-export const NpmScope = Schema.String.pipe(
-  Schema.check(Schema.isPattern(/^@[a-z0-9][a-z0-9._~-]*$/)),
-  Schema.brand("NpmScope"),
-);
-export type NpmScope = typeof NpmScope.Type;
-
-/** Trimmed, with the `@` added when it was left off, then validated. */
-export const decodeNpmScope = (input: string): Effect.Effect<NpmScope, RepoError.InvalidScope> => {
+/** A scope as a person types it: trimmed, with the `@` added when it was left off, then validated. */
+export const decodeScope = (
+  input: string,
+): Effect.Effect<Settings.Scope, RepoError.InvalidScope> => {
   const trimmed = input.trim();
-  return Schema.decodeEffect(NpmScope)(trimmed.startsWith("@") ? trimmed : `@${trimmed}`).pipe(
-    Effect.mapError(() => new RepoError.InvalidScope({ input })),
-  );
+  return Schema.decodeEffect(Settings.Scope)(
+    trimmed.startsWith("@") ? trimmed : `@${trimmed}`,
+  ).pipe(Effect.mapError(() => new RepoError.InvalidScope({ input })));
 };
 
 export type Visibility = "public" | "private";

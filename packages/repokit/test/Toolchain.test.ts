@@ -21,7 +21,7 @@ layer(NodeServices.layer)("Toolchain", (it) => {
         "package.json": JSON.stringify({
           name: "monorepo",
           private: true,
-          monorepoSettings: { npmScope: "@acme" },
+          repokit: { publicScope: "@acme" },
         }),
         "packages/foo/package.json": JSON.stringify({
           name: "@acme/foo",

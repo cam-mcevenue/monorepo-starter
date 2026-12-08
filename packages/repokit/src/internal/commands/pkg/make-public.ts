@@ -41,7 +41,7 @@ export const makePublic = Command.make(
   "make-public",
   {
     name: Options.nameArgument,
-    npmScope: Options.npmScopeFlag,
+    publicScope: Options.publicScopeFlag,
     dryRun: Options.dryRunFlag,
     install: Options.installFlag,
   },
@@ -59,12 +59,12 @@ export const makePublic = Command.make(
       );
       // Plan before asking for a scope, so an unknown or already public package
       // is reported first; ask only when the planner says the repo needs one.
-      const given = Option.isSome(options.npmScope)
-        ? yield* Model.decodeNpmScope(options.npmScope.value)
+      const given = Option.isSome(options.publicScope)
+        ? yield* Model.decodeScope(options.publicScope.value)
         : undefined;
       return yield* repo.planMakePublic({ name, scope: given }).pipe(
         Effect.catchTag("ScopeUnset", () =>
-          Prompt.resolveScope(options.npmScope).pipe(
+          Prompt.resolvePublicScope(options.publicScope).pipe(
             Effect.flatMap((scope) => repo.planMakePublic({ name, scope })),
           ),
         ),
@@ -86,9 +86,9 @@ export const makePublic = Command.make(
 ).pipe(
   Command.withDescription("Make a private package in packages/ publishable to npm"),
   Options.examples([
-    { args: "widget", description: "Publish under the repo's npm scope" },
+    { args: "widget", description: "Publish under the repo's public scope" },
     {
-      args: "widget --npm-scope @acme",
+      args: "widget --public-scope @acme",
       description: "Publish, setting the repo's scope if it has none",
     },
     { args: "widget --dry-run", description: "Show what would change, and change nothing" },

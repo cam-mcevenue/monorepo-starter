@@ -24,6 +24,18 @@ _Avoid_: binary name, prefix
 The repository repokit works in: one root, its packages, and how they depend on each other.
 _Avoid_: workspace, monorepo, project
 
+**Private scope**:
+The npm scope a Repo's private packages are named under, `@repo` unless the Repo's settings say otherwise.
+_Avoid_: workspace scope, internal scope
+
+**Public scope**:
+The npm scope a Repo's public packages publish under, set the first time a package goes public.
+_Avoid_: npm scope, publish scope
+
+**Protected package**:
+A package the Repo's settings name so that `pkg rm` refuses it, whether or not anything depends on it.
+_Avoid_: reserved package, locked package
+
 **Run mode**:
 How one run behaves whatever its command: whether it prints JSON (`--json`) and whether it may prompt (`--no-input`).
 _Avoid_: global flags, output mode

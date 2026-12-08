@@ -40,12 +40,12 @@ export const add = Command.make(
     ),
     visibility: Flag.Literals("visibility", ["public", "private"]).pipe(
       Flag.withDescription(
-        "public: published to npm, in the repo's npm scope; private: used only inside the repo (the default)",
+        "public: published to npm, in the repo's public scope; private: used only inside the repo (the default)",
       ),
       Flag.withDefault("private"),
     ),
     dryRun: Options.dryRunFlag,
-    npmScope: Options.npmScopeFlag,
+    publicScope: Options.publicScopeFlag,
     install: Options.installFlag,
   },
   (options) =>
@@ -66,7 +66,7 @@ export const add = Command.make(
       );
       const { visibility } = options;
       const scope =
-        visibility === "public" ? yield* Prompt.resolveScope(options.npmScope) : undefined;
+        visibility === "public" ? yield* Prompt.resolvePublicScope(options.publicScope) : undefined;
 
       const plan = yield* repo.planCreate({ template, name, visibility, scope });
       const outcome = yield* applyPlan(plan, options);
@@ -86,7 +86,7 @@ export const add = Command.make(
       description: "Add a private package",
     },
     {
-      args: "widget --template pkg-effect --visibility public --npm-scope @acme",
+      args: "widget --template pkg-effect --visibility public --public-scope @acme",
       description: "Add a package published to npm, setting the repo's scope if it has none",
     },
     {

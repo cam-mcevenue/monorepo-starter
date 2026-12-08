@@ -18,17 +18,17 @@ describe("Model.decodePackageName", () => {
   );
 });
 
-describe("Model.decodeNpmScope", () => {
+describe("Model.decodeScope", () => {
   it.effect("adds the @ when it was left off, and trims", () =>
     Effect.gen(function* () {
-      expect(yield* Model.decodeNpmScope(" acme ")).toBe("@acme");
-      expect(yield* Model.decodeNpmScope("@acme-labs")).toBe("@acme-labs");
+      expect(yield* Model.decodeScope(" acme ")).toBe("@acme");
+      expect(yield* Model.decodeScope("@acme-labs")).toBe("@acme-labs");
     }),
   );
 
   it.effect("rejects a scope npm would not accept", () =>
     Effect.gen(function* () {
-      const error = yield* Effect.flip(Model.decodeNpmScope("@Acme Labs"));
+      const error = yield* Effect.flip(Model.decodeScope("@Acme Labs"));
       expect(error).toMatchObject({ _tag: "InvalidScope", input: "@Acme Labs" });
     }),
   );
