@@ -77,38 +77,33 @@ interface Public {
 const collect = (stream: Stream.Stream<Uint8Array, PlatformError.PlatformError>) =>
   stream.pipe(Stream.decodeText(), Stream.mkString);
 
-/** A process to run in `cwd`. */
-interface Invocation {
-  readonly cwd: string;
-  readonly command: string;
-  readonly args: ReadonlyArray<string>;
-}
+/** How a step names a command in its failure: the command line as typed. */
+const labelOf = (command: ChildProcess.StandardCommand) =>
+  [command.command, ...command.args.map(String)].join(" ");
 
-const labelOf = (invocation: Invocation) => [invocation.command, ...invocation.args].join(" ");
-
-/** Run a process to its end, collecting its output whatever its exit code. */
-const ran = Effect.fnUntraced(function* (invocation: Invocation) {
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  const step = labelOf(invocation);
-  const command = ChildProcess.make(invocation.command, invocation.args, { cwd: invocation.cwd });
+/** Run a command to its end, collecting its output whatever its exit code. */
+const ran = Effect.fnUntraced(function* (command: ChildProcess.StandardCommand) {
   return yield* Effect.scoped(
     Effect.gen(function* () {
-      const handle = yield* spawner.spawn(command);
+      // A command is an effect: yielding it spawns the process.
+      const handle = yield* command;
       const [stdout, stderr, exitCode] = yield* Effect.all(
         [collect(handle.stdout), collect(handle.stderr), handle.exitCode],
         { concurrency: 3 },
       );
       return { exitCode, stdout, stderr } satisfies Ran;
     }),
-  ).pipe(Effect.mapError((cause) => new StepFailed({ step, output: String(cause) })));
+  ).pipe(
+    Effect.mapError((cause) => new StepFailed({ step: labelOf(command), output: String(cause) })),
+  );
 });
 
 /** Run one setup step, failing with its output when it exits non-zero. */
-const run = Effect.fnUntraced(function* (invocation: Invocation) {
-  const result = yield* ran(invocation);
+const run = Effect.fnUntraced(function* (command: ChildProcess.StandardCommand) {
+  const result = yield* ran(command);
   if (result.exitCode !== 0) {
     return yield* new StepFailed({
-      step: labelOf(invocation),
+      step: labelOf(command),
       exitCode: result.exitCode,
       output: `${result.stdout}${result.stderr}`,
     });
@@ -146,11 +141,9 @@ const pack = Effect.fnUntraced(function* (packages: ReadonlyArray<Public>) {
     // One directory per package, so its tarball is the only file there.
     const destination = path.join(packs, String(index));
     yield* fs.makeDirectory(destination);
-    yield* run({
-      cwd: pkg.dir,
-      command: "pnpm",
-      args: ["pack", "--pack-destination", destination],
-    });
+    yield* run(
+      ChildProcess.make("pnpm", ["pack", "--pack-destination", destination], { cwd: pkg.dir }),
+    );
     const [tarball] = yield* fs.readDirectory(destination);
     if (tarball === undefined) {
       return yield* new StepFailed({ step: `pnpm pack in ${pkg.dir}`, output: "no tarball" });
@@ -215,11 +208,8 @@ export const make = Effect.gen(function* () {
   const root = repoRoot(path);
 
   const packages = yield* publicPackages(root);
-  yield* run({
-    cwd: root,
-    command: "pnpm",
-    args: [...packages.flatMap((pkg) => ["--filter", pkg.name]), "run", "build"],
-  });
+  const filters = packages.flatMap((pkg) => ["--filter", pkg.name]);
+  yield* run(ChildProcess.make("pnpm", [...filters, "run", "build"], { cwd: root }));
   const tarballs = yield* pack(packages);
 
   // The throwaway Repo's catalog pins the effect this Repo runs on.
@@ -232,14 +222,14 @@ export const make = Effect.gen(function* () {
     yield* fs.makeDirectory(path.dirname(full), { recursive: true });
     yield* fs.writeFileString(full, contents);
   }
-  yield* run({ cwd: consumer, command: "pnpm", args: ["install", "--prefer-offline"] });
+  yield* run(ChildProcess.make("pnpm", ["install", "--prefer-offline"], { cwd: consumer }));
 
   const bin = path.join(consumer, "node_modules/.bin/rk");
   return Consumer.of({
     root: consumer,
     packages: packages.map((pkg) => pkg.name),
     rk: Effect.fn("Consumer.rk")(function* (args: ReadonlyArray<string>) {
-      return yield* ran({ cwd: consumer, command: bin, args }).pipe(
+      return yield* ran(ChildProcess.make(bin, args, { cwd: consumer })).pipe(
         Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
       );
     }),
