@@ -1,4 +1,5 @@
 import { Command } from "effect/cli";
+import * as Options from "./internal/commands/pkg/options.ts";
 import { pkg } from "./internal/commands/pkg.ts";
 
 /**
@@ -7,11 +8,6 @@ import { pkg } from "./internal/commands/pkg.ts";
  */
 export const rk = Command.make("rk").pipe(
   Command.withDescription("Manage this repo"),
-  Command.withExamples(({ commandPath }) => [
-    {
-      command: `${commandPath.join(" ")} pkg --help`,
-      description: "The commands for packages in packages/",
-    },
-  ]),
+  Options.examples([{ args: "pkg --help", description: "The commands for packages in packages/" }]),
   Command.withSubcommands([pkg]),
 );
