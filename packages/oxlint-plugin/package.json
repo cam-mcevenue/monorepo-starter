@@ -1,6 +1,11 @@
 {
   "name": "@camocado/oxlint",
   "version": "0.0.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/camocado/toolbox.git",
+    "directory": "packages/oxlint-plugin"
+  },
   "files": [
     "src/**/*.ts",
     "dist/**/*.js",

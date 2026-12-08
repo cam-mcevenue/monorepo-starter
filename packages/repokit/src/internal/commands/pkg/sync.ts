@@ -25,7 +25,7 @@ export class OutOfSync extends CliKitError.refused(
     return PlanOutput.wroteLines(this.changes);
   }
   /** `[file]: problem`, the ones sync can repair first, each pointing at the command that does. */
-  get text() {
+  override get text() {
     const line = (finding: Change.Finding) =>
       Message.msg`[${Message.path(finding.path, "label")}]: ${finding.problem}`;
     const fixable = this.findings

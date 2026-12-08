@@ -11,7 +11,9 @@ import * as Message from "./Message.ts";
  * `Schema.TaggedError` exits 1 with its own `message`. A wrapper is shorthand
  * for a CLI-owned error that wants a styled sentence or another kind: it sets
  * the code and `kind`, makes `message` the plain sentence, and requires
- * `text`, so an error without a sentence fails to compile.
+ * `text`, so an error without a sentence fails to compile. `text` takes
+ * `override`: a mixin's declaration can't keep it abstract, so from the
+ * published package it's a concrete member `noImplicitOverride` guards.
  *
  * ```ts
  * class AlreadyExists extends CliKitError.refused(
@@ -19,7 +21,7 @@ import * as Message from "./Message.ts";
  *     dir: Schema.String,
  *   }),
  * ) {
- *   get text() {
+ *   override get text() {
  *     return Message.msg`${Message.path(this.dir)} already exists`;
  *   }
  * }
@@ -143,7 +145,7 @@ export class InvalidUsage extends own("usage")(
     errors: Schema.Array(CliError.NonShowHelpErrors),
   }),
 ) {
-  get text() {
+  override get text() {
     return Message.join(
       this.errors.map((error) => error.message),
       "\n  ",
@@ -162,7 +164,7 @@ export class MissingInput extends own("usage")(
     available: Schema.optional(Schema.Array(Schema.String)),
   }),
 ) {
-  get text() {
+  override get text() {
     const given = Message.msg`no prompt can be answered here, so pass ${Message.join(this.flags.map(Message.code), " or ")}`;
     const offered =
       this.available === undefined
@@ -181,7 +183,7 @@ export class MissingSubcommand extends own("usage")(
     available: Schema.Array(Schema.String),
   }),
 ) {
-  get text() {
+  override get text() {
     return Message.msg`no command given. Available: ${choices(this.available)}\n  ${Message.code(this.usage)}`;
   }
 }
@@ -194,7 +196,7 @@ export class NothingToChoose extends own("refused")(
     what: Schema.String,
   }),
 ) {
-  get text() {
+  override get text() {
     return Message.msg`No ${this.what} found`;
   }
 }
@@ -205,7 +207,7 @@ export class NothingToChoose extends own("refused")(
 export class Cancelled extends own("cancelled")(
   Schema.TaggedError<Cancelled, { readonly brand: unique symbol }>()("Cancelled", {}),
 ) {
-  get text() {
+  override get text() {
     return Message.msg`Cancelled.`;
   }
 }
@@ -219,7 +221,7 @@ export class FileSystemFailed extends own("failed")(
     cause: Schema.Defect(),
   }),
 ) {
-  get text() {
+  override get text() {
     return Message.msg`Failed to ${this.operation} ${Message.path(this.path)}: ${messageOf(this.cause)}`;
   }
 }
@@ -239,7 +241,7 @@ export class ProcessNotStarted extends own("failed")(
     cause: Schema.Defect(),
   }),
 ) {
-  get text() {
+  override get text() {
     return Message.msg`Failed to run ${Message.code(this.command)}: ${messageOf(this.cause)}`;
   }
 }
@@ -251,7 +253,7 @@ export class ProcessExited extends own("failed")(
     exitCode: Schema.Int,
   }),
 ) {
-  get text() {
+  override get text() {
     return Message.msg`${Message.code(this.command)} exited with ${this.exitCode}`;
   }
 }
@@ -263,7 +265,7 @@ export class UnexpectedOutput extends own("failed")(
     output: Schema.String,
   }),
 ) {
-  get text() {
+  override get text() {
     return Message.msg`${Message.code(this.command)} printed unexpected output: ${this.output}`;
   }
 }
@@ -277,7 +279,7 @@ export class Unexpected extends own("failed")(
     cause: Schema.Defect(),
   }),
 ) {
-  get text() {
+  override get text() {
     return Message.msg`Unexpected failure: ${messageOf(this.cause)}`;
   }
 }

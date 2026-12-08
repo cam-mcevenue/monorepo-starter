@@ -1,6 +1,11 @@
 {
   "name": "@camocado/repokit",
   "version": "0.0.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/camocado/toolbox.git",
+    "directory": "packages/repokit"
+  },
   "bin": {
     "rk": "./src/bin.ts"
   },
@@ -9,7 +14,10 @@
     "dist/**/*.js",
     "dist/**/*.js.map",
     "dist/**/*.d.ts",
-    "dist/**/*.d.ts.map"
+    "dist/**/*.d.ts.map",
+    "templates/",
+    "fragments/",
+    "!templates/*/node_modules"
   ],
   "type": "module",
   "exports": {

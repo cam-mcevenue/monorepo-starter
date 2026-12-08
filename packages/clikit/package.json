@@ -1,6 +1,11 @@
 {
   "name": "@camocado/clikit",
   "version": "0.0.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/camocado/toolbox.git",
+    "directory": "packages/clikit"
+  },
   "files": [
     "src/**/*.ts",
     "dist/**/*.js",

@@ -16,7 +16,7 @@ import * as Testing from "@camocado/clikit/Testing";
 class ToyUsage extends CliKitError.usage(
   Schema.TaggedError<ToyUsage, { readonly brand: unique symbol }>()("ToyUsage", {}),
 ) {
-  get text() {
+  override get text() {
     return Message.msg`the toy needs another word`;
   }
 }
@@ -24,7 +24,7 @@ class ToyUsage extends CliKitError.usage(
 class ToyRefused extends CliKitError.refused(
   Schema.TaggedError<ToyRefused, { readonly brand: unique symbol }>()("ToyRefused", {}),
 ) {
-  get text() {
+  override get text() {
     return Message.msg`the toy won't`;
   }
 }
@@ -32,7 +32,7 @@ class ToyRefused extends CliKitError.refused(
 class ToyFailed extends CliKitError.failed(
   Schema.TaggedError<ToyFailed, { readonly brand: unique symbol }>()("ToyFailed", {}),
 ) {
-  get text() {
+  override get text() {
     return Message.msg`the toy's battery is flat`;
   }
 }

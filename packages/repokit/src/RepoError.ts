@@ -26,7 +26,7 @@ export class InvalidName extends CliKitError.usage(
     input: Schema.String,
   }),
 ) {
-  get text() {
+  override get text() {
     return Message.msg`${Message.code(this.input)} is not a valid package name — ${nameHint}`;
   }
 }
@@ -36,7 +36,7 @@ export class InvalidScope extends CliKitError.usage(
     input: Schema.String,
   }),
 ) {
-  get text() {
+  override get text() {
     return Message.msg`${Message.code(this.input)} is not a valid scope — use a lowercase name such as ${Message.code("@your-org")}`;
   }
 }
@@ -48,7 +48,7 @@ export class NoRepoRoot extends CliKitError.refused(
     start: Schema.String,
   }),
 ) {
-  get text() {
+  override get text() {
     return Message.msg`Could not find ${Message.code(ROOT_MARKER)} in ${Message.path(this.start)} or any parent directory`;
   }
 }
@@ -59,7 +59,7 @@ export class UnknownTemplate extends CliKitError.refused(
     available: Schema.Array(Schema.String),
   }),
 ) {
-  get text() {
+  override get text() {
     return Message.msg`Unknown template ${Message.code(this.template)}. Available: ${choices(this.available)}`;
   }
 }
@@ -71,7 +71,7 @@ export class PackageNotFound extends CliKitError.refused(
     available: Schema.optional(Schema.Array(Schema.String)),
   }),
 ) {
-  get text() {
+  override get text() {
     const missing = Message.msg`${Message.path(this.dir)} is not a package in the repo`;
     if (this.available === undefined) {
       return missing;
@@ -87,7 +87,7 @@ export class AlreadyExists extends CliKitError.refused(
     dir: Schema.String,
   }),
 ) {
-  get text() {
+  override get text() {
     return Message.msg`${Message.path(this.dir)} already exists`;
   }
 }
@@ -98,7 +98,7 @@ export class ProtectedPackage extends CliKitError.refused(
     dir: Schema.String,
   }),
 ) {
-  get text() {
+  override get text() {
     return Message.msg`${Message.path(this.dir)} is protected by ${Settings.asWrittenInRoot("protectedPackages")}: take it out of that list first, or delete it by hand`;
   }
 }
@@ -110,7 +110,7 @@ export class HasDependents extends CliKitError.refused(
     dependents: Schema.Array(Schema.Struct({ path: Schema.String, field: Schema.String })),
   }),
 ) {
-  get text() {
+  override get text() {
     const list = Message.join(
       this.dependents.map(({ path, field }) => Message.msg`  ${Message.path(path)} (${field})`),
       "\n",
@@ -122,7 +122,7 @@ export class HasDependents extends CliKitError.refused(
 export class ScopeUnset extends CliKitError.refused(
   Schema.TaggedError<ScopeUnset, { readonly brand: unique symbol }>()("ScopeUnset", {}),
 ) {
-  get text() {
+  override get text() {
     return Message.msg`Set the public scope first: pass ${Message.code("--public-scope @your-scope")}, or add ${Settings.asWrittenInRoot("publicScope", "@your-scope")}`;
   }
 }
@@ -134,7 +134,7 @@ export class ScopeMismatch extends CliKitError.refused(
     given: Schema.String,
   }),
 ) {
-  get text() {
+  override get text() {
     return Message.msg`This repo's public scope is ${Message.code(this.configured)}, not ${Message.code(this.given)}: drop ${Message.code("--public-scope")}, or change ${Settings.asWrittenInRoot("publicScope", this.configured)}`;
   }
 }
@@ -146,7 +146,7 @@ export class RefusedAlreadyPublic extends CliKitError.refused(
     { dir: Schema.String },
   ),
 ) {
-  get text() {
+  override get text() {
     return Message.msg`${Message.path(this.dir)} is already public`;
   }
 }
@@ -157,7 +157,7 @@ export class DependsOnPrivate extends CliKitError.refused(
     dependencies: Schema.Array(Schema.String),
   }),
 ) {
-  get text() {
+  override get text() {
     return Message.msg`${Message.path(this.dir)} depends on private packages, make them public first: ${choices(this.dependencies)}`;
   }
 }
@@ -167,7 +167,7 @@ export class MissingName extends CliKitError.refused(
     path: Schema.String,
   }),
 ) {
-  get text() {
+  override get text() {
     return Message.msg`${Message.path(this.path)} has no ${Message.code('"name"')} field`;
   }
 }
@@ -179,7 +179,7 @@ export class InvalidManifest extends CliKitError.refused(
     issue: Schema.String,
   }),
 ) {
-  get text() {
+  override get text() {
     return Message.msg`${Message.path(this.path)} is not a valid manifest: ${this.issue}`;
   }
 }
