@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 import * as CliKitError from "@repo/clikit/CliKitError";
 import * as Message from "@repo/clikit/Message";
+import * as Settings from "./Settings.ts";
 
 /**
  * The errors the repo raises: reading it, naming its packages, and
@@ -14,9 +15,6 @@ export const ROOT_MARKER = "pnpm-workspace.yaml";
 
 /** Shown wherever a name is rejected, at the prompt as well as after it. */
 export const nameHint = Message.msg`use lowercase kebab-case, e.g. ${Message.code("my-package")}`;
-
-const scopeSetting = (scope: string) =>
-  Message.msg`${Message.code(`"monorepoSettings": { "npmScope": "${scope}" }`)} in the root ${Message.code("package.json")}`;
 
 const choices = (available: ReadonlyArray<string>) =>
   Message.join(available.map(Message.code), ", ");
@@ -94,14 +92,14 @@ export class AlreadyExists extends CliKitError.refused(
   }
 }
 
-/** repokit or CliKit: removing either with repokit itself is never what you meant. */
+/** A package the Repo's settings protect: `pkg rm` refuses it whatever depends on it. */
 export class ProtectedPackage extends CliKitError.refused(
   Schema.TaggedError<ProtectedPackage, { readonly brand: unique symbol }>()("ProtectedPackage", {
     dir: Schema.String,
   }),
 ) {
   get text() {
-    return Message.msg`${Message.path(this.dir)} is repokit or what it runs on — delete it by hand if you really mean to`;
+    return Message.msg`${Message.path(this.dir)} is protected by ${Settings.describe("protectedPackages")}: take it out of that list first, or delete it by hand`;
   }
 }
 
@@ -125,11 +123,11 @@ export class ScopeUnset extends CliKitError.refused(
   Schema.TaggedError<ScopeUnset, { readonly brand: unique symbol }>()("ScopeUnset", {}),
 ) {
   get text() {
-    return Message.msg`Set the npm scope first: pass ${Message.code("--npm-scope @your-scope")}, or add ${scopeSetting("@your-scope")}`;
+    return Message.msg`Set the public scope first: pass ${Message.code("--public-scope @your-scope")}, or add ${Settings.describe("publicScope", "@your-scope")}`;
   }
 }
 
-/** `--npm-scope` names a different scope from the one the repo already has. */
+/** `--public-scope` names a different scope from the one the repo already has. */
 export class ScopeMismatch extends CliKitError.refused(
   Schema.TaggedError<ScopeMismatch, { readonly brand: unique symbol }>()("ScopeMismatch", {
     configured: Schema.String,
@@ -137,7 +135,7 @@ export class ScopeMismatch extends CliKitError.refused(
   }),
 ) {
   get text() {
-    return Message.msg`This repo's npm scope is ${Message.code(this.configured)}, not ${Message.code(this.given)}: drop ${Message.code("--npm-scope")}, or change ${scopeSetting(this.configured)}`;
+    return Message.msg`This repo's public scope is ${Message.code(this.configured)}, not ${Message.code(this.given)}: drop ${Message.code("--public-scope")}, or change ${Settings.describe("publicScope", this.configured)}`;
   }
 }
 

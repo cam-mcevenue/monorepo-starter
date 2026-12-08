@@ -19,7 +19,7 @@ const fixture = Effect.fnUntraced(function* (files: Record<string, JsonObject | 
   const root = yield* fs.makeTempDirectoryScoped({ prefix: "repokit-repo-" });
   const all: Record<string, JsonObject | string> = {
     "pnpm-workspace.yaml": "packages:\n  - packages/*\n",
-    "package.json": { name: "monorepo", private: true, monorepoSettings: { npmScope: "@acme" } },
+    "package.json": { name: "monorepo", private: true, repokit: { publicScope: "@acme" } },
     ...files,
   };
   for (const [file, contents] of Object.entries(all)) {
@@ -131,7 +131,7 @@ layer(NodeServices.layer)("Repo", (it) => {
           { "packages/foo/package.json": { name: "@acme/foo", private: true } },
           (repo) =>
             Effect.gen(function* () {
-              yield* repo.npmScope;
+              yield* repo.publicScope;
               yield* repo.privatePackages;
               const plan = yield* repo.planSync;
               expect(yield* Ref.get(observed.listed)).toBe(1);
@@ -243,10 +243,15 @@ layer(NodeServices.layer)("Repo", (it) => {
   });
 
   describe("removablePackages and privatePackages", () => {
-    it.effect("offer packages/<name> members; rm never offers repokit or CliKit", () =>
+    it.effect("offer packages/<name> members; rm never offers a protected one", () =>
       Effect.gen(function* () {
         const [removable, publishable] = yield* inRepo(
           {
+            "package.json": {
+              name: "monorepo",
+              private: true,
+              repokit: { protectedPackages: ["clikit", "repokit"] },
+            },
             "packages/repokit/package.json": { name: "@repo/repokit", private: true },
             "packages/clikit/package.json": { name: "@repo/clikit", private: true },
             "packages/b/package.json": { name: "@repo/b", private: true },

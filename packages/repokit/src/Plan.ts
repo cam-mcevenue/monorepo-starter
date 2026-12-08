@@ -6,6 +6,7 @@ import * as TsConfig from "./TsConfig.ts";
 import type * as Model from "./Model.ts";
 import * as RepoError from "./RepoError.ts";
 import * as Snapshot from "./Snapshot.ts";
+import * as Settings from "./Settings.ts";
 
 /**
  * The pure core of every package operation. A planner reads a `Snapshot` of the
@@ -62,7 +63,7 @@ export interface RemovePlan extends Plan, PackageTarget {
   readonly wasPublic: boolean;
 }
 
-export const NPM_SCOPE_UNSET = Message.msg`public packages exist but ${Message.code('"monorepoSettings": { "npmScope" }')} is not set`;
+export const PUBLIC_SCOPE_UNSET = Message.msg`public packages exist but ${Settings.setting("publicScope")} is not set`;
 
 /** Every `<member>/package.json (<field>)` that lists `name`, in any dependency field. */
 const dependentsOf = (
@@ -101,7 +102,7 @@ const privateLeftovers = (member: Snapshot.Member, path: Path.Path): ReadonlyArr
 const outsideScope = (name: string, scope: string): Message.Message => {
   const [own = "", ...rest] = name.split("/");
   const isScoped = own.startsWith("@") && rest.length > 0;
-  const setting = Message.msg`${Message.code(`"monorepoSettings": { "npmScope": "${scope}" }`)} in the root ${Message.code("package.json")}`;
+  const setting = Settings.describe("publicScope", scope);
   const renamed = Message.code(`${scope}/${isScoped ? rest.join("/") : name}`);
   return isScoped
     ? Message.msg`public package ${Message.code(name)} has scope ${Message.code(own)}, which does not match ${setting}; rename it to ${renamed}`
@@ -115,7 +116,7 @@ const syncWith = (snapshot: Snapshot.Snapshot, path: Path.Path): Plan => {
       member.manifest.name === undefined ? [] : [[member.manifest.name, member] as const],
     ),
   );
-  const scope = Snapshot.npmScope(snapshot);
+  const scope = Settings.publicScope(Snapshot.settingsOf(snapshot));
   const steps: Array<Step> = [];
   const findings: Array<Finding> = [];
   for (const member of snapshot.members) {
@@ -195,7 +196,7 @@ const syncWith = (snapshot: Snapshot.Snapshot, path: Path.Path): Plan => {
   if (anyPublic && scope === undefined) {
     findings.push({
       path: path.join(snapshot.root, "package.json"),
-      problem: NPM_SCOPE_UNSET,
+      problem: PUBLIC_SCOPE_UNSET,
       fixable: false,
     });
   }
@@ -273,17 +274,34 @@ const makeDraft = (initial: Snapshot.Snapshot, path: Path.Path) => {
 
 type Draft = ReturnType<typeof makeDraft>;
 
-/**
- * The scope a public package is named into: the repo's own, or `given` when
- * the repo has none yet, in which case the plan also records it in the root
- * manifest as `monorepoSettings.npmScope`.
- */
-const resolveScope = Effect.fnUntraced(function* (
+/** Record settings a command used while they were unset, in the root manifest. */
+const recordSettings = Effect.fnUntraced(function* (
   draft: Draft,
   path: Path.Path,
-  given: Model.NpmScope | undefined,
+  recorded: Settings.Recorded,
 ) {
-  const configured = Snapshot.npmScope(draft.snapshot());
+  const root = draft.snapshot().members.find((member) => member.kind === "root");
+  if (root === undefined) {
+    return yield* new RepoError.PackageNotFound({ dir: "package.json" });
+  }
+  const file = Snapshot.manifestPath({ path, member: root });
+  // Read through the draft: an earlier step may already have written the root manifest.
+  const current = draft.read(file);
+  const json = current === undefined ? root.json : (yield* Manifest.decodeText(current, file)).json;
+  yield* draft.write(file, Manifest.serialize(Settings.record(json, recorded)));
+});
+
+/**
+ * The scope a public package is named into: the repo's own, or `given` when
+ * the repo has none yet, in which case the plan also records it as the
+ * public scope.
+ */
+const resolvePublicScope = Effect.fnUntraced(function* (
+  draft: Draft,
+  path: Path.Path,
+  given: Settings.Scope | undefined,
+) {
+  const configured = Settings.publicScope(Snapshot.settingsOf(draft.snapshot()));
   if (given === undefined) {
     return configured ?? (yield* new RepoError.ScopeUnset());
   }
@@ -292,17 +310,18 @@ const resolveScope = Effect.fnUntraced(function* (
       ? configured
       : yield* new RepoError.ScopeMismatch({ configured, given });
   }
-  const root = draft.snapshot().members.find((member) => member.kind === "root");
-  if (root === undefined) {
-    return yield* new RepoError.PackageNotFound({ dir: "package.json" });
-  }
-  const current = root.json["monorepoSettings"];
-  const settings: Manifest.JsonObject = Manifest.isObject(current) ? current : {};
-  yield* draft.write(
-    Snapshot.manifestPath({ path, member: root }),
-    Manifest.serialize({ ...root.json, monorepoSettings: { ...settings, npmScope: given } }),
-  );
+  yield* recordSettings(draft, path, { publicScope: given });
   return given;
+});
+
+/** The scope a private package is named into, recorded when the Repo's settings name none yet. */
+const resolvePrivateScope = Effect.fnUntraced(function* (draft: Draft, path: Path.Path) {
+  const settings = Snapshot.settingsOf(draft.snapshot());
+  const scope = Settings.privateScope(settings);
+  if (settings.privateScope === undefined) {
+    yield* recordSettings(draft, path, { privateScope: scope });
+  }
+  return scope;
 });
 
 /** Refuse a member that would publish against a private package. */
@@ -348,7 +367,7 @@ export interface MakePublicInput {
   readonly sources: Snapshot.Sources;
   readonly name: Model.PackageName;
   /** Names a scope for a repo that has none yet; the plan then records it. */
-  readonly scope?: Model.NpmScope | undefined;
+  readonly scope?: Settings.Scope | undefined;
 }
 
 export const makePublic = Effect.fn("Plan.makePublic")(function* (input: MakePublicInput) {
@@ -363,7 +382,7 @@ export const makePublic = Effect.fn("Plan.makePublic")(function* (input: MakePub
     return yield* new RepoError.RefusedAlreadyPublic({ dir: dir });
   }
   const draft = makeDraft(snapshot, path);
-  const resolved = yield* resolveScope(draft, path, scope);
+  const resolved = yield* resolvePublicScope(draft, path, scope);
   yield* ensurePublishable(snapshot, target);
   const from = target.manifest.name;
   if (from === undefined) {
@@ -397,7 +416,7 @@ export interface CreateInput {
   readonly name: Model.PackageName;
   readonly visibility: Model.Visibility;
   /** Names a scope for a repo that has none yet; the plan then records it. */
-  readonly scope?: Model.NpmScope | undefined;
+  readonly scope?: Settings.Scope | undefined;
 }
 
 export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
@@ -410,8 +429,8 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
   const draft = makeDraft(snapshot, path);
   const packageName =
     visibility === "public"
-      ? `${yield* resolveScope(draft, path, scope)}/${name}`
-      : `${Snapshot.PRIVATE_SCOPE}/${name}`;
+      ? `${yield* resolvePublicScope(draft, path, scope)}/${name}`
+      : `${yield* resolvePrivateScope(draft, path)}/${name}`;
 
   // The template's own package name is the string to repoint, so templates are
   // free to name themselves anything without the CLI knowing about it.
@@ -483,14 +502,15 @@ export const remove = Effect.fn("Plan.remove")(function* (input: RemoveInput) {
   const { snapshot, name } = input;
   const path = yield* Path.Path;
   const packagePath = path.join(snapshot.root, Snapshot.PACKAGES_DIR, name);
-  if (Snapshot.PROTECTED_PACKAGES.includes(name)) {
+  const settings = Snapshot.settingsOf(snapshot);
+  if (Settings.isProtected(settings, name)) {
     return yield* new RepoError.ProtectedPackage({ dir: packagePath });
   }
   const target = snapshot.members.find((member) => member.dir === packagePath);
   if (target === undefined) {
     return yield* new RepoError.PackageNotFound({ dir: packagePath });
   }
-  const packageName = target.manifest.name ?? `${Snapshot.PRIVATE_SCOPE}/${name}`;
+  const packageName = target.manifest.name ?? `${Settings.privateScope(settings)}/${name}`;
   const dependents = dependentsOf(snapshot, packageName, path);
   if (dependents.length > 0) {
     return yield* new RepoError.HasDependents({ packageName, dependents });

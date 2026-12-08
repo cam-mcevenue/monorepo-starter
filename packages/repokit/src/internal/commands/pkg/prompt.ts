@@ -5,6 +5,7 @@ import * as RepoError from "../../../RepoError.ts";
 import * as Repo from "../../../Repo.ts";
 import * as Interaction from "@repo/clikit/Interaction";
 import * as Output from "@repo/clikit/Output";
+import * as Settings from "../../../Settings.ts";
 
 /**
  * The `pkg` commands' own questions: a new package's name, and a scope
@@ -23,29 +24,29 @@ export const packageName: Interaction.Text = {
 
 const SCOPE_EXPLAINER = Message.msg`Public packages publish to npm under a scope, such as ${Message.code("@your-org")}.
 This repo has none set yet, so the CLI will add
-  ${Message.code('"monorepoSettings": { "npmScope": "<your answer>" }')}
-to the root ${Message.code("package.json")}, and name every public package ${Message.code("<scope>/<name>")}.`;
+  ${Settings.describe("publicScope", "<your answer>")}
+and name every public package ${Message.code("<scope>/<name>")}.`;
 
 /**
- * The scope to record for a repo that has none: `--npm-scope`, or a question
+ * The public scope to record for a repo that has none: `--public-scope`, or a question
  * that first says what the answer will change. `undefined` when the repo
  * already has one, so the planner uses that.
  */
-export const resolveScope = Effect.fnUntraced(function* (provided: Option.Option<string>) {
+export const resolvePublicScope = Effect.fnUntraced(function* (provided: Option.Option<string>) {
   if (Option.isSome(provided)) {
-    return yield* Model.decodeNpmScope(provided.value);
+    return yield* Model.decodeScope(provided.value);
   }
   const repo = yield* Repo.Repo;
-  if ((yield* repo.npmScope) !== undefined) {
+  if ((yield* repo.publicScope) !== undefined) {
     return undefined;
   }
   const interaction = yield* Interaction.Interaction;
   const answer = yield* interaction.text({
-    message: "npm scope?",
-    flag: "--npm-scope",
+    message: "Public scope?",
+    flag: "--public-scope",
     validate: (value) =>
-      Model.decodeNpmScope(value).pipe(Effect.mapError((error) => Message.plain(error.text))),
+      Model.decodeScope(value).pipe(Effect.mapError((error) => Message.plain(error.text))),
     intro: Output.note(SCOPE_EXPLAINER),
   });
-  return yield* Model.decodeNpmScope(answer);
+  return yield* Model.decodeScope(answer);
 });

@@ -1,5 +1,6 @@
 import { Effect, Schema } from "effect";
 import * as RepoError from "./RepoError.ts";
+import * as Settings from "./Settings.ts";
 
 /**
  * `package.json` as the CLI sees it. A manifest is kept twice: `json` is the
@@ -17,8 +18,8 @@ export const Manifest = Schema.Struct({
   peerDependencies: Dependencies,
   devDependencies: Dependencies,
   publishConfig: Schema.optional(Schema.JsonObject),
-  /** This repo's own settings, which npm and pnpm ignore. */
-  monorepoSettings: Schema.optional(Schema.Struct({ npmScope: Schema.optional(Schema.String) })),
+  /** The Repo's settings for repokit, on the root manifest; npm and pnpm ignore them. */
+  [Settings.KEY]: Schema.optional(Settings.Settings),
 });
 export interface Manifest extends Schema.Schema.Type<typeof Manifest> {}
 

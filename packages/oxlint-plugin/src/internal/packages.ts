@@ -54,3 +54,54 @@ export const listingOf = (dir: string): PackageListing => {
   listings.set(dir, listing);
   return listing;
 };
+
+/** The file that marks a Repo's root. */
+const ROOT_MARKER = "pnpm-workspace.yaml";
+
+/** The private scope of a Repo whose settings name none, as repokit has it. */
+const DEFAULT_PRIVATE_SCOPE = "@repo";
+
+/** Directory → the Repo root above it. */
+const roots = new Map<string, string | undefined>();
+
+/** The Repo root at or above `dir`: the nearest directory with `pnpm-workspace.yaml`. */
+const rootOf = (dir: string): string | undefined => {
+  if (roots.has(dir)) return roots.get(dir);
+  const parent = path.dirname(dir);
+  const root = fs.existsSync(path.join(dir, ROOT_MARKER))
+    ? dir
+    : parent === dir
+      ? undefined
+      : rootOf(parent);
+  roots.set(dir, root);
+  return root;
+};
+
+const scopesByRoot = new Map<string, ReadonlySet<string>>();
+
+/**
+ * The scopes a Repo names its own packages under, read from its settings
+ * (the `"repokit"` block of the root `package.json`): the private scope,
+ * `@repo` unless set, and the public scope once set. Outside any Repo, only
+ * the default private scope.
+ */
+export const workspaceScopesOf = (dir: string): ReadonlySet<string> => {
+  const root = rootOf(dir);
+  if (root === undefined) return new Set([DEFAULT_PRIVATE_SCOPE]);
+  const cached = scopesByRoot.get(root);
+  if (cached !== undefined) return cached;
+  const manifestFile = path.join(root, "package.json");
+  const json: unknown = fs.existsSync(manifestFile)
+    ? JSON.parse(fs.readFileSync(manifestFile, "utf8"))
+    : {};
+  const block = isRecord(json) ? json["repokit"] : undefined;
+  const settings = isRecord(block) ? block : {};
+  const privateScope = settings["privateScope"];
+  const publicScope = settings["publicScope"];
+  const scopes = new Set([
+    typeof privateScope === "string" ? privateScope : DEFAULT_PRIVATE_SCOPE,
+    ...(typeof publicScope === "string" ? [publicScope] : []),
+  ]);
+  scopesByRoot.set(root, scopes);
+  return scopes;
+};

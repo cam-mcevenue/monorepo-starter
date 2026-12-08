@@ -9,6 +9,7 @@ import * as Plan from "./Plan.ts";
 import * as Snapshot from "./Snapshot.ts";
 import type * as Process from "@repo/clikit/Process";
 import * as Toolchain from "./Toolchain.ts";
+import * as Settings from "./Settings.ts";
 
 /**
  * The repo the CLI is working in. Every operation is a plan first: the
@@ -32,8 +33,8 @@ export interface Service {
   readonly template: (
     name: string,
   ) => Effect.Effect<Snapshot.Template, RepoError.UnknownTemplate | CliKitError.FileSystemFailed>;
-  /** The root manifest's `monorepoSettings.npmScope`, when one is set. */
-  readonly npmScope: Effect.Effect<string | undefined, LoadError>;
+  /** The Repo's public scope, when one is set. */
+  readonly publicScope: Effect.Effect<string | undefined, LoadError>;
   /** Private `packages/<name>` members `pkg make-public` may convert. */
   readonly privatePackages: Effect.Effect<ReadonlyArray<string>, LoadError>;
   /** `packages/<name>` members `pkg rm` may delete. */
@@ -283,7 +284,9 @@ export const make = Effect.fnUntraced(function* (given: string) {
     root,
     templates,
     template,
-    npmScope: Effect.map(load, Snapshot.npmScope),
+    publicScope: Effect.map(load, (snapshot) =>
+      Settings.publicScope(Snapshot.settingsOf(snapshot)),
+    ),
     privatePackages: load.pipe(Effect.flatMap(Snapshot.privatePackages), withPath),
     removablePackages: load.pipe(Effect.flatMap(Snapshot.removablePackages), withPath),
     planSync: load.pipe(Effect.flatMap(Plan.sync), withPath),

@@ -1,5 +1,6 @@
 import { Effect, Path } from "effect";
 import type * as Manifest from "./Manifest.ts";
+import * as Settings from "./Settings.ts";
 
 /**
  * The repo as the planners read it: every member's manifest and build
@@ -47,21 +48,16 @@ export type Sources = ReadonlyMap<string, string>;
 
 export const PACKAGES_DIR = "packages";
 
-/** The scope every private package is named under. */
-export const PRIVATE_SCOPE = "@repo";
-
-/** repokit and the CliKit it runs on: removing either with repokit itself is never what you meant. */
-export const PROTECTED_PACKAGES: ReadonlyArray<string> = ["clikit", "repokit"];
-
 /** A member's `package.json`, joined with the platform's `path` service. */
 export const manifestPath = (options: { readonly path: Path.Path; readonly member: Member }) =>
   options.path.join(options.member.dir, "package.json");
 
 export const isPrivate = (member: Member) => member.manifest.private === true;
 
-/** The npm scope public packages publish under, from the root manifest's `monorepoSettings.npmScope`. */
-export const npmScope = (snapshot: Snapshot): string | undefined =>
-  snapshot.members.find((member) => member.kind === "root")?.manifest.monorepoSettings?.npmScope;
+/** The Repo's settings, from the root manifest; none when it has no block. */
+export const settingsOf = (snapshot: Snapshot): Settings.Settings =>
+  snapshot.members.find((member) => member.kind === "root")?.manifest[Settings.KEY] ??
+  Settings.empty;
 
 /** Names of the `packages/<name>` members that `keep` accepts, sorted. */
 const packagesWhere = Effect.fnUntraced(function* (
@@ -83,5 +79,5 @@ export const privatePackages = (snapshot: Snapshot) => packagesWhere(snapshot, i
 export const removablePackages = (snapshot: Snapshot) =>
   Effect.map(
     packagesWhere(snapshot, () => true),
-    (names) => names.filter((name) => !PROTECTED_PACKAGES.includes(name)),
+    (names) => names.filter((name) => !Settings.isProtected(settingsOf(snapshot), name)),
   );
