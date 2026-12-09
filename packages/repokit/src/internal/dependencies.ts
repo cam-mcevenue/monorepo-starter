@@ -29,8 +29,8 @@ export const BUILD_DEPENDENCY_FIELDS: ReadonlyArray<DependencyField> = [
  */
 export const ALL_DEPENDENCY_FIELDS: ReadonlyArray<DependencyField> = [
   "dependencies",
-  "devDependencies",
   "peerDependencies",
+  "devDependencies",
   "optionalDependencies",
 ];
 

@@ -285,26 +285,32 @@ const privateLeftovers = (member: Snapshot.Member, path: Path.Path): ReadonlyArr
   return leftovers;
 };
 
-/** The part of a package name after its scope, or the whole name when it has none. */
-const unscoped = (name: string): string => {
+/** A package name split into its scope, if it has one, and the rest. */
+const splitName = (
+  name: string,
+): { readonly scope: string | undefined; readonly unscoped: string } => {
   const [own = "", ...rest] = name.split("/");
-  return own.startsWith("@") && rest.length > 0 ? rest.join("/") : name;
+  return own.startsWith("@") && rest.length > 0
+    ? { scope: own, unscoped: rest.join("/") }
+    : { scope: undefined, unscoped: name };
 };
 
 /**
  * Each `workspace:` dependency whose name no member has, which pnpm would
  * refuse at the next install. A member of the same unscoped name is the likely fix.
  */
-const unresolvedWorkspaceDependencies = (
-  member: Snapshot.Member,
-  names: ReadonlySet<string>,
-  path: Path.Path,
-): ReadonlyArray<Finding> =>
-  Dependencies.workspaceEntries(member.manifest)
+const unresolvedWorkspaceDependencies = (options: {
+  readonly member: Snapshot.Member;
+  readonly names: ReadonlySet<string>;
+  readonly path: Path.Path;
+}): ReadonlyArray<Finding> => {
+  const { member, names, path } = options;
+  return Dependencies.workspaceEntries(member.manifest)
     .filter(({ name }) => !names.has(name))
     .map(({ field, name, specifier }) => {
       const candidates = [...names].filter(
-        (candidate) => candidate !== name && unscoped(candidate) === unscoped(name),
+        (candidate) =>
+          candidate !== name && splitName(candidate).unscoped === splitName(name).unscoped,
       );
       const advice =
         candidates.length === 0
@@ -316,13 +322,13 @@ const unresolvedWorkspaceDependencies = (
         fixable: false,
       };
     });
+};
 
 const outsideScope = (name: string, scope: string): string => {
-  const [own = "", ...rest] = name.split("/");
-  const isScoped = own.startsWith("@") && rest.length > 0;
+  const { scope: own, unscoped } = splitName(name);
   const setting = SettingsBlock.asWrittenInRoot("publicScope", scope);
-  const renamed = `${scope}/${unscoped(name)}`;
-  return isScoped
+  const renamed = `${scope}/${unscoped}`;
+  return own !== undefined
     ? `public package ${name} has scope ${own}, which does not match ${setting}; rename it to ${renamed}`
     : `public package ${name} has no scope, but ${setting} sets one; rename it to ${renamed}`;
 };
@@ -339,7 +345,7 @@ const syncWith = (snapshot: Snapshot.Snapshot, path: Path.Path): Plan => {
   const findings: Array<Finding> = [];
   const names = new Set(byName.keys());
   for (const member of snapshot.members) {
-    findings.push(...unresolvedWorkspaceDependencies(member, names, path));
+    findings.push(...unresolvedWorkspaceDependencies({ member, names, path }));
     if (member.kind === "root") {
       continue;
     }

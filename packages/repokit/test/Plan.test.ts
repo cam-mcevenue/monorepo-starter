@@ -65,6 +65,12 @@ const snapshot = (...members: ReadonlyArray<Snapshot.Member>): Snapshot.Snapshot
   },
 });
 
+/** `snap` with the root manifest's JSON replaced by `json`. */
+const withRoot = (snap: Snapshot.Snapshot, json: Manifest.JsonObject): Snapshot.Snapshot => ({
+  ...snap,
+  members: snap.members.map((m) => (m.kind === "root" ? member("", "root", json, undefined) : m)),
+});
+
 const publicPackage = (dir: string, json: Manifest.JsonObject = {}): Snapshot.Member =>
   member(
     dir,
@@ -320,6 +326,17 @@ describe("Plan.sync", () => {
       ]);
     });
 
+    it("names every package of the same unscoped name, sorted, when there are several", () => {
+      const snap = snapshot(
+        publicPackage("packages/pkg-a"),
+        privatePackage("apps/pkg-a", { name: "@apps/pkg-a" }),
+        publicPackage("packages/pkg-b", { dependencies: { "@repo/pkg-a": "workspace:*" } }),
+      );
+      expect(unresolved(snap).map((finding) => finding.problem)).toEqual([
+        "dependencies has @repo/pkg-a (workspace:*), but no package in the Repo is named that; did you mean @acme/pkg-a or @apps/pkg-a?",
+      ]);
+    });
+
     it("says to rename or remove it when no package has that unscoped name", () => {
       const snap = snapshot(
         publicPackage("packages/pkg-b", { dependencies: { "@repo/gone": "workspace:^" } }),
@@ -343,31 +360,27 @@ describe("Plan.sync", () => {
           optionalDependencies: { "@repo/four": "workspace:*" },
         }),
       );
-      expect(unresolved(snap).map((finding) => finding.problem.split(" (")[0])).toEqual([
-        "dependencies has @repo/one",
-        "devDependencies has @repo/two",
-        "peerDependencies has @repo/three",
-        "optionalDependencies has @repo/four",
+      const advice = "but no package in the Repo is named that; rename it or remove it";
+      expect(unresolved(snap).map((finding) => finding.problem)).toEqual([
+        `dependencies has @repo/one (workspace:*), ${advice}`,
+        `peerDependencies has @repo/three (workspace:*), ${advice}`,
+        `devDependencies has @repo/two (workspace:*), ${advice}`,
+        `optionalDependencies has @repo/four (workspace:*), ${advice}`,
       ]);
     });
 
     it("is checked on private packages and the root too", () => {
-      const base = snapshot(
-        privatePackage("packages/priv", { devDependencies: { "@repo/gone": "workspace:*" } }),
-      );
-      const snap: Snapshot.Snapshot = {
-        ...base,
-        members: base.members.map((m) =>
-          m.kind === "root"
-            ? member(
-                "",
-                "root",
-                { ...m.json, devDependencies: { "@acme/gone": "workspace:*" } },
-                undefined,
-              )
-            : m,
+      const snap = withRoot(
+        snapshot(
+          privatePackage("packages/priv", { devDependencies: { "@repo/gone": "workspace:*" } }),
         ),
-      };
+        {
+          name: "monorepo",
+          private: true,
+          repokit: { publicScope: "@acme" },
+          devDependencies: { "@acme/gone": "workspace:*" },
+        },
+      );
       expect(unresolved(snap).map((finding) => finding.path)).toEqual([
         "package.json",
         "packages/priv/package.json",
@@ -466,17 +479,8 @@ describe("Plan.sync", () => {
   });
 
   it("asks for repokit.publicScope only once a public package exists", () => {
-    const unscoped = (...members: ReadonlyArray<Snapshot.Member>): Snapshot.Snapshot => {
-      const base = snapshot(...members);
-      return {
-        ...base,
-        members: base.members.map((m) =>
-          m.kind === "root"
-            ? member("", "root", { name: "monorepo", private: true }, undefined)
-            : m,
-        ),
-      };
-    };
+    const unscoped = (...members: ReadonlyArray<Snapshot.Member>): Snapshot.Snapshot =>
+      withRoot(snapshot(...members), { name: "monorepo", private: true });
     expect(findingsOf(unscoped(privatePackage("packages/a")))).toEqual([]);
 
     const synced = publicPackage(
