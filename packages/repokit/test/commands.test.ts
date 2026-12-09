@@ -1190,7 +1190,9 @@ describe("dep rm", () => {
   it.effect("removes it, then says to check for imports left behind", () =>
     Effect.gen(function* () {
       const { commits, repo } = yield* stub();
-      const { value, written } = yield* interleaved(run(repo, ["dep", "rm", "@acme/a", "@acme/b"]));
+      const { value, written } = yield* interleaved(
+        run(repo, ["dep", "rm", "@acme/a", "@acme/b", "--yes"]),
+      );
       expect(value).toBe(0);
       expect(yield* commits).toHaveLength(1);
       expect(written).toEqual([
@@ -1203,7 +1205,9 @@ describe("dep rm", () => {
   it.effect("under --no-install, the install and format come before the check", () =>
     Effect.gen(function* () {
       const { repo } = yield* stub();
-      expect(yield* run(repo, ["dep", "rm", "@acme/a", "@acme/b", "--no-install"])).toBe(0);
+      expect(yield* run(repo, ["dep", "rm", "@acme/a", "@acme/b", "--yes", "--no-install"])).toBe(
+        0,
+      );
       expect(yield* stderrLines).toEqual([
         "[Next] run vp install to relink the repo's packages, then vp fmt to format what it wrote",
         "[Next] run vpr check: @acme/a may still import @acme/b",
@@ -1211,7 +1215,44 @@ describe("dep rm", () => {
     }),
   );
 
-  it.effect("--dry-run lists what would change, with no advice to check", () =>
+  it.effect("without --yes and without a terminal, refuses with the command to run", () =>
+    Effect.gen(function* () {
+      const { commits, repo } = yield* stub();
+      expect(yield* run(repo, ["dep", "rm", "@acme/a", "@acme/b"])).toBe(1);
+      expect(yield* stderr).toContain("vpr rk dep rm @acme/a @acme/b --yes");
+      expect(yield* stdoutLines).toEqual([]);
+      expect(yield* commits).toEqual([]);
+    }),
+  );
+
+  it.effect("Ctrl-C at the confirmation interrupts, removing nothing", () =>
+    Effect.gen(function* () {
+      const { commits, repo } = yield* stub();
+      expect(
+        yield* run(repo, ["dep", "rm", "@acme/a", "@acme/b"], { terminal: true, cancelled: true }),
+      ).toBe(130);
+      expect(yield* commits).toEqual([]);
+    }),
+  );
+
+  it.effect("--json gives the Result", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub();
+      expect(yield* run(repo, ["dep", "rm", "@acme/a", "@acme/b", "--yes", "--json"])).toBe(0);
+      expect(yield* json).toEqual({
+        _tag: "Removed",
+        dryRun: false,
+        changes: [{ _tag: "Update", path: "/repo/packages/a/package.json" }],
+        runs: ["vp install", "vp fmt"],
+        userRuns: [],
+        target: { packageName: "@acme/a", packagePath: "/repo/packages/a" },
+        dependency: "@acme/b",
+        fields: ["dependencies"],
+      });
+    }),
+  );
+
+  it.effect("--dry-run never asks: it lists what would change, with no advice to check", () =>
     Effect.gen(function* () {
       const { commits, repo } = yield* stub();
       expect(yield* run(repo, ["dep", "rm", "@acme/a", "@acme/b", "--dry-run"])).toBe(0);
@@ -1221,7 +1262,7 @@ describe("dep rm", () => {
     }),
   );
 
-  it.effect("not listed: succeeds, commits nothing and says so", () =>
+  it.effect("not listed: succeeds without asking, commits nothing and says so", () =>
     Effect.gen(function* () {
       const { commits, repo } = yield* stub({
         overrides: {

@@ -8,6 +8,18 @@ export const nameArgument = Argument.String("name").pipe(
   CliKit.prompted,
 );
 
+/**
+ * Skips a command's confirmation; asked for when nobody passed it and someone can answer.
+ *
+ * @internal
+ */
+export const yesFlag = Flag.Boolean("yes").pipe(
+  Flag.withDescription("Skip the confirmation prompt"),
+  Flag.withAlias("y"),
+  Flag.withDefault(false),
+  CliKit.prompted,
+);
+
 /** @internal */
 export const dryRunFlag = Flag.Boolean("dry-run").pipe(
   Flag.withDescription("Print what would change, and change nothing"),

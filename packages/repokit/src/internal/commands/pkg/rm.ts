@@ -1,6 +1,5 @@
 import { Effect, Path, Schema } from "effect";
-import { Command, Flag, Prompt } from "effect/cli";
-import * as CliKit from "@camocado/clikit/CliKit";
+import { Command, Prompt } from "effect/cli";
 import * as Interaction from "@camocado/clikit/Interaction";
 import * as Model from "../../../Model.ts";
 import * as Plan from "../../../Plan.ts";
@@ -53,12 +52,7 @@ export const rm = Command.make(
   "rm",
   {
     name: Options.nameArgument,
-    yes: Flag.Boolean("yes").pipe(
-      Flag.withDescription("Skip the confirmation prompt"),
-      Flag.withAlias("y"),
-      Flag.withDefault(false),
-      CliKit.prompted,
-    ),
+    yes: Options.yesFlag,
     dryRun: Options.dryRunFlag,
     install: Options.installFlag,
   },
