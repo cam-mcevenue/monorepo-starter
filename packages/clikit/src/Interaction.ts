@@ -18,8 +18,8 @@
  *
  * @since 1.0.0
  */
-import { Context, Effect, FileSystem, Layer, Option, Path, Terminal } from "effect";
-import { type Command, Prompt, TerminalCapabilities } from "effect/cli";
+import { Context, Effect, Option } from "effect";
+import { type Command, Prompt } from "effect/cli";
 import * as CliKitError from "./CliKitError.ts";
 
 /**
@@ -95,79 +95,6 @@ export interface Service {
 export class Interaction extends Context.Service<Interaction, Service>()(
   "@camocado/clikit/Interaction",
 ) {}
-
-const interactive = Layer.effect(
-  Interaction,
-  Effect.gen(function* () {
-    const context = yield* Effect.context<FileSystem.FileSystem | Path.Path | Terminal.Terminal>();
-    return Interaction.of({
-      ask: Effect.fn("Interaction.ask")(function* <A, R>(
-        prompt: Prompt.Prompt<A>,
-        asking: Asking<R>,
-      ) {
-        if (asking.intro !== undefined) {
-          yield* asking.intro;
-        }
-        return yield* Prompt.run(prompt).pipe(
-          Effect.provideContext(context),
-          Effect.catchTag("QuitError", () => Effect.interrupt),
-        );
-      }),
-    });
-  }),
-);
-
-const nonInteractive = (commandToRun: CommandToRun) =>
-  Layer.succeed(
-    Interaction,
-    Interaction.of({
-      ask: Effect.fn("Interaction.ask")(function* <A, R>(
-        _prompt: Prompt.Prompt<A>,
-        asking: Asking<R>,
-      ) {
-        const usage = commandToRun(yield* CommandTree, asking.flag);
-        if (usage === undefined) {
-          return yield* Effect.die(new Error(`asked for ${asking.flag}, which the command lacks`));
-        }
-        return yield* new CliKitError.MissingInput({
-          flags: [asking.flag],
-          usage,
-          ...(asking.available === undefined ? {} : { available: asking.available }),
-        });
-      }),
-    }),
-  );
-
-/**
- * Builds the command to run instead of answering the question `flag` names,
- * from `root`.
- *
- * @internal
- */
-export type CommandToRun = (root: Command.Command.Any, flag: string) => string | undefined;
-
-/**
- * The `Interaction` for this run.
- *
- * **Details**
- *
- * It is interactive only when someone can answer: stdin and stdout are
- * terminals (`TerminalCapabilities.canPrompt`) and `--no-input` wasn't given.
- * `--json` only chooses the output. A program reading stdout means stdout
- * isn't a terminal, so it never sees a prompt.
- *
- * @internal
- */
-export const layer = (options: {
-  readonly noInput: boolean;
-  readonly commandToRun: CommandToRun;
-}) =>
-  Layer.unwrap(
-    Effect.gen(function* () {
-      const { canPrompt } = yield* TerminalCapabilities.TerminalCapabilities;
-      return canPrompt && !options.noInput ? interactive : nonInteractive(options.commandToRun);
-    }),
-  );
 
 /**
  * A question for a text parameter, as `orAsk` asks it.

@@ -32,6 +32,7 @@ import * as BuiltIns from "./internal/built-ins.ts";
 import * as CommandToRun from "./internal/command-to-run.ts";
 import * as Formatter from "./internal/formatter.ts";
 import * as Interaction from "./Interaction.ts";
+import * as InteractionLayer from "./internal/interaction.ts";
 import * as RootSearch from "./internal/root.ts";
 import * as RunMode from "./internal/run-mode.ts";
 import * as Style from "./Style.ts";
@@ -193,7 +194,7 @@ const base = (options: { readonly invocation: string }) =>
         Layer.succeed(Invocation, options.invocation),
         BuiltIns.layer,
         Style.layer,
-        Interaction.layer({
+        InteractionLayer.layer({
           noInput: RunMode.noInput(args),
           commandToRun: (root, asked) =>
             CommandToRun.toRun({
