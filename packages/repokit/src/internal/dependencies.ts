@@ -27,12 +27,12 @@ export const BUILD_DEPENDENCY_FIELDS: ReadonlyArray<DependencyField> = [
  *
  * @internal
  */
-export const ALL_DEPENDENCY_FIELDS: ReadonlyArray<DependencyField> = [
+export const ALL_DEPENDENCY_FIELDS = [
   "dependencies",
   "peerDependencies",
   "devDependencies",
   "optionalDependencies",
-];
+] as const satisfies ReadonlyArray<DependencyField>;
 
 /**
  * The names of the dependencies a manifest lists in `fields`.

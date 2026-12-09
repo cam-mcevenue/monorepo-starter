@@ -24,6 +24,7 @@ import * as Dependencies from "./internal/dependencies.ts";
 import * as Json from "./internal/json.ts";
 import * as Packages from "./internal/packages.ts";
 import * as PublishFields from "./internal/publish-fields.ts";
+import * as RepoDependencies from "./internal/repo-dependencies.ts";
 import * as SourceImports from "./internal/source-imports.ts";
 import * as SettingsBlock from "./internal/settings-block.ts";
 
@@ -869,4 +870,306 @@ export const remove = Effect.fn("Plan.remove")(function* (input: RemoveInput) {
     packagePath,
     wasPublic: !Packages.isPrivate(target),
   } satisfies RemovePlan;
+});
+
+/**
+ * A field of `package.json` that lists dependencies.
+ *
+ * @category schemas
+ * @since 1.0.0
+ */
+export const DependencyField = Schema.Literals(Dependencies.ALL_DEPENDENCY_FIELDS);
+/**
+ * A field of `package.json` that lists dependencies.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export type DependencyField = typeof DependencyField.Type;
+
+/**
+ * The field `addDependency` writes a Repo dependency into: there is no
+ * optional one, since a package in the Repo is never missing.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export type AddableField = Exclude<DependencyField, "optionalDependencies">;
+
+/**
+ * What a dependency plan does to the target's manifest, as Results report it too.
+ *
+ * @category schemas
+ * @since 1.0.0
+ */
+export const DependencyChange = Schema.Union([
+  /** The dependency is new to the target. */
+  Schema.TaggedStruct("Added", { field: DependencyField }),
+  /** The dependency moved to `to` from the other fields that listed it. */
+  Schema.TaggedStruct("Moved", {
+    from: Schema.NonEmptyArray(DependencyField),
+    to: DependencyField,
+  }),
+  /** The dependency is gone from every field that listed it. */
+  Schema.TaggedStruct("Removed", { fields: Schema.NonEmptyArray(DependencyField) }),
+  /** The manifest was already as asked: nothing to do. */
+  Schema.TaggedStruct("Unchanged", {}),
+]).pipe(Schema.toTaggedUnion("_tag"));
+/**
+ * What a dependency plan does to the target's manifest.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export type DependencyChange = typeof DependencyChange.Type;
+
+/**
+ * The plan `addDependency` and `removeDependency` return.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface DependencyPlan extends Plan {
+  /** The package whose manifest changes. */
+  readonly target: PackageTarget;
+  /** Whether the target is published to npm. */
+  readonly targetVisibility: Model.Visibility;
+  /** The dependency's name. */
+  readonly dependency: string;
+  /** What changes in the target's manifest. */
+  readonly change: DependencyChange;
+}
+
+/**
+ * The plan `addDependency` returns, with the dependency's visibility.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface AddDependencyPlan extends DependencyPlan {
+  /** Whether the dependency is published to npm. */
+  readonly dependencyVisibility: Model.Visibility;
+}
+
+/**
+ * The input to `addDependency`.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface AddDependencyInput {
+  /** The Repo as it is now. */
+  readonly snapshot: Snapshot.Snapshot;
+  /** The name of the package in `apps/` or `packages/` that gains the dependency. */
+  readonly target: string;
+  /** The name of the package in `packages/` it depends on. */
+  readonly dependency: string;
+  /** The field to list it in. */
+  readonly field: AddableField;
+}
+
+const visibilityOf = (member: Snapshot.Member): Model.Visibility =>
+  Packages.isPrivate(member) ? "private" : "public";
+
+/** The one entry from npm among `entries`, which neither planner touches. */
+const fromNpm = (entries: ReturnType<typeof RepoDependencies.entriesFor>) =>
+  entries.find(({ specifier }) => !RepoDependencies.isRepoSpecifier(specifier));
+
+/** Write the target's new manifest into a draft, and sync the Repo as it leaves it. */
+const planManifest = Effect.fnUntraced(function* (options: {
+  readonly snapshot: Snapshot.Snapshot;
+  readonly path: Path.Path;
+  readonly member: Snapshot.Member;
+  readonly json: Manifest.JsonObject;
+}) {
+  const { snapshot, path, member, json } = options;
+  const draft = makeDraft(snapshot, path);
+  yield* draft.write(Packages.manifestPath({ path, member }), Json.serialize(json));
+  yield* draft.sync();
+  return draft.steps();
+});
+
+/**
+ * Plans listing `dependency` as a Repo dependency of `target`, in `field`
+ * alone, then syncing so build references follow.
+ *
+ * **Details**
+ *
+ * The entry is written with `workspace:*`. One the target lists in another
+ * field moves to `field`. One already in `field` gives a plan that changes
+ * nothing. It refuses, before anything is written:
+ *
+ * - a target that isn't a package in `apps/` or `packages/`, and a dependency
+ *   that isn't one in `packages/`, with `UnknownPackage`;
+ * - a package depending on itself, with `SelfDependency`;
+ * - a dependency the target installs from npm, with `InstalledFromNpm`;
+ * - a public target and a private dependency in a field its consumers install,
+ *   with `PrivateDependency`;
+ * - a cycle through `dependencies` and `peerDependencies`, with `DependencyCycle`.
+ *
+ * @category constructors
+ * @since 1.0.0
+ */
+export const addDependency = Effect.fn("Plan.addDependency")(function* (input: AddDependencyInput) {
+  const { snapshot, field } = input;
+  const path = yield* Path.Path;
+  const target = yield* RepoDependencies.find({
+    snapshot,
+    path,
+    side: "target",
+    name: input.target,
+  });
+  if (input.dependency === target.name) {
+    return yield* new RepoError.SelfDependency({ packageName: target.name });
+  }
+  const dependency = yield* RepoDependencies.find({
+    snapshot,
+    path,
+    side: "dependency",
+    name: input.dependency,
+  });
+  const entries = RepoDependencies.entriesFor(target.member.manifest, dependency.name);
+  const npm = fromNpm(entries);
+  if (npm !== undefined) {
+    return yield* new RepoError.InstalledFromNpm({
+      target: target.name,
+      dependency: dependency.name,
+      specifier: npm.specifier,
+      operation: "add",
+    });
+  }
+  const facts = {
+    target: { packageName: target.name, packagePath: target.member.dir },
+    targetVisibility: visibilityOf(target.member),
+    dependency: dependency.name,
+    dependencyVisibility: visibilityOf(dependency.member),
+  };
+  if (entries.length === 1 && entries[0]?.field === field) {
+    return {
+      steps: [],
+      findings: [],
+      relinks: false,
+      ...facts,
+      change: DependencyChange.cases.Unchanged.make({}),
+    } satisfies AddDependencyPlan;
+  }
+  const builds = Dependencies.BUILD_DEPENDENCY_FIELDS.includes(field);
+  if (builds && facts.targetVisibility === "public" && facts.dependencyVisibility === "private") {
+    return yield* new RepoError.PrivateDependency({
+      target: target.name,
+      dependency: dependency.name,
+    });
+  }
+  const cycle = builds
+    ? RepoDependencies.cycleThrough({ snapshot, target: target.name, dependency: dependency.name })
+    : undefined;
+  if (cycle !== undefined) {
+    return yield* new RepoError.DependencyCycle({ cycle });
+  }
+
+  const steps = yield* planManifest({
+    snapshot,
+    path,
+    member: target.member,
+    json: RepoDependencies.withEntry({
+      json: target.member.json,
+      name: dependency.name,
+      field,
+      specifier: RepoDependencies.SPECIFIER,
+    }),
+  });
+  const others = entries.map((entry) => entry.field).filter((other) => other !== field);
+  const [first, ...rest] = others;
+  return {
+    steps,
+    findings: [],
+    relinks: true,
+    ...facts,
+    change:
+      first === undefined
+        ? DependencyChange.cases.Added.make({ field })
+        : DependencyChange.cases.Moved.make({ from: [first, ...rest], to: field }),
+  } satisfies AddDependencyPlan;
+});
+
+/**
+ * The input to `removeDependency`.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface RemoveDependencyInput {
+  /** The Repo as it is now. */
+  readonly snapshot: Snapshot.Snapshot;
+  /** The name of the package in `apps/` or `packages/` that loses the dependency. */
+  readonly target: string;
+  /** The dependency's name, which no package in the Repo need have. */
+  readonly dependency: string;
+}
+
+/**
+ * Plans removing `dependency` from every field of `target` that lists it as a
+ * Repo dependency, then syncing so build references follow.
+ *
+ * **Details**
+ *
+ * Only the target is looked up: a dependency on a name no package in the Repo
+ * has is removed like any other, which is how to act on the `sync` finding
+ * for one. One the target doesn't list gives a plan that changes nothing. It
+ * refuses a target that isn't a package in `apps/` or `packages/`, with
+ * `UnknownPackage`, and a dependency the target installs from npm, with
+ * `InstalledFromNpm`.
+ *
+ * @category constructors
+ * @since 1.0.0
+ */
+export const removeDependency = Effect.fn("Plan.removeDependency")(function* (
+  input: RemoveDependencyInput,
+) {
+  const { snapshot } = input;
+  const path = yield* Path.Path;
+  const target = yield* RepoDependencies.find({
+    snapshot,
+    path,
+    side: "target",
+    name: input.target,
+  });
+  const entries = RepoDependencies.entriesFor(target.member.manifest, input.dependency);
+  const npm = fromNpm(entries);
+  if (npm !== undefined) {
+    return yield* new RepoError.InstalledFromNpm({
+      target: target.name,
+      dependency: input.dependency,
+      specifier: npm.specifier,
+      operation: "rm",
+    });
+  }
+  const facts = {
+    target: { packageName: target.name, packagePath: target.member.dir },
+    targetVisibility: visibilityOf(target.member),
+    dependency: input.dependency,
+  };
+  const [first, ...rest] = entries.map((entry) => entry.field);
+  if (first === undefined) {
+    return {
+      steps: [],
+      findings: [],
+      relinks: false,
+      ...facts,
+      change: DependencyChange.cases.Unchanged.make({}),
+    } satisfies DependencyPlan;
+  }
+  const steps = yield* planManifest({
+    snapshot,
+    path,
+    member: target.member,
+    json: RepoDependencies.withoutEntry(target.member.json, input.dependency),
+  });
+  return {
+    steps,
+    findings: [],
+    relinks: true,
+    ...facts,
+    change: DependencyChange.cases.Removed.make({ fields: [first, ...rest] }),
+  } satisfies DependencyPlan;
 });
