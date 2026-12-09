@@ -111,8 +111,8 @@ export type Tool = typeof Tool.Type;
 export const ToolRuns = Schema.Struct({
   /** What repokit runs. */
   runs: Schema.Array(Tool),
-  /** What it leaves to the operator, because the install it needs was not allowed. */
-  left: Schema.Array(Tool),
+  /** What the operator runs, because the install they need was not allowed. */
+  userRuns: Schema.Array(Tool),
 });
 /**
  * The tools that follow a plan's steps, each list in the order they run.
@@ -131,7 +131,7 @@ export interface ToolRuns extends Schema.Schema.Type<typeof ToolRuns> {}
  * A plan that `relinks` installs, then formats what it wrote: the formatter
  * loads the Repo's config, which can import a package by a name only the
  * install links. Without the install the format can't run either, so both are
- * left. A plan that doesn't relink only formats. A plan that writes nothing
+ * the operator's to run. A plan that doesn't relink only formats. A plan that writes nothing
  * never formats.
  *
  * **Example** (A new package under `--no-install`)
@@ -145,7 +145,7 @@ export interface ToolRuns extends Schema.Schema.Type<typeof ToolRuns> {}
  *   relinks: true
  * }
  * Plan.toolRuns(plan, { install: false })
- * // { runs: [], left: ["vp install", "vp fmt"] }
+ * // { runs: [], userRuns: ["vp install", "vp fmt"] }
  * ```
  *
  * @category utils
@@ -157,7 +157,9 @@ export const toolRuns = (plan: Plan, options: { readonly install: boolean }): To
     ? ["vp fmt"]
     : [];
   const tools = [...install, ...format];
-  return plan.relinks && !options.install ? { runs: [], left: tools } : { runs: tools, left: [] };
+  return plan.relinks && !options.install
+    ? { runs: [], userRuns: tools }
+    : { runs: tools, userRuns: [] };
 };
 
 /**

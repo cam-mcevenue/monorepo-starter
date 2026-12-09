@@ -818,14 +818,14 @@ describe("Plan.toolRuns", () => {
   it("a plan that relinks, with the install allowed, installs and then formats", () => {
     expect(Plan.toolRuns(plan([write], true), { install: true })).toEqual({
       runs: ["vp install", "vp fmt"],
-      left: [],
+      userRuns: [],
     });
   });
 
   it("a plan that relinks, without the install, leaves both, in order", () => {
     expect(Plan.toolRuns(plan([write], true), { install: false })).toEqual({
       runs: [],
-      left: ["vp install", "vp fmt"],
+      userRuns: ["vp install", "vp fmt"],
     });
   });
 
@@ -833,7 +833,7 @@ describe("Plan.toolRuns", () => {
     for (const install of [true, false]) {
       expect(Plan.toolRuns(plan([write], false), { install })).toEqual({
         runs: ["vp fmt"],
-        left: [],
+        userRuns: [],
       });
     }
   });
@@ -841,12 +841,12 @@ describe("Plan.toolRuns", () => {
   it("a plan that writes nothing never formats", () => {
     expect(Plan.toolRuns(plan([remove], true), { install: true })).toEqual({
       runs: ["vp install"],
-      left: [],
+      userRuns: [],
     });
     expect(Plan.toolRuns(plan([remove], true), { install: false })).toEqual({
       runs: [],
-      left: ["vp install"],
+      userRuns: ["vp install"],
     });
-    expect(Plan.toolRuns(plan([], false), { install: true })).toEqual({ runs: [], left: [] });
+    expect(Plan.toolRuns(plan([], false), { install: true })).toEqual({ runs: [], userRuns: [] });
   });
 });

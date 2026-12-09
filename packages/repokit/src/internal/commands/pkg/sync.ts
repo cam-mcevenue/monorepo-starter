@@ -38,8 +38,8 @@ export const sync = Command.make(
       const findings = check ? plan.findings : plan.findings.filter((f) => !f.fixable);
       const changes = check ? [] : changesOf(plan.steps);
       // A sync plan never relinks, so this formats and never installs.
-      const { runs, left } = check
-        ? { runs: [], left: [] }
+      const { runs, userRuns } = check
+        ? { runs: [], userRuns: [] }
         : yield* repo.commit(plan, { install: false });
       if (findings.length > 0) {
         return yield* new RepoError.OutOfSync({
@@ -48,7 +48,7 @@ export const sync = Command.make(
           repairCommand: `${yield* CliKit.Invocation} pkg sync`,
         });
       }
-      return { dryRun: check, changes, runs, left } satisfies SyncResult;
+      return { dryRun: check, changes, runs, userRuns } satisfies SyncResult;
     }).pipe(Output.command({ result: SyncResult, text })),
 ).pipe(
   Command.withDescription(

@@ -23,8 +23,8 @@ export const changesOf = (steps: ReadonlyArray<Plan.Step>): ReadonlyArray<Change
 
 /**
  * Commit the plan, or under `--dry-run` only report it, with the tools it
- * would run. When the install was not allowed, says on stderr what is left to
- * do.
+ * would run. Either way, when the install isn't allowed, gives on stderr the
+ * instruction to run what is the operator's to run.
  *
  * @internal
  */
@@ -33,19 +33,13 @@ export const applyPlan = Effect.fnUntraced(function* (
   options: Options.ApplyOptions,
 ) {
   const changes = changesOf(plan.steps);
-  if (options.dryRun) {
-    return {
-      dryRun: true,
-      changes,
-      ...Plan.toolRuns(plan, { install: options.install }),
-    } satisfies PlanOutput.PlanOutcome;
+  const { runs, userRuns } = options.dryRun
+    ? Plan.toolRuns(plan, { install: options.install })
+    : yield* (yield* Repo.Repo).commit(plan, { install: options.install });
+  if (userRuns.length > 0) {
+    yield* PlanOutput.adviseUserRuns(userRuns);
   }
-  const repo = yield* Repo.Repo;
-  const { runs, left } = yield* repo.commit(plan, { install: options.install });
-  if (left.length > 0) {
-    yield* PlanOutput.adviseLeft(left);
-  }
-  return { dryRun: false, changes, runs, left } satisfies PlanOutput.PlanOutcome;
+  return { dryRun: options.dryRun, changes, runs, userRuns } satisfies PlanOutput.PlanOutcome;
 });
 
 /**

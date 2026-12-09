@@ -254,18 +254,21 @@ describe("pkg rm", () => {
     }),
   );
 
-  it.effect("--dry-run --no-install runs no tools, and names the ones it would leave", () =>
-    Effect.gen(function* () {
-      const { repo } = yield* stub();
-      expect(yield* run(repo, ["pkg", "rm", "foo", "--dry-run", "--no-install"])).toBe(0);
-      expect(yield* stdoutLines).toEqual([
-        "[Dry run] nothing written. Would:",
-        "  remove packages/foo",
-        "  write  tsconfig.json",
-        "  leave  vp install, then vp fmt, for you to run",
-      ]);
-      expect(yield* stderrLines).toEqual([]);
-    }),
+  it.effect(
+    "--dry-run --no-install runs no tools, and gives the real run's instruction on stderr",
+    () =>
+      Effect.gen(function* () {
+        const { repo } = yield* stub();
+        expect(yield* run(repo, ["pkg", "rm", "foo", "--dry-run", "--no-install"])).toBe(0);
+        expect(yield* stdoutLines).toEqual([
+          "[Dry run] nothing written. Would:",
+          "  remove packages/foo",
+          "  write  tsconfig.json",
+        ]);
+        expect(yield* stderrLines).toEqual([
+          "[Next] run vp install to relink the repo's packages, then vp fmt to format what it wrote",
+        ]);
+      }),
   );
 
   it.effect("--dry-run --json reports the same plan as a result, with absolute paths", () =>
@@ -280,7 +283,7 @@ describe("pkg rm", () => {
           { _tag: "Write", path: "/repo/tsconfig.json" },
         ],
         runs: ["vp install", "vp fmt"],
-        left: [],
+        userRuns: [],
         packageName: "@repo/foo",
         packagePath: "/repo/packages/foo",
         wasPublic: false,
@@ -329,7 +332,11 @@ describe("pkg rm", () => {
         const { repo } = yield* stub();
         expect(yield* run(repo, ["pkg", "rm", "foo", "--yes", "--no-install", "--json"])).toBe(0);
         const result = yield* json;
-        expect(result).toMatchObject({ _tag: "Removed", runs: [], left: ["vp install", "vp fmt"] });
+        expect(result).toMatchObject({
+          _tag: "Removed",
+          runs: [],
+          userRuns: ["vp install", "vp fmt"],
+        });
         expect(result).not.toHaveProperty("installed");
         expect(yield* stderrLines).toEqual([
           "[Next] run vp install to relink the repo's packages, then vp fmt to format what it wrote",
@@ -487,7 +494,7 @@ describe("pkg add", () => {
         dryRun: true,
         changes: [{ _tag: "Write", path: "/repo/packages/widget/package.json" }],
         runs: ["vp install", "vp fmt"],
-        left: [],
+        userRuns: [],
         packageName: "@acme/widget",
         packagePath: "/repo/packages/widget",
         visibility: "private",
@@ -504,7 +511,7 @@ describe("pkg add", () => {
         dryRun: false,
         changes: [{ _tag: "Write", path: "/repo/packages/widget/package.json" }],
         runs: ["vp install", "vp fmt"],
-        left: [],
+        userRuns: [],
         packageName: "@acme/widget",
         packagePath: "/repo/packages/widget",
         visibility: "private",
@@ -622,7 +629,7 @@ describe("pkg make-public", () => {
           dryRun: true,
           changes: [{ _tag: "Write", path: "/repo/packages/foo/package.json" }],
           runs: [],
-          left: ["vp install", "vp fmt"],
+          userRuns: ["vp install", "vp fmt"],
           from: "@repo/foo",
           to: "@acme/foo",
         });
@@ -642,7 +649,7 @@ describe("pkg make-public", () => {
         dryRun: false,
         changes: [{ _tag: "Write", path: "/repo/packages/foo/package.json" }],
         runs: [],
-        left: ["vp install", "vp fmt"],
+        userRuns: ["vp install", "vp fmt"],
         from: "@repo/foo",
         to: "@acme/foo",
       });
@@ -753,7 +760,7 @@ describe("pkg sync", () => {
       };
       const { repo } = yield* stub({ overrides: { planSync: Effect.succeed(plan) } });
       expect(yield* run(repo, ["pkg", "sync", "--json"])).toBe(0);
-      expect(yield* json).toMatchObject({ runs: ["vp fmt"], left: [] });
+      expect(yield* json).toMatchObject({ runs: ["vp fmt"], userRuns: [] });
     }),
   );
 
@@ -763,7 +770,7 @@ describe("pkg sync", () => {
         overrides: { planSync: Effect.succeed({ steps: [], findings: [], relinks: false }) },
       });
       expect(yield* run(repo, ["pkg", "sync", "--json"])).toBe(0);
-      expect(yield* json).toMatchObject({ runs: [], left: [] });
+      expect(yield* json).toMatchObject({ runs: [], userRuns: [] });
     }),
   );
 
@@ -850,7 +857,7 @@ describe("pkg sync", () => {
         overrides: { planSync: Effect.succeed({ steps: [], findings: [], relinks: false }) },
       });
       expect(yield* run(repo, ["pkg", "sync", "--check", "--json"])).toBe(0);
-      expect(yield* json).toEqual({ dryRun: true, changes: [], runs: [], left: [] });
+      expect(yield* json).toEqual({ dryRun: true, changes: [], runs: [], userRuns: [] });
     }),
   );
 });

@@ -135,7 +135,7 @@ layer(NodeServices.layer)("Repo", (it) => {
               // Sync renames nothing, so it formats even when an install is allowed.
               const committed = yield* repo.commit(yield* repo.planSync, { install: true });
               expect(committed.written).toContain(`${repo.root}/packages/foo/tsconfig.build.json`);
-              expect(committed).toMatchObject({ runs: ["vp fmt"], left: [] });
+              expect(committed).toMatchObject({ runs: ["vp fmt"], userRuns: [] });
               expect(yield* Ref.get(observed.ran)).toEqual([
                 { tool: "format", files: committed.written },
               ]);
@@ -317,7 +317,7 @@ layer(NodeServices.layer)("Repo", (it) => {
           (repo) =>
             Effect.gen(function* () {
               const committed = yield* repo.commit(yield* planWidget(repo), { install: true });
-              expect(committed).toMatchObject({ runs: ["vp install", "vp fmt"], left: [] });
+              expect(committed).toMatchObject({ runs: ["vp install", "vp fmt"], userRuns: [] });
               expect(committed.written.length).toBeGreaterThan(0);
               expect(yield* Ref.get(observed.ran)).toEqual([
                 { tool: "install" },
@@ -339,7 +339,7 @@ layer(NodeServices.layer)("Repo", (it) => {
             (repo, root) =>
               Effect.gen(function* () {
                 const committed = yield* repo.commit(yield* planWidget(repo), { install: false });
-                expect(committed).toMatchObject({ runs: [], left: ["vp install", "vp fmt"] });
+                expect(committed).toMatchObject({ runs: [], userRuns: ["vp install", "vp fmt"] });
                 expect(yield* exists(root, "packages/widget/package.json")).toBe(true);
                 expect(yield* Ref.get(observed.ran)).toEqual([]);
               }),

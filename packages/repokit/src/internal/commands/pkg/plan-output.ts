@@ -55,11 +55,12 @@ const inOrder = (steps: ReadonlyArray<string>) => steps.join(", then ");
 
 /**
  * The text for a plan's dry run: what would change, one line per change, then
- * one line per tool that would run, or one line naming the tools it would leave.
+ * one line per tool repokit would run. What would be the operator's to run is
+ * an instruction on stderr, not part of the text.
  *
  * @internal
  */
-export const dryRunLines = (show: Show, result: Pick<PlanOutcome, "changes" | "runs" | "left">) => [
+export const dryRunLines = (show: Show, result: Pick<PlanOutcome, "changes" | "runs">) => [
   `${show.tag("Dry run", "caution")} nothing written. Would:`,
   ...result.changes.map(
     Change.Change.match({
@@ -69,9 +70,6 @@ export const dryRunLines = (show: Show, result: Pick<PlanOutcome, "changes" | "r
     }),
   ),
   ...result.runs.map((tool) => `  run    ${show.style.code(tool)}`),
-  ...(result.left.length > 0
-    ? [`  leave  ${inOrder(result.left.map((tool) => show.style.code(tool)))}, for you to run`]
-    : []),
 ];
 
 /**
@@ -108,13 +106,14 @@ const purpose: Record<Plan.Tool, string> = {
 };
 
 /**
- * What is left to do when `--no-install` skipped the install, and the tools
- * that need it: the `left` of the Result, in order.
+ * The instruction to run what is the operator's to run, when `--no-install`
+ * skipped the install: the `userRuns` of the Result, in order. A dry run gives
+ * the same instruction the real run would.
  *
  * @internal
  */
-export const adviseLeft = (left: ReadonlyArray<Plan.Tool>) =>
+export const adviseUserRuns = (userRuns: ReadonlyArray<Plan.Tool>) =>
   advise(
     (s) =>
-      `${s.tag("Next", "info")} run ${inOrder(left.map((tool) => `${s.style.code(tool)} ${purpose[tool]}`))}`,
+      `${s.tag("Next", "info")} run ${inOrder(userRuns.map((tool) => `${s.style.code(tool)} ${purpose[tool]}`))}`,
   );

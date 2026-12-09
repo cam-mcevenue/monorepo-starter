@@ -91,8 +91,8 @@ export interface Service {
 }
 
 /**
- * What a commit wrote, the tools it ran after, and the ones it left to the
- * operator, as `Plan.toolRuns` decided them.
+ * What a commit wrote, the tools it ran after, and the ones that are the
+ * operator's to run, as `Plan.toolRuns` decided them.
  *
  * @category models
  * @since 1.0.0
