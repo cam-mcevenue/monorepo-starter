@@ -10,7 +10,8 @@
     "build": "tsrs -b tsconfig.build.json"
   },
   "publishConfig": {
-    "access": "public"
+    "access": "public",
+    "imports": {}
   },
   "engines": {
     "node": ">=26"

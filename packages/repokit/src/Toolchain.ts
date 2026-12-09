@@ -9,7 +9,7 @@
  */
 import { Context, Effect, Layer, Schema, Stdio } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import * as Process from "./Process.ts";
+import * as Process from "./internal/process.ts";
 import * as RepoError from "./RepoError.ts";
 
 /**
@@ -30,9 +30,9 @@ export interface Service {
   readonly format: (
     root: string,
     files: ReadonlyArray<string>,
-  ) => Effect.Effect<void, Process.Failed>;
+  ) => Effect.Effect<void, RepoError.ProcessFailed>;
   /** Relink the repo's packages, with the install's output shown on stderr as it runs. */
-  readonly install: (root: string) => Effect.Effect<void, Process.Failed>;
+  readonly install: (root: string) => Effect.Effect<void, RepoError.ProcessFailed>;
 }
 
 /**

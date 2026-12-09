@@ -1,11 +1,11 @@
 import { Effect, Path, Schema } from "effect";
 import * as Plan from "../../../Plan.ts";
 import * as RepoError from "../../../RepoError.ts";
-import * as Snapshot from "../../../Snapshot.ts";
 import * as Repo from "../../../Repo.ts";
 import type * as Change from "../../../Change.ts";
 import * as PlanOutput from "./plan-output.ts";
 import type * as Options from "./options.ts";
+import * as Packages from "../../packages.ts";
 
 /**
  * A plan's steps as a result reports them: file contents left out.
@@ -60,7 +60,7 @@ export const listingAvailable =
         Effect.gen(function* () {
           const path = yield* Path.Path;
           const repo = yield* Repo.Repo;
-          if (path.dirname(error.dir) !== path.join(repo.root, Snapshot.PACKAGES_DIR)) {
+          if (path.dirname(error.dir) !== path.join(repo.root, Packages.PACKAGES_DIR)) {
             return yield* error;
           }
           const available = yield* choices;

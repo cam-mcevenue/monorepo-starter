@@ -12,14 +12,16 @@ import { Context, Duration, Effect, FileSystem, Layer, Path, PathFilter } from "
 import * as CliKit from "@camocado/clikit/CliKit";
 import { decodeText } from "./Manifest.ts";
 import * as Rename from "./internal/rename.ts";
-import { BUILD_CONFIG } from "./TsConfig.ts";
+import { BUILD_CONFIG } from "./internal/build-config.ts";
 import type * as Model from "./Model.ts";
 import * as RepoError from "./RepoError.ts";
 import * as Plan from "./Plan.ts";
 import * as Snapshot from "./Snapshot.ts";
-import type * as Process from "./Process.ts";
 import * as Toolchain from "./Toolchain.ts";
 import * as Settings from "./Settings.ts";
+import { fileSystemFailed } from "./internal/file-system.ts";
+import * as Packages from "./internal/packages.ts";
+import * as SettingsBlock from "./internal/settings-block.ts";
 
 /**
  * Failures reading the Repo from disk.
@@ -78,9 +80,9 @@ export interface Service {
    */
   readonly apply: (
     plan: Plan.Plan,
-  ) => Effect.Effect<ReadonlyArray<string>, RepoError.FileSystemFailed | Process.Failed>;
+  ) => Effect.Effect<ReadonlyArray<string>, RepoError.FileSystemFailed | RepoError.ProcessFailed>;
   /** Relink the repo's packages after members were added, renamed or removed. */
-  readonly install: Effect.Effect<void, Process.Failed>;
+  readonly install: Effect.Effect<void, RepoError.ProcessFailed>;
 }
 
 /**
@@ -124,7 +126,7 @@ export const make = Effect.fnUntraced(function* (given: string) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const toolchain = yield* Toolchain.Toolchain;
-  const root = yield* fs.realPath(given).pipe(RepoError.fileSystemFailed("resolve", given));
+  const root = yield* fs.realPath(given).pipe(fileSystemFailed("resolve", given));
 
   /** Planners take the same platform path service the disk work uses. */
   const withPath = Effect.provideService(Path.Path, path);
@@ -134,20 +136,20 @@ export const make = Effect.fnUntraced(function* (given: string) {
   const templatesDir = path.resolve(import.meta.dirname, "../templates");
 
   const readManifest = Effect.fnUntraced(function* (file: string) {
-    const text = yield* fs.readFileString(file).pipe(RepoError.fileSystemFailed("read", file));
+    const text = yield* fs.readFileString(file).pipe(fileSystemFailed("read", file));
     return yield* decodeText(text, file);
   });
 
   const readIfExists = Effect.fnUntraced(function* (file: string) {
-    return (yield* fs.exists(file).pipe(RepoError.fileSystemFailed("stat", file)))
-      ? yield* fs.readFileString(file).pipe(RepoError.fileSystemFailed("read", file))
+    return (yield* fs.exists(file).pipe(fileSystemFailed("stat", file)))
+      ? yield* fs.readFileString(file).pipe(fileSystemFailed("read", file))
       : undefined;
   });
 
   const readSnapshot = Effect.fn("Repo.readSnapshot")(function* () {
     const templates = yield* fs
       .realPath(templatesDir)
-      .pipe(RepoError.fileSystemFailed("resolve", templatesDir));
+      .pipe(fileSystemFailed("resolve", templatesDir));
 
     const members: Array<Snapshot.Member> = [];
     for (const dir of yield* toolchain.listMembers(root)) {
@@ -171,7 +173,7 @@ export const make = Effect.fnUntraced(function* (given: string) {
       fragments: {
         buildConfig: yield* fs
           .readFileString(buildConfigFragment)
-          .pipe(RepoError.fileSystemFailed("read", buildConfigFragment)),
+          .pipe(fileSystemFailed("read", buildConfigFragment)),
         manifest: (yield* readManifest(path.join(fragmentsDir, "package.public.json"))).json,
       },
     };
@@ -201,14 +203,11 @@ export const make = Effect.fnUntraced(function* (given: string) {
         ),
         { root: dir },
       )
-      .pipe(RepoError.fileSystemFailed("read", dir));
+      .pipe(fileSystemFailed("read", dir));
     const files = new Map<string, string>();
     for (const file of matching) {
       const full = path.join(dir, file);
-      files.set(
-        file,
-        yield* fs.readFileString(full).pipe(RepoError.fileSystemFailed("read", full)),
-      );
+      files.set(file, yield* fs.readFileString(full).pipe(fileSystemFailed("read", full)));
     }
     return files;
   });
@@ -243,11 +242,11 @@ export const make = Effect.fnUntraced(function* (given: string) {
   const templates = Effect.gen(function* () {
     const entries = yield* fs
       .readDirectory(templatesDir)
-      .pipe(RepoError.fileSystemFailed("read", templatesDir));
+      .pipe(fileSystemFailed("read", templatesDir));
     const found: Array<string> = [];
     for (const entry of [...entries].sort()) {
       const manifest = path.join(templatesDir, entry, "package.json");
-      if (yield* fs.exists(manifest).pipe(RepoError.fileSystemFailed("stat", manifest))) {
+      if (yield* fs.exists(manifest).pipe(fileSystemFailed("stat", manifest))) {
         found.push(entry);
       }
     }
@@ -270,7 +269,7 @@ export const make = Effect.fnUntraced(function* (given: string) {
         ),
         { root: dir },
       )
-      .pipe(RepoError.fileSystemFailed("read", dir));
+      .pipe(fileSystemFailed("read", dir));
     return { name, dir, files, pruned } satisfies Snapshot.Template;
   });
 
@@ -278,8 +277,8 @@ export const make = Effect.fnUntraced(function* (given: string) {
     input: Omit<Plan.CreateInput, "snapshot">,
   ) {
     // A directory that is not a package in the repo still blocks the copy.
-    const target = path.join(root, Snapshot.PACKAGES_DIR, input.name);
-    if (yield* fs.exists(target).pipe(RepoError.fileSystemFailed("stat", target))) {
+    const target = path.join(root, Packages.PACKAGES_DIR, input.name);
+    if (yield* fs.exists(target).pipe(fileSystemFailed("stat", target))) {
       return yield* new RepoError.AlreadyExists({ dir: target });
     }
     return yield* Plan.create({ ...input, snapshot: yield* load }).pipe(withPath);
@@ -305,16 +304,14 @@ export const make = Effect.fnUntraced(function* (given: string) {
       Plan.Step.$match({
         Copy: ({ from, to }) => {
           copied.push(to);
-          return fs.copy(from, to).pipe(RepoError.fileSystemFailed("copy", from));
+          return fs.copy(from, to).pipe(fileSystemFailed("copy", from));
         },
         Remove: (step) =>
           fs
             .remove(step.path, { recursive: true, force: true })
-            .pipe(RepoError.fileSystemFailed("remove", step.path)),
+            .pipe(fileSystemFailed("remove", step.path)),
         Write: (step) =>
-          fs
-            .writeFileString(step.path, step.contents)
-            .pipe(RepoError.fileSystemFailed("write", step.path)),
+          fs.writeFileString(step.path, step.contents).pipe(fileSystemFailed("write", step.path)),
       }),
       { discard: true },
     );
@@ -339,10 +336,10 @@ export const make = Effect.fnUntraced(function* (given: string) {
     templates,
     template,
     publicScope: Effect.map(load, (snapshot) =>
-      Settings.publicScope(Snapshot.settingsOf(snapshot)),
+      SettingsBlock.publicScope(Packages.settingsOf(snapshot)),
     ),
-    privatePackages: load.pipe(Effect.flatMap(Snapshot.privatePackages), withPath),
-    removablePackages: load.pipe(Effect.flatMap(Snapshot.removablePackages), withPath),
+    privatePackages: load.pipe(Effect.flatMap(Packages.privatePackages), withPath),
+    removablePackages: load.pipe(Effect.flatMap(Packages.removablePackages), withPath),
     planSync: load.pipe(Effect.flatMap(Plan.sync), withPath),
     planCreate: planCreateIn,
     planMakePublic: planMakePublicIn,
@@ -398,7 +395,7 @@ export const layer = Layer.unwrap(
     const start = path.resolve();
     const root = yield* CliKit.Root;
     const marker = path.join(root, ROOT_MARKER);
-    if (!(yield* fs.exists(marker).pipe(RepoError.fileSystemFailed("stat", marker)))) {
+    if (!(yield* fs.exists(marker).pipe(fileSystemFailed("stat", marker)))) {
       return yield* new RepoError.NoRepoRoot({ marker: ROOT_MARKER, start });
     }
     return layerAt(root);

@@ -9,7 +9,7 @@ import * as RepoError from "../../../RepoError.ts";
 import * as Repo from "../../../Repo.ts";
 import * as Interaction from "@camocado/clikit/Interaction";
 import * as Style from "@camocado/clikit/Style";
-import * as Settings from "../../../Settings.ts";
+import * as SettingsBlock from "../../settings-block.ts";
 
 /**
  * The question for a new package's name, `<name>`.
@@ -29,7 +29,7 @@ const explainScope = Effect.gen(function* () {
   const style = yield* Style.Style;
   yield* Console.error(`Public packages publish to npm under a scope, such as ${style.code("@your-org")}.
 This repo has none set yet, so the CLI will add
-  ${style.code(Settings.asWritten("publicScope", "<your answer>"))} in the root ${style.code("package.json")}
+  ${style.code(SettingsBlock.asWritten("publicScope", "<your answer>"))} in the root ${style.code("package.json")}
 and name every public package ${style.code("<scope>/<name>")}.`);
 });
 

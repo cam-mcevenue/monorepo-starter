@@ -8,10 +8,10 @@
  *
  * @since 1.0.0
  */
-import { Effect, Predicate, Schema, type PlatformError } from "effect";
+import { Predicate, Schema } from "effect";
 import { CliError } from "effect/cli";
 import * as Change from "./Change.ts";
-import * as Settings from "./Settings.ts";
+import * as SettingsBlock from "./internal/settings-block.ts";
 
 /**
  * How to write a valid package name, shown wherever a name is rejected:
@@ -200,7 +200,7 @@ export class ProtectedPackage extends Schema.TaggedError<
   dir: Schema.String,
 }) {
   override get message() {
-    return `${this.dir} is protected by ${Settings.asWrittenInRoot("protectedPackages")}: take it out of that list first, or delete it by hand`;
+    return `${this.dir} is protected by ${SettingsBlock.asWrittenInRoot("protectedPackages")}: take it out of that list first, or delete it by hand`;
   }
   override get [CliError.userMessage]() {
     return this.message;
@@ -244,7 +244,7 @@ export class ScopeUnset extends Schema.TaggedError<ScopeUnset, { readonly brand:
   {},
 ) {
   override get message() {
-    return `Set the public scope first: pass --public-scope @your-scope, or add ${Settings.asWrittenInRoot("publicScope", "@your-scope")}`;
+    return `Set the public scope first: pass --public-scope @your-scope, or add ${SettingsBlock.asWrittenInRoot("publicScope", "@your-scope")}`;
   }
   override get [CliError.userMessage]() {
     return this.message;
@@ -268,7 +268,7 @@ export class ScopeMismatch extends Schema.TaggedError<
   given: Schema.String,
 }) {
   override get message() {
-    return `This repo's public scope is ${this.configured}, not ${this.given}: drop --public-scope, or change ${Settings.asWrittenInRoot("publicScope", this.configured)}`;
+    return `This repo's public scope is ${this.configured}, not ${this.given}: drop --public-scope, or change ${SettingsBlock.asWrittenInRoot("publicScope", this.configured)}`;
   }
   override get [CliError.userMessage]() {
     return this.message;
@@ -376,7 +376,7 @@ const messageOf = (cause: unknown): string =>
  *
  * **Details**
  *
- * Raise it with `fileSystemFailed`, which names the operation and the path.
+ * Its message names what was being done, and to which path.
  *
  * @category errors
  * @since 1.0.0
@@ -401,34 +401,12 @@ export class FileSystemFailed extends Schema.TaggedError<
 }
 
 /**
- * Names a filesystem failure by what was being done, and to which path.
+ * A process repokit runs that couldn't run, or exited non-zero.
  *
- * **When to use**
- *
- * Pipe every `FileSystem` call through it, so a failure says what repokit was
- * doing rather than only what the platform reported.
- *
- * **Example** (Naming a failed read)
- *
- * ```ts
- * import { Effect, FileSystem } from "effect"
- * import * as RepoError from "@camocado/repokit/RepoError"
- *
- * const read = Effect.fn("read")(function* (path: string) {
- *   const fs = yield* FileSystem.FileSystem
- *   return yield* fs.readFileString(path).pipe(RepoError.fileSystemFailed("read", path))
- * })
- * ```
- *
- * @category constructors
+ * @category errors
  * @since 1.0.0
  */
-export const fileSystemFailed =
-  (operation: string, path: string) =>
-  <A, R>(
-    effect: Effect.Effect<A, PlatformError.PlatformError, R>,
-  ): Effect.Effect<A, FileSystemFailed, R> =>
-    Effect.mapError(effect, (cause) => new FileSystemFailed({ operation, path, cause }));
+export type ProcessFailed = ProcessNotStarted | ProcessExited;
 
 /**
  * A process repokit runs could not be started, or its output could not be

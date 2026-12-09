@@ -7,9 +7,7 @@
  *
  * @since 1.0.0
  */
-import { Effect, Path } from "effect";
 import type * as Manifest from "./Manifest.ts";
-import * as Settings from "./Settings.ts";
 
 /**
  * One package in the pnpm workspace: the root, a template or a package.
@@ -79,75 +77,3 @@ export interface Template {
  * @since 1.0.0
  */
 export type Sources = ReadonlyMap<string, string>;
-
-/**
- * The directory under the root that packages live in.
- *
- * @category constants
- * @since 1.0.0
- */
-export const PACKAGES_DIR = "packages";
-
-/**
- * A member's `package.json`, joined with the platform's `path` service.
- *
- * @category getters
- * @since 1.0.0
- */
-export const manifestPath = (options: { readonly path: Path.Path; readonly member: Member }) =>
-  options.path.join(options.member.dir, "package.json");
-
-/**
- * Checks whether a member's manifest marks it `private`.
- *
- * @category getters
- * @since 1.0.0
- */
-export const isPrivate = (member: Member) => member.manifest.private === true;
-
-/**
- * The Repo's settings, from the root manifest, or `Settings.empty` when it has
- * no block.
- *
- * @category getters
- * @since 1.0.0
- */
-export const settingsOf = (snapshot: Snapshot): Settings.Settings =>
-  snapshot.members.find((member) => member.kind === "root")?.manifest[Settings.KEY] ??
-  Settings.empty;
-
-const packagesWhere = Effect.fnUntraced(function* (
-  snapshot: Snapshot,
-  keep: (member: Member) => boolean,
-) {
-  const path = yield* Path.Path;
-  const packagesDir = path.join(snapshot.root, PACKAGES_DIR);
-  return snapshot.members
-    .filter((m) => m.kind === "package" && path.dirname(m.dir) === packagesDir && keep(m))
-    .map((m) => path.basename(m.dir))
-    .sort();
-});
-
-/**
- * The names of the `packages/<name>` members that `pkg make-public` may
- * convert, sorted.
- *
- * @category getters
- * @since 1.0.0
- */
-export const privatePackages = (snapshot: Snapshot) => packagesWhere(snapshot, isPrivate);
-
-/**
- * The names of the `packages/<name>` members that `pkg rm` may delete, sorted:
- * every one the settings don't protect.
- *
- * @category getters
- * @since 1.0.0
- */
-export const removablePackages = (snapshot: Snapshot) => {
-  const settings = settingsOf(snapshot);
-  return Effect.map(
-    packagesWhere(snapshot, () => true),
-    (names) => names.filter((name) => !Settings.isProtected(settings, name)),
-  );
-};

@@ -1,18 +1,13 @@
 /**
- * Text edits to tsconfig files.
- *
- * Each is a splice rather than a JSON round-trip, so JSONC comments elsewhere in
- * the file survive.
- *
- * @since 1.0.0
+ * Text edits to a build config. Each is a splice rather than a JSON round-trip,
+ * so JSONC comments elsewhere in the file survive.
  */
 import type { Path } from "effect";
 
 /**
  * The file name of a package's build config.
  *
- * @category constants
- * @since 1.0.0
+ * @internal
  */
 export const BUILD_CONFIG = "tsconfig.build.json";
 
@@ -20,28 +15,19 @@ export const BUILD_CONFIG = "tsconfig.build.json";
  * A relative path as written into a config file: `/` between segments on every
  * platform.
  *
- * @category converting
- * @since 1.0.0
+ * @internal
  */
 export const toPosix = (path: Pick<Path.Path, "sep">, relative: string) =>
   relative.split(path.sep).join("/");
 
+/** @internal */
 const REFERENCES = /"references"\s*:\s*\[[^\]]*\]/;
 
 /**
  * The `path` of each entry in a build config's `references`, or `undefined`
  * when it has no `references` array.
  *
- * **Example** (Reading the references)
- *
- * ```ts
- * import * as TsConfig from "@camocado/repokit/TsConfig"
- *
- * TsConfig.referencesIn(`{ "references": [{ "path": "../clikit" }] }`) // => ["../clikit"]
- * ```
- *
- * @category parsing
- * @since 1.0.0
+ * @internal
  */
 export const referencesIn = (buildConfig: string): ReadonlyArray<string> | undefined => {
   const match = REFERENCES.exec(buildConfig);
@@ -50,6 +36,7 @@ export const referencesIn = (buildConfig: string): ReadonlyArray<string> | undef
     : [...match[0].matchAll(/"path"\s*:\s*"([^"]+)"/g)].map((entry) => entry[1] ?? "");
 };
 
+/** @internal */
 const renderReferences = (paths: ReadonlyArray<string>) =>
   paths.length === 0
     ? `"references": []`
@@ -62,17 +49,7 @@ const renderReferences = (paths: ReadonlyArray<string>) =>
  *
  * A config without one gets it as its first property.
  *
- * **Example** (Replacing the references)
- *
- * ```ts
- * import * as TsConfig from "@camocado/repokit/TsConfig"
- *
- * TsConfig.spliceReferences(`{ "references": [] }`, ["../clikit"])
- * // => '{ "references": [\n    { "path": "../clikit" }\n  ] }'
- * ```
- *
- * @category transforming
- * @since 1.0.0
+ * @internal
  */
 export const spliceReferences = (buildConfig: string, paths: ReadonlyArray<string>) =>
   REFERENCES.test(buildConfig)
@@ -89,8 +66,7 @@ export const spliceReferences = (buildConfig: string, paths: ReadonlyArray<strin
  * `extends` resolves from where the template sits, and its copy lands at a
  * different depth.
  *
- * @category transforming
- * @since 1.0.0
+ * @internal
  */
 export const retargetExtends = (
   contents: string,
