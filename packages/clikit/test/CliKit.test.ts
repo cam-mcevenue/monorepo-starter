@@ -97,7 +97,9 @@ const shout = Command.make("shout", {}, () =>
     Output.command({
       result: Schema.Struct({ word: Schema.String }),
       text: (result) =>
-        Effect.map(Style.Style, (style) => [`${style.success(result.word)} ${style.code("x")}`]),
+        Effect.map(Style.Style, (style) => [
+          `${style.tag(style.addition(result.word))} ${style.code("x")}`,
+        ]),
     }),
   ),
 );

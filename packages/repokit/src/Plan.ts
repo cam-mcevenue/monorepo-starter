@@ -53,8 +53,10 @@ export type Step = Data.TaggedEnum<{
   Copy: { readonly from: string; readonly to: string };
   /** Remove a file or directory. */
   Remove: { readonly path: string };
-  /** Write a file, replacing any there. */
-  Write: { readonly path: string; readonly contents: string };
+  /** Write a file the Repo did not have before the command, inside a copy too. */
+  Create: { readonly path: string; readonly contents: string };
+  /** Write over a file the Repo had before the command. */
+  Update: { readonly path: string; readonly contents: string };
 }>;
 /**
  * Constructors and matching for `Step`.
@@ -85,6 +87,35 @@ export interface Plan {
    */
   readonly relinks: boolean;
 }
+
+/**
+ * The file a step writes, created or updated, or `undefined` for a step that
+ * writes none.
+ *
+ * @category utils
+ * @since 1.0.0
+ */
+export const fileWritten = (
+  step: Step,
+): { readonly path: string; readonly contents: string } | undefined =>
+  Step.$match(step, {
+    Copy: () => undefined,
+    Remove: () => undefined,
+    Create: (write) => write,
+    Update: (write) => write,
+  });
+
+/**
+ * The paths that steps write, created or updated, in step order.
+ *
+ * @category utils
+ * @since 1.0.0
+ */
+export const written = (steps: ReadonlyArray<Step>): ReadonlyArray<string> =>
+  steps.flatMap((step) => {
+    const write = fileWritten(step);
+    return write === undefined ? [] : [write.path];
+  });
 
 /**
  * A tool repokit runs after a plan's steps, as the operator would type it.
@@ -153,9 +184,7 @@ export interface ToolRuns extends Schema.Schema.Type<typeof ToolRuns> {}
  */
 export const toolRuns = (plan: Plan, options: { readonly install: boolean }): ToolRuns => {
   const install: ReadonlyArray<Tool> = plan.relinks ? ["vp install"] : [];
-  const format: ReadonlyArray<Tool> = plan.steps.some((step) => step._tag === "Write")
-    ? ["vp fmt"]
-    : [];
+  const format: ReadonlyArray<Tool> = written(plan.steps).length > 0 ? ["vp fmt"] : [];
   const tools = [...install, ...format];
   return plan.relinks && !options.install
     ? { runs: [], userRuns: tools }
@@ -287,7 +316,7 @@ const syncWith = (snapshot: Snapshot.Snapshot, path: Path.Path): Plan => {
       findings.push(...privateLeftovers(member, path));
       const withImports = SourceImports.withSourceImports(member.json);
       if (withImports !== member.json) {
-        steps.push(Step.Write({ path: manifest, contents: Json.serialize(withImports) }));
+        steps.push(Step.Update({ path: manifest, contents: Json.serialize(withImports) }));
         findings.push({ path: manifest, problem: `package.json is out of sync`, fixable: true });
       }
       continue;
@@ -297,7 +326,7 @@ const syncWith = (snapshot: Snapshot.Snapshot, path: Path.Path): Plan => {
       PublishFields.withPublishFields(member.json, snapshot.fragments.manifest),
     );
     if (JSON.stringify(json) !== JSON.stringify(member.json)) {
-      steps.push(Step.Write({ path: manifest, contents: Json.serialize(json) }));
+      steps.push(Step.Update({ path: manifest, contents: Json.serialize(json) }));
       findings.push({
         path: manifest,
         problem: `package.json is out of sync`,
@@ -341,11 +370,11 @@ const syncWith = (snapshot: Snapshot.Snapshot, path: Path.Path): Plan => {
     const referencesStale =
       JSON.stringify(BuildConfig.referencesIn(buildConfig)) !== JSON.stringify(references);
     if (member.buildConfig === undefined || referencesStale) {
+      const contents = BuildConfig.spliceReferences(buildConfig, references);
       steps.push(
-        Step.Write({
-          path: buildConfigPath,
-          contents: BuildConfig.spliceReferences(buildConfig, references),
-        }),
+        member.buildConfig === undefined
+          ? Step.Create({ path: buildConfigPath, contents })
+          : Step.Update({ path: buildConfigPath, contents }),
       );
       findings.push({
         path: buildConfigPath,
@@ -411,11 +440,30 @@ export const sync = Effect.fn("Plan.sync")(function* (snapshot: Snapshot.Snapsho
  * updates the snapshot, so a sync run on the draft sees the repo as the
  * plan leaves it. Writes are keyed by path, so a later write to a file replaces
  * an earlier one rather than adding a second step.
+ *
+ * A write is a `Create` only when the draft knows the file is new: inside a
+ * directory the plan copies, or the build config a member of `initial` lacks.
+ * Any other write is an `Update`, so a file the draft wasn't told about is
+ * shown as changed, never as new.
  */
 const makeDraft = (initial: Snapshot.Snapshot, path: Path.Path) => {
   let snapshot = initial;
   const structural: Array<Step> = [];
   const writes = new Map<string, string>();
+  const missingBuildConfigs = new Set(
+    initial.members.flatMap((member) =>
+      member.kind !== "root" && member.buildConfig === undefined
+        ? [path.join(member.dir, BuildConfig.BUILD_CONFIG)]
+        : [],
+    ),
+  );
+  const copiedTo: Array<string> = [];
+  const isNew = (file: string) =>
+    missingBuildConfigs.has(file) ||
+    copiedTo.some((dir) => {
+      const relative = path.relative(dir, file);
+      return !relative.startsWith("..") && !path.isAbsolute(relative);
+    });
 
   const updateMember = (dir: string, update: (member: Snapshot.Member) => Snapshot.Member) => {
     snapshot = {
@@ -443,6 +491,7 @@ const makeDraft = (initial: Snapshot.Snapshot, path: Path.Path) => {
     write,
     copy: (from: string, to: string) => {
       structural.push(Step.Copy({ from, to }));
+      copiedTo.push(to);
     },
     remove: (target: string) => {
       structural.push(Step.Remove({ path: target }));
@@ -454,14 +503,18 @@ const makeDraft = (initial: Snapshot.Snapshot, path: Path.Path) => {
     /** Fold in the writes sync would make to the repo as this plan leaves it. */
     sync: Effect.fnUntraced(function* () {
       for (const step of syncWith(snapshot, path).steps) {
-        if (step._tag === "Write") {
-          yield* write(step.path, step.contents);
+        // The draft decides Create or Update itself: sync sees only the snapshot.
+        const fileWrite = fileWritten(step);
+        if (fileWrite !== undefined) {
+          yield* write(fileWrite.path, fileWrite.contents);
         }
       }
     }),
     steps: (): ReadonlyArray<Step> => [
       ...structural,
-      ...[...writes].map(([file, contents]) => Step.Write({ path: file, contents })),
+      ...[...writes].map(([file, contents]) =>
+        isNew(file) ? Step.Create({ path: file, contents }) : Step.Update({ path: file, contents }),
+      ),
     ],
   };
 };

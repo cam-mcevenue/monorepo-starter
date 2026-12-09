@@ -7,12 +7,14 @@
 import { Schema } from "effect";
 
 /**
- * One step of a plan: a copy, a removal or a write.
+ * One step of a plan: a copy, a file created or updated, or a removal.
  *
  * **Details**
  *
  * A tagged union, so `Change.match` and `Change.guards` cover every step. A
- * write names only its path: the contents stay in the plan.
+ * created or updated file names only its path: the contents stay in the plan.
+ * A file is updated when the Repo had it before the command, and created
+ * otherwise, inside a copy too.
  *
  * **Example** (Reporting a step)
  *
@@ -21,8 +23,9 @@ import { Schema } from "effect";
  *
  * const describe = Change.Change.match({
  *   Copy: (step) => `copy ${step.from} to ${step.to}`,
- *   Remove: (step) => `remove ${step.path}`,
- *   Write: (step) => `write ${step.path}`
+ *   Create: (step) => `create ${step.path}`,
+ *   Update: (step) => `update ${step.path}`,
+ *   Remove: (step) => `remove ${step.path}`
  * })
  * ```
  *
@@ -36,17 +39,21 @@ export const Change = Schema.Union([
     /** Where it is copied to, absolute. */
     to: Schema.String,
   }),
+  Schema.TaggedStruct("Create", {
+    /** The file created, absolute. */
+    path: Schema.String,
+  }),
+  Schema.TaggedStruct("Update", {
+    /** The file written over, absolute. */
+    path: Schema.String,
+  }),
   Schema.TaggedStruct("Remove", {
     /** The file or directory removed, absolute. */
     path: Schema.String,
   }),
-  Schema.TaggedStruct("Write", {
-    /** The file written, absolute. */
-    path: Schema.String,
-  }),
 ]).pipe(Schema.toTaggedUnion("_tag"));
 /**
- * One step of a plan: a copy, a removal or a write.
+ * One step of a plan: a copy, a file created or updated, or a removal.
  *
  * @category models
  * @since 1.0.0

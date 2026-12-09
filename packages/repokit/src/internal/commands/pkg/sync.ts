@@ -1,6 +1,7 @@
 import { Effect, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
 import * as CliKit from "@camocado/clikit/CliKit";
+import * as Plan from "../../../Plan.ts";
 import * as Repo from "../../../Repo.ts";
 import * as RepoError from "../../../RepoError.ts";
 import * as Output from "@camocado/clikit/Output";
@@ -9,8 +10,8 @@ import { changesOf } from "./apply.ts";
 import * as Options from "./options.ts";
 
 /**
- * `dryRun` is `--check`, which runs no tools. Sync never relinks, so it leaves
- * nothing to the operator.
+ * `dryRun` is `--dry-run` or `--check`; `--check` reports no changes and runs
+ * no tools. Sync never relinks, so it leaves nothing to the operator.
  *
  * @internal
  */
@@ -18,37 +19,53 @@ export const SyncResult = PlanOutput.PlanOutcome;
 /** @internal */
 export interface SyncResult extends Schema.Schema.Type<typeof SyncResult> {}
 
+// Nothing to change prints nothing, dry run or not, as a Repo in sync always has.
 const text = (result: SyncResult) =>
-  Effect.map(PlanOutput.show, (show) => PlanOutput.wroteLines(show, result.changes));
+  result.changes.length === 0
+    ? Effect.succeed([])
+    : PlanOutput.planText(result, (show) => PlanOutput.wroteLines(show, result.changes));
 
 /** @internal */
 export const sync = Command.make(
   "sync",
   {
     check: Flag.Boolean("check").pipe(
-      Flag.withDescription("Write nothing; exit non-zero if anything is out of sync"),
+      Flag.withDescription(
+        "Write nothing; exit non-zero if anything is out of sync (wins over --dry-run)",
+      ),
       Flag.withDefault(false),
     ),
+    dryRun: Options.dryRunFlag,
   },
-  ({ check }) =>
+  ({ check, dryRun }) =>
     Effect.gen(function* () {
       const repo = yield* Repo.Repo;
       const plan = yield* repo.planSync;
-      // Applied, what sync repaired is no longer a finding; what needs a decision still is.
-      const findings = check ? plan.findings : plan.findings.filter((f) => !f.fixable);
-      const changes = check ? [] : changesOf(plan.steps);
-      // A sync plan never relinks, so this formats and never installs.
-      const { runs, userRuns } = check
-        ? { runs: [], userRuns: [] }
+      const repairCommand = `${yield* CliKit.Invocation} pkg sync`;
+      if (check) {
+        if (plan.findings.length > 0) {
+          return yield* new RepoError.OutOfSync({
+            findings: plan.findings,
+            written: [],
+            repairCommand,
+          });
+        }
+        return { dryRun: true, changes: [], runs: [], userRuns: [] } satisfies SyncResult;
+      }
+      // A sync plan never relinks, so it formats and never installs.
+      const { runs, userRuns } = dryRun
+        ? Plan.toolRuns(plan, { install: false })
         : yield* repo.commit(plan, { install: false });
+      // Once applied, what sync repaired is no longer a finding; what needs a decision still is.
+      const findings = plan.findings.filter((f) => !f.fixable);
       if (findings.length > 0) {
         return yield* new RepoError.OutOfSync({
           findings,
-          written: changes.flatMap((change) => (change._tag === "Write" ? [change.path] : [])),
-          repairCommand: `${yield* CliKit.Invocation} pkg sync`,
+          written: dryRun ? [] : Plan.written(plan.steps),
+          repairCommand,
         });
       }
-      return { dryRun: check, changes, runs, userRuns } satisfies SyncResult;
+      return { dryRun, changes: changesOf(plan.steps), runs, userRuns } satisfies SyncResult;
     }).pipe(Output.command({ result: SyncResult, text })),
 ).pipe(
   Command.withDescription(
@@ -56,6 +73,7 @@ export const sync = Command.make(
   ),
   Options.examples([
     { args: "", description: "Repair what is out of sync, and report what needs a decision" },
+    { args: "--dry-run", description: "Show what would change, and change nothing" },
     { args: "--check", description: "Write nothing; exit 1 if anything is out of sync (CI)" },
   ]),
 );

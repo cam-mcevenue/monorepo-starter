@@ -319,6 +319,8 @@ export const make = Effect.fnUntraced(function* (given: string) {
     options: { readonly install: boolean },
   ) {
     const copied: Array<string> = [];
+    const writeFile = (path: string, contents: string) =>
+      fs.writeFileString(path, contents).pipe(fileSystemFailed("write", path));
     const run = Effect.forEach(
       plan.steps,
       Plan.Step.$match({
@@ -330,8 +332,8 @@ export const make = Effect.fnUntraced(function* (given: string) {
           fs
             .remove(step.path, { recursive: true, force: true })
             .pipe(fileSystemFailed("remove", step.path)),
-        Write: (step) =>
-          fs.writeFileString(step.path, step.contents).pipe(fileSystemFailed("write", step.path)),
+        Create: (step) => writeFile(step.path, step.contents),
+        Update: (step) => writeFile(step.path, step.contents),
       }),
       { discard: true },
     );
@@ -341,7 +343,7 @@ export const make = Effect.fnUntraced(function* (given: string) {
       { discard: true },
     );
 
-    const written = plan.steps.flatMap((step) => (step._tag === "Write" ? [step.path] : []));
+    const written = Plan.written(plan.steps);
     // Whatever happened, the disk may have changed: the next read starts fresh.
     yield* run.pipe(
       Effect.onError(() => rollback),
