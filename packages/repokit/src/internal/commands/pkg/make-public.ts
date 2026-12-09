@@ -76,7 +76,7 @@ export const makePublic = Command.make(
           ),
         ),
       );
-    }).pipe(Output.command({ result: MakePublicResult, text })),
+    }).pipe(PlanOutput.errorPathsFromRoot, Output.command({ result: MakePublicResult, text })),
 ).pipe(
   Command.withDescription("Make a private package in packages/ publishable to npm"),
   Options.examples([

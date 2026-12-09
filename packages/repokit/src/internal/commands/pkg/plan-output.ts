@@ -1,11 +1,13 @@
-import { Console, Effect, Path, Schema } from "effect";
+import { Console, Effect, Path, Predicate, Schema } from "effect";
+import { CliError } from "effect/cli";
+import * as CliKitError from "@camocado/clikit/CliKitError";
 import * as Style from "@camocado/clikit/Style";
 import * as Change from "../../../Change.ts";
 import * as Repo from "../../../Repo.ts";
 
 /**
  * How the `pkg` commands show what they did: the Result's shape, its text,
- * and the advice they print on stderr.
+ * the advice they print on stderr, and the paths in their errors.
  */
 
 /** What every command that applies a plan reports. */
@@ -72,3 +74,37 @@ export const advise = Effect.fnUntraced(function* (line: (show: Show) => string)
 export const adviseInstall = advise(
   (s) => `${s.tag("Next", "info")} run ${s.style.code("vp install")} to relink the repo's packages`,
 );
+
+/**
+ * `error` itself, with its tag, fields and exit code, and another
+ * `userMessage`: an object whose prototype is the error, so only the text
+ * Effect prints changes.
+ */
+const withUserMessage = <E extends object>(error: E, userMessage: string): E =>
+  Object.create(error, { [CliError.userMessage]: { value: userMessage } });
+
+/**
+ * A command's failures with the paths in their message relative to the Repo
+ * root, as its Result text shows them. Errors keep absolute paths in their
+ * fields, and the root is stripped once here, from the text Effect prints,
+ * so a path outside the Repo stays absolute. CliKit's own errors are left as
+ * they are: their message is a command to run, with the arguments as given.
+ */
+export const errorPathsFromRoot = <A, E, R>(self: Effect.Effect<A, E, R>) =>
+  Effect.catch(
+    self,
+    Effect.fnUntraced(function* (error: E) {
+      const userMessage =
+        Predicate.isObject(error) && !CliKitError.isCliKitError(error)
+          ? CliError.getUserMessage(error)
+          : undefined;
+      if (!Predicate.isObject(error) || userMessage === undefined) {
+        return yield* Effect.fail(error);
+      }
+      const { root } = yield* Repo.Repo;
+      const path = yield* Path.Path;
+      return yield* Effect.fail(
+        withUserMessage(error, userMessage.replaceAll(`${root}${path.sep}`, "")),
+      );
+    }),
+  );

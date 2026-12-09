@@ -76,7 +76,7 @@ ERROR
 
 Each command returns one typed **result** when it succeeds, and both outputs are renderings of it: text for people, JSON under a global `--json` flag for programs. Rendering happens once, at the edge, so the two never drift. A failure is never a result.
 
-- **Text** reports what happened with machine-useful data: names, paths, IDs, URLs, durations. Paths are short and stable: relative to a root the CLI knows, such as the repository it manages, so the text reads the same from any directory.
+- **Text** reports what happened with machine-useful data: names, paths, IDs, URLs, durations. Paths, in text and in error messages, are relative to a root the CLI knows, such as the repository it manages, as compilers, linters and test runners print them: the output reads the same on every machine and from any directory. A path outside that root stays absolute.
 - **JSON** is the result itself, with no envelope around it:
 
 ```json

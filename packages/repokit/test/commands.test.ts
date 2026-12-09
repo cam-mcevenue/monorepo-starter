@@ -234,7 +234,7 @@ describe("pkg rm", () => {
       });
       expect(yield* run(repo, ["pkg", "rm", "nope", "--yes"])).toBe(1);
       expect(yield* stderr).toContain(
-        "ERROR\n  /repo/packages/nope is not a package in the repo. Available: foo",
+        "ERROR\n  packages/nope is not a package in the repo. Available: foo",
       );
       expect(applied).toEqual([]);
     }),
@@ -474,7 +474,7 @@ describe("pkg make-public", () => {
         },
       });
       expect(yield* run(repo, ["pkg", "make-public", "nope"])).toBe(1);
-      expect(yield* stderr).toContain("/repo/packages/nope is not a package in the repo");
+      expect(yield* stderr).toContain("ERROR\n  packages/nope is not a package in the repo");
     }),
   );
 
@@ -505,7 +505,7 @@ describe("pkg make-public", () => {
       });
       expect(yield* run(repo, ["pkg", "make-public", "nope"])).toBe(1);
       expect(yield* stderr).toContain(
-        "/repo/packages/nope is not a package in the repo. Available: bar",
+        "ERROR\n  packages/nope is not a package in the repo. Available: bar",
       );
     }),
   );
@@ -521,7 +521,7 @@ describe("pkg make-public", () => {
       });
       expect(yield* run(repo, ["pkg", "make-public", "foo"])).toBe(1);
       const errors = yield* stderr;
-      expect(errors).toContain("/repo/package.json is not a package in the repo");
+      expect(errors).toContain("ERROR\n  package.json is not a package in the repo");
       expect(errors).not.toContain("Available");
     }),
   );
@@ -758,6 +758,32 @@ describe("an error from code that knows nothing of CliKit", () => {
 });
 
 describe("paths", () => {
+  it.effect("in an error, show relative to the Repo root, and stay absolute outside it", () =>
+    Effect.gen(function* () {
+      const { repo } = stub({
+        overrides: {
+          planRemove: () =>
+            Effect.fail(
+              new RepoError.HasDependents({
+                packageName: "@repo/foo",
+                dependents: [
+                  { path: "/repo/packages/bar/package.json", field: "dependencies" },
+                  { path: "/elsewhere/package.json", field: "devDependencies" },
+                ],
+              }),
+            ),
+        },
+      });
+      expect(
+        yield* run(repo, ["pkg", "rm", "foo", "--yes", "--json"], { cwd: "/repo/packages" }),
+      ).toBe(1);
+      expect(yield* Testing.stdout).toEqual([]);
+      expect(yield* stderr).toContain(
+        "  packages/bar/package.json (dependencies)\n  /elsewhere/package.json (devDependencies)",
+      );
+    }),
+  );
+
   it.effect("in text, render relative to the Repo root, wherever the run started", () =>
     Effect.gen(function* () {
       const { repo } = stub();
