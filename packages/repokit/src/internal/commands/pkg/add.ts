@@ -18,6 +18,8 @@ export const AddResult = Schema.Struct({
   visibility: Model.Visibility,
   /** The template's directory. */
   template: Schema.String,
+  /** The Repo's private scope, when the package was named outside it. */
+  outsidePrivateScope: Schema.optionalKey(Schema.String),
 });
 /** @internal */
 export interface AddResult extends Schema.Schema.Type<typeof AddResult> {}
@@ -26,6 +28,18 @@ const text = (result: AddResult) =>
   PlanOutput.planText(result, (show) => [
     `${show.tag("Created", "addition")} ${result.visibility} package ${show.style.code(result.packageName)} at ${show.path(result.packagePath)} from the template -> ${show.path(result.template)}`,
   ]);
+
+/** What is left to run, then, for a package outside the private scope, what the lint rule won't cover. */
+const advice = Effect.fnUntraced(function* (result: AddResult) {
+  const show = yield* PlanOutput.show;
+  const note =
+    result.outsidePrivateScope === undefined
+      ? []
+      : [
+          `${show.tag("Note", "caution")} ${show.style.code(result.packageName)} is outside the private scope ${show.style.code(result.outsidePrivateScope)}: the lint rule that checks imports of the Repo's packages won't cover it`,
+        ];
+  return [...(yield* PlanOutput.advice(result)), ...note];
+});
 
 /** @internal */
 export const add = Command.make(
@@ -80,8 +94,11 @@ export const add = Command.make(
         packagePath: plan.packagePath,
         visibility,
         template: template.dir,
+        ...(plan.outsidePrivateScope === undefined
+          ? {}
+          : { outsidePrivateScope: plan.outsidePrivateScope }),
       } satisfies AddResult;
-    }).pipe(Output.command({ result: AddResult, text, advice: PlanOutput.advice })),
+    }).pipe(Output.command({ result: AddResult, text, advice })),
 ).pipe(
   Command.withDescription("Stub a new package in packages/ from a template"),
   Options.examples([

@@ -694,27 +694,25 @@ export class ConflictingFlags extends Schema.TaggedError<
 }
 
 /**
- * A new package's name given in a scope other than the one its visibility
- * names it into.
+ * A new public package named in a scope other than the Repo's public scope,
+ * which every public package is named in: `pkg sync` reports any other.
  *
  * @category errors
  * @since 1.0.0
  */
-export class OutsideScope extends Schema.TaggedError<
-  OutsideScope,
+export class OutsidePublicScope extends Schema.TaggedError<
+  OutsidePublicScope,
   { readonly brand: unique symbol }
->()("OutsideScope", {
+>()("OutsidePublicScope", {
   /** The scope the name was given in. */
   given: Schema.String,
-  /** The scope the package is named into. */
+  /** The Repo's public scope. */
   scope: Schema.String,
   /** The package's name without a scope, which is its folder. */
   unscoped: Schema.String,
-  /** Which scope it is: the private or the public one. */
-  visibility: Schema.Literals(["public", "private"]),
 }) {
   override get message() {
-    return `${this.given}/${this.unscoped} is outside the ${this.visibility} scope ${this.scope}; name it ${this.scope}/${this.unscoped}`;
+    return `${this.given}/${this.unscoped} is outside the public scope ${this.scope}, which every public package is named in, as pkg sync checks; name it ${this.scope}/${this.unscoped}, or change ${SettingsBlock.asWrittenInRoot("publicScope")}`;
   }
   override get [CliError.userMessage]() {
     return this.message;

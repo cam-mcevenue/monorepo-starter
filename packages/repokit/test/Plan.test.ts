@@ -748,7 +748,7 @@ layer(Path.layer)("Plan.create", (it) => {
   );
 
   it.effect(
-    "names it in the scope given, never twice, and refuses a scope it isn't named into",
+    "names it in the scope given, never twice: a private one anywhere, a public one only in the public scope",
     () =>
       Effect.gen(function* () {
         const { snapshot: snap } = repoOf({});
@@ -765,14 +765,35 @@ layer(Path.layer)("Plan.create", (it) => {
         expect(writtenJson(repoPkg, "packages/pkg-a/package.json").name).toBe("@repo/pkg-a");
         expect((yield* create("@acme/pkg-a", "public")).packageName).toBe("@acme/pkg-a");
 
-        const outside = yield* Effect.flip(create("@something/pkg-a", "private"));
-        expect(outside.message).toBe(
-          "@something/pkg-a is outside the private scope @repo; name it @repo/pkg-a",
-        );
+        expect(repoPkg.outsidePrivateScope).toBeUndefined();
+
+        // Private outside the private scope: as typed, saying which scope it left.
+        const elsewhere = yield* create("@something/pkg-a", "private");
+        expect(elsewhere).toMatchObject({
+          packageName: "@something/pkg-a",
+          packagePath: at("packages/pkg-a"),
+          outsidePrivateScope: "@repo",
+        });
+        expect(writtenJson(elsewhere, "packages/pkg-a/package.json").name).toBe("@something/pkg-a");
+
+        // Public outside the public scope: refused, since sync would report it.
         expect((yield* Effect.flip(create("@repo/pkg-a", "public"))).message).toBe(
-          "@repo/pkg-a is outside the public scope @acme; name it @acme/pkg-a",
+          '@repo/pkg-a is outside the public scope @acme, which every public package is named in, as pkg sync checks; name it @acme/pkg-a, or change "repokit": { "publicScope" } in the root package.json',
         );
       }),
+  );
+
+  it.effect("records no private scope for a package named outside it", () =>
+    Effect.gen(function* () {
+      const unset = repoOf({}, { name: "monorepo", private: true });
+      const plan = yield* Plan.create({
+        snapshot: unset.snapshot,
+        template,
+        name: newName("@something/pkg-a"),
+        visibility: "private",
+      });
+      expect(written(plan, "package.json")).toBeUndefined();
+    }),
   );
 
   it.effect("refuses a taken directory, and a public package without a scope", () =>

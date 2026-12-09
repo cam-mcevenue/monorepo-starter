@@ -605,6 +605,45 @@ describe("pkg add", () => {
   );
 });
 
+describe("pkg add, outside the private scope", () => {
+  const elsewhere: Plan.CreatePlan = {
+    ...createPlan,
+    packageName: "@test/widget",
+    outsidePrivateScope: "@repo",
+  };
+  const args = ["pkg", "add", "@test/widget", "--template", "pkg-effect", "--no-install"];
+  const note =
+    "[Note] @test/widget is outside the private scope @repo: the lint rule that checks imports of the Repo's packages won't cover it";
+
+  it.effect("adds it, then notes what the lint rule won't cover", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub({ overrides: { planCreate: () => Effect.succeed(elsewhere) } });
+      expect(yield* run(repo, args)).toBe(0);
+      expect(yield* stderrLines).toContain(note);
+    }),
+  );
+
+  it.effect("gives the note under --dry-run too, and --json keeps the scope it left", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub({ overrides: { planCreate: () => Effect.succeed(elsewhere) } });
+      expect(yield* run(repo, [...args, "--dry-run", "--json"])).toBe(0);
+      expect(yield* json).toMatchObject({
+        packageName: "@test/widget",
+        outsidePrivateScope: "@repo",
+      });
+      expect(yield* stderrLines).toContain(note);
+    }),
+  );
+
+  it.effect("gives no note for a package in the private scope", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub();
+      expect(yield* run(repo, ["pkg", "add", "@repo/widget", "--template", "pkg-effect"])).toBe(0);
+      expect((yield* stderrLines).some((line) => line.startsWith("[Note]"))).toBe(false);
+    }),
+  );
+});
+
 describe("pkg add --visibility public", () => {
   const args = [
     "pkg",

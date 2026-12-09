@@ -218,7 +218,10 @@ export interface PackageTarget extends Schema.Schema.Type<typeof PackageTarget> 
  * @category models
  * @since 1.0.0
  */
-export interface CreatePlan extends Plan, PackageTarget {}
+export interface CreatePlan extends Plan, PackageTarget {
+  /** The Repo's private scope, when the new private package was named outside it. */
+  readonly outsidePrivateScope?: string | undefined;
+}
 
 /**
  * The plan `makePublic` returns, with the package name before and after the
@@ -737,8 +740,9 @@ export interface CreateInput {
  * The copy repoints the template's own package name at the new one, and its
  * tsconfig `extends` at the new depth. A public package is named into the scope
  * as it is copied, then published exactly as `makePublic` would. It refuses a
- * directory that is already there, and a name given in a scope other than the
- * one the package is named into.
+ * directory that is already there, and a public package named outside the
+ * public scope. A private package named in a scope of its own keeps it, and
+ * the plan says which private scope it left.
  *
  * @category constructors
  * @since 1.0.0
@@ -752,18 +756,25 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
     return yield* new RepoError.AlreadyExists({ dir: packagePath });
   }
   const draft = makeDraft(snapshot, path);
-  const namedInto =
-    visibility === "public"
-      ? yield* resolvePublicScope(draft, path, scope)
-      : yield* resolvePrivateScope(draft, path);
-  // A name given in a scope must be in the one the package is named into.
-  if (nameScope !== undefined && nameScope !== namedInto) {
-    return yield* new RepoError.OutsideScope({
-      given: nameScope,
-      scope: namedInto,
-      unscoped: name,
-      visibility,
-    });
+  const privateScope = SettingsBlock.privateScope(Packages.settingsOf(snapshot));
+  let namedInto: Settings.Scope;
+  let outsidePrivateScope: Settings.Scope | undefined;
+  if (visibility === "public") {
+    namedInto = yield* resolvePublicScope(draft, path, scope);
+    // Every public package is in the public scope: sync reports any other.
+    if (nameScope !== undefined && nameScope !== namedInto) {
+      return yield* new RepoError.OutsidePublicScope({
+        given: nameScope,
+        scope: namedInto,
+        unscoped: name,
+      });
+    }
+  } else if (nameScope === undefined || nameScope === privateScope) {
+    namedInto = yield* resolvePrivateScope(draft, path);
+  } else {
+    // A private package may be named anywhere; nothing records the private scope it left.
+    namedInto = nameScope;
+    outsidePrivateScope = privateScope;
   }
   const packageName = `${namedInto}/${name}`;
 
@@ -827,6 +838,7 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
     relinks: true,
     packageName,
     packagePath,
+    ...(outsidePrivateScope === undefined ? {} : { outsidePrivateScope }),
   } satisfies CreatePlan;
 });
 

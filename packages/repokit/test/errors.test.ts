@@ -71,11 +71,10 @@ const samples: Record<string, Error> = {
     operation: "add",
   }),
   ConflictingFlags: new RepoError.ConflictingFlags({ flags: ["--dev", "--peer"] }),
-  OutsideScope: new RepoError.OutsideScope({
+  OutsidePublicScope: new RepoError.OutsidePublicScope({
     given: "@repo",
     scope: "@acme",
     unscoped: "widget",
-    visibility: "public",
   }),
 };
 
