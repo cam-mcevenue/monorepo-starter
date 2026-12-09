@@ -131,7 +131,7 @@ describe("pkg rm", () => {
       expect(yield* run(repo, ["pkg", "rm", "foo", "--dry-run"])).toBe(0);
       expect(yield* Testing.stdout).toEqual([
         "[Dry run] nothing written. Would:",
-        "  remove /repo/packages/foo",
+        "  remove packages/foo",
       ]);
       expect(applied).toEqual([]);
       expect(installs()).toBe(0);
@@ -160,7 +160,7 @@ describe("pkg rm", () => {
       expect(yield* run(repo, ["pkg", "rm", "foo", "--yes"])).toBe(0);
       expect(applied).toEqual([removePlan]);
       expect(installs()).toBe(1);
-      expect(yield* Testing.stdout).toEqual(["[Removed] @repo/foo at /repo/packages/foo"]);
+      expect(yield* Testing.stdout).toEqual(["[Removed] @repo/foo at packages/foo"]);
       expect(yield* Testing.stderr).toEqual([]);
     }),
   );
@@ -171,7 +171,7 @@ describe("pkg rm", () => {
       expect(yield* run(repo, ["pkg", "rm", "foo", "--yes", "--no-install"])).toBe(0);
       expect(applied).toEqual([removePlan]);
       expect(installs()).toBe(0);
-      expect(yield* Testing.stdout).toEqual(["[Removed] @repo/foo at /repo/packages/foo"]);
+      expect(yield* Testing.stdout).toEqual(["[Removed] @repo/foo at packages/foo"]);
       expect(yield* Testing.stderr).toEqual([
         "[Next] run vp install to relink the repo's packages",
       ]);
@@ -328,7 +328,7 @@ describe("pkg add", () => {
       expect(yield* run(repo, [...args, "--no-install"])).toBe(0);
       expect(applied).toEqual([createPlan]);
       expect(yield* Testing.stdout).toEqual([
-        "[Created] private package @acme/widget at /repo/packages/widget from the template -> /repo/packages/repokit/templates/pkg-effect",
+        "[Created] private package @acme/widget at packages/widget from the template -> packages/repokit/templates/pkg-effect",
       ]);
       expect(yield* Testing.stderr).toEqual([
         "[Next] run vp install to relink the repo's packages",
@@ -442,9 +442,7 @@ describe("pkg make-public", () => {
         },
       });
       expect(yield* run(repo, ["pkg", "make-public", "foo"])).toBe(0);
-      expect(yield* Testing.stdout).toEqual([
-        "[Already public] /repo/packages/foo; nothing to change",
-      ]);
+      expect(yield* Testing.stdout).toEqual(["[Already public] packages/foo; nothing to change"]);
       expect(applied).toEqual([]);
       expect(installs()).toBe(0);
     }),
@@ -549,7 +547,7 @@ describe("pkg sync", () => {
       });
       expect(yield* run(repo, ["pkg", "sync"])).toBe(0);
       expect(applied).toEqual([outOfSync]);
-      expect(yield* Testing.stdout).toEqual(["[Wrote] /repo/packages/foo/package.json"]);
+      expect(yield* Testing.stdout).toEqual(["[Wrote] packages/foo/package.json"]);
     }),
   );
 
@@ -560,7 +558,7 @@ describe("pkg sync", () => {
       });
       expect(yield* run(repo, ["pkg", "sync", "--check"])).toBe(1);
       expect(yield* stderr).toContain(
-        "[/repo/packages/foo/package.json]: package.json is out of sync (run vpr rk pkg sync)",
+        "[packages/foo/package.json]: package.json is out of sync (run vpr rk pkg sync)",
       );
       expect(applied).toEqual([]);
     }),
@@ -586,8 +584,8 @@ describe("pkg sync", () => {
         expect(yield* stderr).toContain(
           [
             "ERROR",
-            "  Wrote /repo/packages/foo/package.json",
-            "  [/repo/packages/foo/package.json]: needs a decision; do this, or do that",
+            "  Wrote packages/foo/package.json",
+            "  [packages/foo/package.json]: needs a decision; do this, or do that",
             "  pkg sync: 1 problem found",
           ].join("\n"),
         );
@@ -600,7 +598,7 @@ describe("pkg sync", () => {
       expect(yield* run(repo, ["pkg", "sync", "--check", "--json"])).toBe(1);
       expect(yield* Testing.stdout).toEqual([]);
       const errors = yield* stderr;
-      expect(errors).toContain("[/repo/packages/foo/package.json]: package.json is out of sync");
+      expect(errors).toContain("[packages/foo/package.json]: package.json is out of sync");
       expect(errors).not.toContain("Wrote");
     }),
   );
@@ -667,7 +665,7 @@ describe("colour", () => {
       const { repo } = stub();
       expect(yield* run(repo, ["pkg", "rm", "foo", "--yes"], { colors: true })).toBe(0);
       expect(yield* Testing.stdout).toEqual([
-        "[\x1b[1m\x1b[32mRemoved\x1b[39m\x1b[22m] \x1b[36m@repo/foo\x1b[39m at \x1b[36m/repo/packages/foo\x1b[39m",
+        "[\x1b[1m\x1b[32mRemoved\x1b[39m\x1b[22m] \x1b[36m@repo/foo\x1b[39m at \x1b[36mpackages/foo\x1b[39m",
       ]);
     }),
   );
@@ -760,7 +758,7 @@ describe("an error from code that knows nothing of CliKit", () => {
 });
 
 describe("paths", () => {
-  it.effect("in text, stay absolute wherever the run started, as in JSON", () =>
+  it.effect("in text, render relative to the Repo root, wherever the run started", () =>
     Effect.gen(function* () {
       const { repo } = stub();
       expect(yield* run(repo, ["pkg", "rm", "foo", "--dry-run"], { cwd: "/repo/packages" })).toBe(
@@ -768,7 +766,7 @@ describe("paths", () => {
       );
       expect(yield* Testing.stdout).toEqual([
         "[Dry run] nothing written. Would:",
-        "  remove /repo/packages/foo",
+        "  remove packages/foo",
       ]);
     }),
   );

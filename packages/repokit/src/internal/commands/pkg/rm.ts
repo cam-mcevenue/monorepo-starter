@@ -1,4 +1,4 @@
-import { Effect, Schema } from "effect";
+import { Effect, Path, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
 import * as CliKit from "@camocado/clikit/CliKit";
 import * as Interaction from "@camocado/clikit/Interaction";
@@ -53,6 +53,7 @@ export const rm = Command.make(
   (options) =>
     Effect.gen(function* () {
       const repo = yield* Repo.Repo;
+      const path = yield* Path.Path;
       const name = yield* Model.decodePackageName(
         yield* Interaction.resolveChoice({
           provided: options.name,
@@ -71,7 +72,7 @@ export const rm = Command.make(
       if (!options.yes && !options.dryRun) {
         const interaction = yield* Interaction.Interaction;
         const confirmed = yield* interaction.confirm({
-          message: `Delete ${plan.packageName} (${plan.packagePath})?`,
+          message: `Delete ${plan.packageName} (${path.relative(repo.root, plan.packagePath)})?`,
           flag: "--yes",
         });
         if (!confirmed) {

@@ -1,6 +1,7 @@
-import { Console, Effect, Schema } from "effect";
+import { Console, Effect, Path, Schema } from "effect";
 import * as Style from "@camocado/clikit/Style";
 import * as Change from "../../../Change.ts";
+import * as Repo from "../../../Repo.ts";
 
 /**
  * How the `pkg` commands show what they did: the Result's shape, its text,
@@ -16,20 +17,27 @@ export const PlanOutcome = Schema.Struct({
 });
 export interface PlanOutcome extends Schema.Schema.Type<typeof PlanOutcome> {}
 
-/** How text shows a Result: styled by meaning, with paths absolute, as in JSON and errors. */
+/** How text shows a Result: styled by meaning, with paths relative to the Repo root. */
 export interface Show {
   readonly style: Style.Service;
-  /** An absolute path, styled as `code`. */
+  /** An absolute path, relative to the Repo root, styled as `code`. */
   readonly path: (absolute: string) => string;
   /** A status tag that leads a line, such as `[Created]`. Only the word is styled. */
   readonly tag: (word: string, meaning: "success" | "caution" | "info") => string;
 }
 
-export const show: Effect.Effect<Show, never, Style.Style> = Effect.map(Style.Style, (style) => ({
-  style,
-  path: (absolute) => style.code(absolute),
-  tag: (word, meaning) => `[${style[meaning](word)}]`,
-}));
+export const show: Effect.Effect<Show, never, Style.Style | Repo.Repo | Path.Path> = Effect.gen(
+  function* () {
+    const style = yield* Style.Style;
+    const { root } = yield* Repo.Repo;
+    const path = yield* Path.Path;
+    return {
+      style,
+      path: (absolute) => style.code(path.relative(root, absolute)),
+      tag: (word, meaning) => `[${style[meaning](word)}]`,
+    };
+  },
+);
 
 /** The text for a plan's dry run: what would change, one line per change. */
 export const dryRunLines = (show: Show, changes: ReadonlyArray<Change.Change>) => [

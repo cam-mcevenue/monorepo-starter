@@ -76,7 +76,7 @@ ERROR
 
 Each command returns one typed **result** when it succeeds, and both outputs are renderings of it: text for people, JSON under a global `--json` flag for programs. Rendering happens once, at the edge, so the two never drift. A failure is never a result.
 
-- **Text** reports what happened with machine-useful data: names, paths, IDs, URLs, durations.
+- **Text** reports what happened with machine-useful data: names, paths, IDs, URLs, durations. Paths are short and stable: relative to a root the CLI knows, such as the repository it manages, so the text reads the same from any directory.
 - **JSON** is the result itself, with no envelope around it:
 
 ```json
@@ -84,7 +84,7 @@ Each command returns one typed **result** when it succeeds, and both outputs are
 ```
 
 - The written contract is the command's result schema; tests decode output against it. An envelope (`{ "_tag": "Success", "command", "result" }`) adds nothing a caller lacks: the exit code tells success from failure, the caller knows the command it ran, and commentary belongs on stderr.
-- Paths are absolute, in text, JSON and errors alike: a caller resolves a relative path against its own working directory, which is rarely the one the CLI ran in, and one path reads the same in every output.
+- Paths in JSON are absolute: a program resolves a relative path against its own working directory, which is rarely the one the CLI ran in.
 - A result with distinct outcomes is a tagged union (`Deployed` | `AlreadyDeployed`), so no case carries fields it can't fill.
 - A failure, under `--json` too, is the error's message as text on stderr, with a non-zero exit. A caller checks the exit code first, then reads stdout for the result or stderr for what went wrong.
 
