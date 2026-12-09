@@ -73,7 +73,7 @@ export const add = Command.make(
         visibility,
         template: template.dir,
       } satisfies AddResult;
-    }).pipe(PlanOutput.errorPathsFromRoot, Output.command({ result: AddResult, text })),
+    }).pipe(Output.command({ result: AddResult, text })),
 ).pipe(
   Command.withDescription("Stub a new package in packages/ from a template"),
   Options.examples([

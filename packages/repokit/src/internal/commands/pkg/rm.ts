@@ -84,7 +84,7 @@ export const rm = Command.make(
         yield* adviseNpm;
       }
       return RmResult.cases.Removed.make({ ...outcome, ...target, wasPublic: plan.wasPublic });
-    }).pipe(PlanOutput.errorPathsFromRoot, Output.command({ result: RmResult, text })),
+    }).pipe(Output.command({ result: RmResult, text })),
 ).pipe(
   Command.withDescription("Delete a package in packages/ that nothing depends on"),
   Options.examples([

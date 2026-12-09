@@ -7,3 +7,4 @@ CliKit adds to `effect/cli` only what Effect can't do: questions asked from a co
 - CliKit has two errors of its own, `MissingInput` and `EmptyChoices`, shaped like Effect's `CliError`s.
 - A failure is never printed as JSON: under `--json` it goes to stderr as text, and only a Result goes to stdout.
 - A bare command group shows help and exits 0, as Effect's does.
+- CliKit changes how Effect prints an error only to show paths relative to an optional `Root`, through Effect's own `Formatter`: Effect prints errors, but can't know the application's root.

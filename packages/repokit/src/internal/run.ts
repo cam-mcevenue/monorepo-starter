@@ -5,6 +5,7 @@ import * as CliKit from "@camocado/clikit/CliKit";
 import { rk } from "../index.ts";
 import * as Toolchain from "../Toolchain.ts";
 import * as Repo from "../Repo.ts";
+import * as RepoError from "../RepoError.ts";
 
 /**
  * The CLI as the `bin` runs it: over the real toolchain and Node. Loaded by
@@ -21,4 +22,10 @@ CliKit.run({
   version: packageJson.version,
   args: process.argv.slice(2),
   layer: MainLive,
-}).pipe(Effect.provide(NodeServices.layer), NodeRuntime.runMain);
+}).pipe(
+  // Node, and the Repo root: the repo loads from it, and paths are shown relative to it.
+  Effect.provide(
+    Layer.provideMerge(CliKit.layerRoot({ marker: RepoError.ROOT_MARKER }), NodeServices.layer),
+  ),
+  NodeRuntime.runMain,
+);

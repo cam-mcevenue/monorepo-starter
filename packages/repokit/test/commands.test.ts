@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, Layer, Schema } from "effect";
+import { Effect, Layer, Option, Schema } from "effect";
 import { CliError } from "effect/cli";
 import { rk } from "@camocado/repokit";
 import * as CliKit from "@camocado/clikit/CliKit";
@@ -82,14 +82,19 @@ const stub = (
   return { applied, scopes, installs: () => installs, repo };
 };
 
-/** Run the CLI on `args` over `layer`, from the repo root unless `machine` says otherwise. */
+/**
+ * Run the CLI on `args` over `layer`, with `/repo` as the root, from the repo
+ * root unless `machine` says otherwise.
+ */
 const runIn = <E>(
   layer: Layer.Layer<Repo.Repo, E>,
   args: ReadonlyArray<string>,
   machine: Testing.Machine = {},
 ) =>
   Testing.exitCode(
-    CliKit.run({ command: rk, invocation: "vpr rk", version: "0.0.0", args, layer }),
+    CliKit.run({ command: rk, invocation: "vpr rk", version: "0.0.0", args, layer }).pipe(
+      Effect.provide(Layer.succeed(CliKit.Root, Option.some(root))),
+    ),
     {
       ...machine,
       cwd: machine.cwd ?? root,

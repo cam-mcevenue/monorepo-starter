@@ -1,4 +1,5 @@
-import { Context, Duration, Effect, FileSystem, Layer, Path, PathFilter } from "effect";
+import { Context, Duration, Effect, FileSystem, Layer, Option, Path, PathFilter } from "effect";
+import * as CliKit from "@camocado/clikit/CliKit";
 import { decodeText } from "./Manifest.ts";
 import * as Rename from "./internal/rename.ts";
 import { BUILD_CONFIG } from "./TsConfig.ts";
@@ -308,30 +309,21 @@ export const make = Effect.fnUntraced(function* (given: string) {
 export const layerAt = (root: string) => Layer.effect(Repo, make(root));
 
 /**
- * Walk up from `start` until the repo root is found, so the command works
- * from any directory in the repo.
+ * The repo containing the current directory, at CliKit's `Root`: the nearest
+ * directory above holding the root marker, so a command works from any
+ * directory in the repo. Outside a repo, `Root` falls back to the current
+ * directory, which holds no marker.
  */
-const findRoot = Effect.fn("Repo.findRoot")(function* (start: string) {
-  const fs = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
-  let current = path.resolve(start);
-  for (;;) {
-    const marker = path.join(current, RepoError.ROOT_MARKER);
-    if (yield* fs.exists(marker).pipe(RepoError.fileSystemFailed("stat", marker))) {
-      return current;
-    }
-    const parent = path.dirname(current);
-    if (parent === current) {
-      return yield* new RepoError.NoRepoRoot({ start });
-    }
-    current = parent;
-  }
-});
-
-/** The repo containing the current directory. */
 export const layer = Layer.unwrap(
   Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    return layerAt(yield* findRoot(path.resolve()));
+    const start = path.resolve();
+    const root = Option.getOrElse(yield* CliKit.Root, () => start);
+    const marker = path.join(root, RepoError.ROOT_MARKER);
+    if (!(yield* fs.exists(marker).pipe(RepoError.fileSystemFailed("stat", marker)))) {
+      return yield* new RepoError.NoRepoRoot({ start });
+    }
+    return layerAt(root);
   }),
 );

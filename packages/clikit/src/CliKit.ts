@@ -1,8 +1,10 @@
 import { Context, Effect, Layer } from "effect";
 import { Command, Param } from "effect/cli";
 import * as CommandToRun from "./internal/command-to-run.ts";
+import * as Formatter from "./internal/formatter.ts";
 import * as Help from "./internal/help.ts";
 import * as Interaction from "./Interaction.ts";
+import * as RootModule from "./internal/root.ts";
 import * as RunMode from "./RunMode.ts";
 import * as Style from "./Style.ts";
 
@@ -20,6 +22,22 @@ import * as Style from "./Style.ts";
 export class Invocation extends Context.Service<Invocation, string>()(
   "@camocado/clikit/CliKit/Invocation",
 ) {}
+
+/**
+ * The directory the CLI's output shows paths relative to, as its real path,
+ * or none, the default: then every path is shown as given. When a CLI
+ * provides it around `run`, CliKit strips it from the error messages Effect
+ * prints, and the CLI's own commands read it to show their Results the same
+ * way, keeping paths absolute in JSON.
+ */
+export const Root = RootModule.Root;
+
+/**
+ * `Root` from the nearest ancestor of the current directory holding `marker`,
+ * such as `pnpm-workspace.yaml`, `package.json` or `tsconfig.json`; when none
+ * holds it, the directory the CLI was run in.
+ */
+export const layerRoot = RootModule.layer;
 
 /**
  * Marks a flag or argument as a prompted parameter: one its command may ask
@@ -47,7 +65,8 @@ export const prompted = <Kind extends Param.ParamKind, A>(
  * - any other failure or defect, left to the runtime to report, exit 1.
  *
  * `layer` is provided to the command's handler, so a failure building it is
- * printed as one from a command.
+ * printed as one from a command. With `Root` provided around the run, error
+ * messages show paths relative to it.
  */
 export const run = <Name extends string, Input, ContextInput, E, R, ROut, LE, RIn>(options: {
   readonly command: Command.Command<Name, Input, ContextInput, E, R>;
@@ -69,6 +88,7 @@ export const run = <Name extends string, Input, ContextInput, E, R, ROut, LE, RI
     Help.presenter({ root: options.command.name, invocation }),
     Layer.succeed(Invocation, invocation),
     Help.builtIns,
+    Formatter.layer,
     Style.layer,
     Interaction.layer({
       noInput: RunMode.noInput(options.args),

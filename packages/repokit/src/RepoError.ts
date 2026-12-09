@@ -10,7 +10,7 @@ import * as Settings from "./Settings.ts";
  * under its `ERROR` heading. All exit 1, Effect's default.
  */
 
-/** The file that marks the repo root, named in `NoRepoRoot`'s sentence. */
+/** The file that marks the repo root: CliKit's `Root` is found from it, and `NoRepoRoot` names it. */
 export const ROOT_MARKER = "pnpm-workspace.yaml";
 
 /** Shown wherever a name is rejected, at the prompt as well as after it. */

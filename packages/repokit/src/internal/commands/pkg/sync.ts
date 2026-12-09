@@ -80,7 +80,7 @@ export const sync = Command.make(
         });
       }
       return { dryRun: check, changes } satisfies SyncResult;
-    }).pipe(PlanOutput.errorPathsFromRoot, Output.command({ result: SyncResult, text })),
+    }).pipe(Output.command({ result: SyncResult, text })),
 ).pipe(
   Command.withDescription(
     "Derive build configs, references and publish fields for every public package",

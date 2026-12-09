@@ -1,6 +1,8 @@
 import { NodeServices } from "@effect/platform-node";
 import { describe, expect, layer } from "@effect/vitest";
-import { Effect, FileSystem, Layer, Path, Ref } from "effect";
+import { Effect, FileSystem, Layer, Option, Path, Ref } from "effect";
+import * as CliKit from "@camocado/clikit/CliKit";
+import * as RepoError from "@camocado/repokit/RepoError";
 import type { JsonObject } from "@camocado/repokit/Manifest";
 import * as Model from "@camocado/repokit/Model";
 import * as Plan from "@camocado/repokit/Plan";
@@ -119,6 +121,33 @@ layer(NodeServices.layer)("Repo", (it) => {
             }),
           { observed },
         );
+      }),
+    );
+  });
+
+  describe("the repo at CliKit's root", () => {
+    /** The root `Repo.layer` loads, with `root` as CliKit's `Root`. */
+    const loadedAt = Effect.fnUntraced(function* (root: string) {
+      const repo = Repo.layer.pipe(
+        Layer.provide(fakeToolchain({ memberDirs: [], observed: yield* makeObserved })),
+        Layer.provide(Layer.succeed(CliKit.Root, Option.some(root))),
+      );
+      return yield* Effect.map(Repo.Repo, ({ root }) => root).pipe(Effect.provide(repo));
+    });
+
+    it.effect("loads from a root holding the marker", () =>
+      Effect.gen(function* () {
+        const { root } = yield* fixture({});
+        expect(yield* loadedAt(root)).toBe(yield* (yield* FileSystem.FileSystem).realPath(root));
+      }),
+    );
+
+    it.effect("fails with NoRepoRoot when the root holds no marker", () =>
+      Effect.gen(function* () {
+        const { root } = yield* fixture({});
+        const outside = (yield* Path.Path).join(root, "packages");
+        yield* (yield* FileSystem.FileSystem).makeDirectory(outside, { recursive: true });
+        expect(yield* Effect.flip(loadedAt(outside))).toBeInstanceOf(RepoError.NoRepoRoot);
       }),
     );
   });

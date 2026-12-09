@@ -1,5 +1,8 @@
+import * as NodeFs from "node:fs";
+import * as NodeOs from "node:os";
+import * as NodePath from "node:path";
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, Layer, Runtime, Schema } from "effect";
+import { Effect, Layer, Option, Runtime, Schema } from "effect";
 import { Argument, CliError, Command, Flag, GlobalFlag } from "effect/cli";
 import * as CliKit from "@camocado/clikit/CliKit";
 import * as Interaction from "@camocado/clikit/Interaction";
@@ -18,6 +21,18 @@ class Refused extends Schema.TaggedError<Refused, { readonly brand: unique symbo
 }) {
   override get message() {
     return `the toy won't ${this.what}`;
+  }
+  override get [CliError.userMessage]() {
+    return this.message;
+  }
+}
+
+/** An error naming paths, one inside the toy's root and one outside it. */
+class Lost extends Schema.TaggedError<Lost, { readonly brand: unique symbol }>()("Lost", {
+  paths: Schema.Array(Schema.String),
+}) {
+  override get message() {
+    return `lost: ${this.paths.join(", ")}`;
   }
   override get [CliError.userMessage]() {
     return this.message;
@@ -143,6 +158,17 @@ const toy = Command.make("toy").pipe(
     deploy,
     pick,
     failing("refuse", new Refused({ what: "go" })),
+    failing("lose", new Lost({ paths: ["/toy/src/a.ts", "/elsewhere/b.ts"] })),
+    Command.make("root", {}, () =>
+      Effect.gen(function* () {
+        return { root: Option.getOrElse(yield* CliKit.Root, () => "none") };
+      }).pipe(
+        Output.command({
+          result: Schema.Struct({ root: Schema.String }),
+          text: (result) => Effect.succeed([result.root]),
+        }),
+      ),
+    ),
     failing("plain", new Plain({ message: "plainly not" })),
     failing("teapot", new Teapot({ message: "short and stout" })),
     Command.make("crash", {}, () => Effect.die(new Error("boom"))),
@@ -361,6 +387,60 @@ describe("a failure", () => {
       expect(yield* run(["halt"])).toBe(130);
       expect(yield* Testing.stdout).toEqual([]);
     }),
+  );
+});
+
+describe("the root", () => {
+  /** Run with `/toy` as the root. */
+  const runAtRoot = (args: ReadonlyArray<string>) =>
+    Testing.exitCode(
+      CliKit.run({ command: toy, version: "1.2.3", args, layer: Layer.empty }).pipe(
+        Effect.provide(Layer.succeed(CliKit.Root, Option.some("/toy"))),
+      ),
+    );
+
+  it.effect("shortens the paths under it in an error's message, keeping others absolute", () =>
+    Effect.gen(function* () {
+      expect(yield* runAtRoot(["lose"])).toBe(1);
+      expect(yield* stderr).toContain("ERROR\n  lost: src/a.ts, /elsewhere/b.ts");
+    }),
+  );
+
+  it.effect("unset, leaves every path as given", () =>
+    Effect.gen(function* () {
+      expect(yield* run(["lose"])).toBe(1);
+      expect(yield* stderr).toContain("ERROR\n  lost: /toy/src/a.ts, /elsewhere/b.ts");
+    }),
+  );
+
+  it.effect("leaves the command to run in CliKit's own errors as given", () =>
+    Effect.gen(function* () {
+      expect(yield* runAtRoot(["deploy", "/toy/x"])).toBe(1);
+      expect(yield* stderr).toContain("toy deploy /toy/x --tag <image-tag>");
+    }),
+  );
+
+  it.effect(
+    "is found from a marker, as the nearest directory above holding it, or else where the CLI ran",
+    () =>
+      Effect.gen(function* () {
+        const dir = NodeFs.realpathSync(
+          NodeFs.mkdtempSync(NodePath.join(NodeOs.tmpdir(), "clikit-")),
+        );
+        NodeFs.writeFileSync(NodePath.join(dir, "marker.txt"), "");
+        NodeFs.mkdirSync(NodePath.join(dir, "a", "b"), { recursive: true });
+        const runFrom = (cwd: string, marker: string) =>
+          Testing.exitCode(
+            CliKit.run({ command: toy, version: "1.2.3", args: ["root"], layer: Layer.empty }).pipe(
+              Effect.provide(CliKit.layerRoot({ marker })),
+            ),
+            { cwd },
+          );
+        expect(yield* runFrom(NodePath.join(dir, "a", "b"), "marker.txt")).toBe(0);
+        expect(yield* runFrom(NodePath.join(dir, "a"), "no-such-marker.txt")).toBe(0);
+        expect(yield* Testing.stdout).toEqual([dir, NodePath.join(dir, "a")]);
+        NodeFs.rmSync(dir, { recursive: true });
+      }),
   );
 });
 
