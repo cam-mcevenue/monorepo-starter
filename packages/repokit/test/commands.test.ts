@@ -801,6 +801,57 @@ describe("pkg sync", () => {
     }),
   );
 
+  it.effect("--dry-run lists what it would write and run, and commits nothing", () =>
+    Effect.gen(function* () {
+      const { commits, repo } = yield* stub({ overrides: { planSync: Effect.succeed(outOfSync) } });
+      expect(yield* run(repo, ["pkg", "sync", "--dry-run"])).toBe(0);
+      expect(yield* stdoutLines).toEqual([
+        "[Dry run] nothing written. Would:",
+        "  update packages/foo/package.json",
+        "  run    vp fmt",
+      ]);
+      expect(yield* commits).toEqual([]);
+    }),
+  );
+
+  it.effect("--dry-run --json reports the plan as a dry run", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub({ overrides: { planSync: Effect.succeed(outOfSync) } });
+      expect(yield* run(repo, ["pkg", "sync", "--dry-run", "--json"])).toBe(0);
+      expect(yield* json).toEqual({
+        dryRun: true,
+        changes: [{ _tag: "Update", path: manifest }],
+        runs: ["vp fmt"],
+        userRuns: [],
+      });
+    }),
+  );
+
+  it.effect("--dry-run on a Repo in sync prints nothing, as a real run does", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub({
+        overrides: { planSync: Effect.succeed({ steps: [], findings: [], relinks: false }) },
+      });
+      expect(yield* run(repo, ["pkg", "sync", "--dry-run"])).toBe(0);
+      expect(yield* stdoutLines).toEqual([]);
+    }),
+  );
+
+  it.effect(
+    "--dry-run fails on a problem that needs a decision, as a real run would, writing nothing",
+    () =>
+      Effect.gen(function* () {
+        const byHand: Plan.Plan = {
+          ...outOfSync,
+          findings: [{ path: manifest, problem: "needs a decision", fixable: false }],
+        };
+        const { commits, repo } = yield* stub({ overrides: { planSync: Effect.succeed(byHand) } });
+        expect(yield* run(repo, ["pkg", "sync", "--dry-run"])).toBe(1);
+        expect(yield* stderr).toContain("needs a decision");
+        expect(yield* commits).toEqual([]);
+      }),
+  );
+
   it.effect("--json reports a changed file as Update", () =>
     Effect.gen(function* () {
       const { repo } = yield* stub({ overrides: { planSync: Effect.succeed(outOfSync) } });
@@ -980,7 +1031,7 @@ describe("colour", () => {
         }),
       ).toBe(0);
       expect(yield* stdoutLines).toContain(
-        "  \x1b[1m\x1b[32mcreate\x1b[39m\x1b[22m \x1b[36mpackages/widget/package.json\x1b[39m",
+        "  \x1b[32mcreate\x1b[39m \x1b[36mpackages/widget/package.json\x1b[39m",
       );
     }),
   );
@@ -999,10 +1050,12 @@ describe("colour", () => {
       const { repo } = yield* stub({ overrides: { planRemove: () => Effect.succeed(added) } });
       expect(yield* run(repo, ["pkg", "rm", "foo", "--dry-run"], { colors: true })).toBe(0);
       const code = (text: string) => `\x1b[36m${text}\x1b[39m`;
-      const green = (text: string) => `\x1b[1m\x1b[32m${text}\x1b[39m\x1b[22m`;
-      const yellow = (text: string) => `\x1b[1m\x1b[33m${text}\x1b[39m\x1b[22m`;
+      const green = (text: string) => `\x1b[32m${text}\x1b[39m`;
+      const yellow = (text: string) => `\x1b[33m${text}\x1b[39m`;
       const red = (text: string) => `\x1b[31m${text}\x1b[39m`;
-      expect((yield* stdoutLines).slice(1)).toEqual([
+      const boldOrange = (text: string) => `\x1b[1m\x1b[38;5;208m${text}\x1b[39m\x1b[22m`;
+      expect(yield* stdoutLines).toEqual([
+        `[${boldOrange("Dry run")}] nothing written. Would:`,
         `  ${green("copy")}   ${code("templates/t")} -> ${code("packages/widget")}`,
         `  ${green("create")} ${code("packages/widget/package.json")}`,
         `  ${yellow("update")} ${code("tsconfig.json")}`,

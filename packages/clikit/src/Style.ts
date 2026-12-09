@@ -3,14 +3,21 @@
  *
  * One meaning per function, so a skimming eye learns it once:
  *
- * | Function  | Marks                                        | On a terminal |
- * | --------- | -------------------------------------------- | ------------- |
- * | `code`    | a name, path, flag or setting in a sentence  | cyan          |
- * | `label`   | the file a finding is about                  | yellow        |
- * | `success` | a status tag for a change made               | bold green    |
- * | `caution` | a status tag for nothing done, or a warning  | bold yellow   |
- * | `info`    | a status tag for what to do next             | bold cyan     |
- * | `danger`  | a destructive step                           | red           |
+ * | Function     | Marks                                       | On a terminal |
+ * | ------------ | ------------------------------------------- | ------------- |
+ * | `code`       | a name, path, flag or setting in a sentence | cyan          |
+ * | `label`      | the file a finding is about                 | yellow        |
+ * | `success`    | a status tag for a change made              | bold green    |
+ * | `caution`    | a status tag for nothing done, or a warning | bold orange   |
+ * | `info`       | a status tag for what to do next            | bold cyan     |
+ * | `addition`   | a step that only adds                       | green         |
+ * | `alteration` | a step that changes what is there           | yellow        |
+ * | `danger`     | a destructive step                          | red           |
+ *
+ * Status tags are bold; steps are not. A step's colour says how much it
+ * risks: green adds, yellow changes, red destroys. Orange keeps a warning
+ * apart from a change. It is a 256-colour code, which current terminals all
+ * show.
  *
  * Colour is decided once, from Effect's `TerminalCapabilities.canColor`. With
  * colour off, every function returns its input unchanged, so no escape code
@@ -28,7 +35,15 @@ import { TerminalCapabilities } from "effect/cli";
  * @category models
  * @since 1.0.0
  */
-export type Meaning = "code" | "label" | "success" | "caution" | "info" | "danger";
+export type Meaning =
+  | "code"
+  | "label"
+  | "success"
+  | "caution"
+  | "info"
+  | "addition"
+  | "alteration"
+  | "danger";
 
 /**
  * One function per `Meaning`, each returning its text styled for that meaning.
@@ -61,8 +76,10 @@ const SGR: Record<Meaning, readonly [open: string, close: string]> = {
   code: [`${ESC}36m`, `${ESC}39m`],
   label: [`${ESC}33m`, `${ESC}39m`],
   success: [`${ESC}1m${ESC}32m`, `${ESC}39m${ESC}22m`],
-  caution: [`${ESC}1m${ESC}33m`, `${ESC}39m${ESC}22m`],
+  caution: [`${ESC}1m${ESC}38;5;208m`, `${ESC}39m${ESC}22m`],
   info: [`${ESC}1m${ESC}36m`, `${ESC}39m${ESC}22m`],
+  addition: [`${ESC}32m`, `${ESC}39m`],
+  alteration: [`${ESC}33m`, `${ESC}39m`],
   danger: [`${ESC}31m`, `${ESC}39m`],
 };
 
@@ -83,6 +100,8 @@ const make = ({ colors }: { readonly colors: boolean }): Service =>
     success: paint("success", colors),
     caution: paint("caution", colors),
     info: paint("info", colors),
+    addition: paint("addition", colors),
+    alteration: paint("alteration", colors),
     danger: paint("danger", colors),
   });
 

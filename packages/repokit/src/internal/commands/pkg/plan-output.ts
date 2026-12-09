@@ -71,9 +71,9 @@ export const dryRunLines = (show: Show, result: Pick<PlanOutcome, "changes" | "r
   ...result.changes.map(
     Change.Change.match({
       Copy: ({ from, to }) =>
-        `  ${label(show.style.success, "copy")} ${show.path(from)} -> ${show.path(to)}`,
-      Create: ({ path }) => `  ${label(show.style.success, "create")} ${show.path(path)}`,
-      Update: ({ path }) => `  ${label(show.style.caution, "update")} ${show.path(path)}`,
+        `  ${label(show.style.addition, "copy")} ${show.path(from)} -> ${show.path(to)}`,
+      Create: ({ path }) => `  ${label(show.style.addition, "create")} ${show.path(path)}`,
+      Update: ({ path }) => `  ${label(show.style.alteration, "update")} ${show.path(path)}`,
       Remove: ({ path }) => `  ${label(show.style.danger, "remove")} ${show.path(path)}`,
     }),
   ),
@@ -90,7 +90,7 @@ export const wroteLines = (show: Show, changes: ReadonlyArray<Change.Change>) =>
     Change.Change.match({
       Copy: () => [],
       Create: ({ path }) => [`${show.tag("Created", "success")} ${show.path(path)}`],
-      Update: ({ path }) => [`${show.tag("Updated", "caution")} ${show.path(path)}`],
+      Update: ({ path }) => [`${show.tag("Updated", "success")} ${show.path(path)}`],
       Remove: () => [],
     }),
   );
