@@ -15,7 +15,11 @@ import * as CliKitError from "./CliKitError.ts";
  * `CliKit.prompted`, so a refusal names every one still missing.
  */
 
-export type Failure = CliKitError.MissingInput | CliKitError.Cancelled;
+/**
+ * A question nobody can answer. A quit at a prompt is no failure: it
+ * interrupts the run, as Effect's own prompts do, and the run exits 130.
+ */
+export type Failure = CliKitError.MissingInput;
 
 export interface Choice<A> {
   readonly title: string;
@@ -71,7 +75,7 @@ const make = (questions: Omit<Service, "orAsk">): Service => ({
   }),
 });
 
-/** Effect's prompts, with Ctrl-C as `Cancelled`. */
+/** Effect's prompts, with a quit (Ctrl-C, or the end of input) as an interruption. */
 const interactive = Layer.effect(
   Interaction,
   Effect.gen(function* () {
@@ -79,7 +83,7 @@ const interactive = Layer.effect(
     const run = <A>(prompt: Prompt.Prompt<A>) =>
       Prompt.run(prompt).pipe(
         Effect.provideContext(context),
-        Effect.mapError(() => new CliKitError.Cancelled()),
+        Effect.catchTag("QuitError", () => Effect.interrupt),
       );
     return Interaction.of(
       make({
@@ -160,9 +164,10 @@ export const layer = (options: {
   );
 
 /**
- * A value given, or one picked from `choices` when it wasn't: refuses with
- * `NothingToChoose` when there is nothing to pick, naming `what` was looked
- * for, and with `MissingInput` when nobody can pick.
+ * A value given, or one picked from `choices` when it wasn't: fails with
+ * `EmptyChoices` when there is nothing to pick, naming `what` was looked
+ * for, whether or not anyone could pick, and with `MissingInput` when nobody
+ * can pick.
  */
 export const resolveChoice = Effect.fnUntraced(function* <E, R>(options: {
   readonly provided: Option.Option<string>;
@@ -177,7 +182,7 @@ export const resolveChoice = Effect.fnUntraced(function* <E, R>(options: {
   }
   const available = yield* options.choices;
   if (available.length === 0) {
-    return yield* new CliKitError.NothingToChoose({ what: options.what });
+    return yield* new CliKitError.EmptyChoices({ what: options.what });
   }
   const interaction = yield* Interaction;
   return yield* interaction.select({

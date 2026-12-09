@@ -1,50 +1,46 @@
-import { Effect, Schema } from "effect";
-import { Command, Flag } from "effect/cli";
+import { Effect, Path, Schema } from "effect";
+import { CliError, Command, Flag } from "effect/cli";
 import * as CliKit from "@camocado/clikit/CliKit";
-import * as CliKitError from "@camocado/clikit/CliKitError";
 import * as Change from "../../../Change.ts";
 import * as Repo from "../../../Repo.ts";
-import * as Message from "@camocado/clikit/Message";
 import * as Output from "@camocado/clikit/Output";
 import * as PlanOutput from "./plan-output.ts";
 import { changesOf } from "./apply.ts";
 import * as Options from "./options.ts";
 
-/** `pkg sync` found problems: each finding, and what it wrote before finding them. */
-export class OutOfSync extends CliKitError.refused(
-  Schema.TaggedError<OutOfSync, { readonly brand: unique symbol }>()("OutOfSync", {
+/**
+ * `pkg sync` found problems it can't repair, or under `--check` any problem.
+ * Its message is enough to fix the Repo: what sync wrote, then every problem
+ * left with what to do about it. Paths are relative to the Repo root.
+ */
+export class OutOfSync extends Schema.TaggedError<OutOfSync, { readonly brand: unique symbol }>()(
+  "OutOfSync",
+  {
     findings: Schema.Array(Change.Finding),
-    /** Empty under `--check`, which writes nothing. */
-    changes: Schema.Array(Change.Change),
+    /** The files sync wrote before finding problems; empty under `--check`, which writes nothing. */
+    written: Schema.Array(Schema.String),
     /** The command that repairs the fixable findings, starting with the invocation. */
     repairCommand: Schema.String,
-  }),
+  },
 ) {
-  /** What sync wrote before finding problems: still the answer, so it goes to stdout. */
-  get [CliKitError.partialResult]() {
-    return this.changes.flatMap((change) =>
-      change._tag === "Write"
-        ? [Message.msg`${Message.tag("Wrote", "success")} ${Message.path(change.path)}`]
-        : [],
-    );
-  }
-  /** `[file]: problem`, the ones sync can repair first, each pointing at the command that does. */
-  override get text() {
-    const line = (finding: Change.Finding) =>
-      Message.msg`[${Message.path(finding.path, "label")}]: ${finding.problem}`;
+  /** `Wrote <file>`, then `[file]: problem`, the ones sync can repair first, each pointing at the command that does. */
+  override get message() {
+    const line = (finding: Change.Finding) => `[${finding.path}]: ${finding.problem}`;
     const fixable = this.findings
       .filter((finding) => finding.fixable)
-      .map((finding) => Message.msg`${line(finding)} (run ${Message.code(this.repairCommand)})`);
+      .map((finding) => `${line(finding)} (run ${this.repairCommand})`);
     const byHand = this.findings.filter((finding) => !finding.fixable).map(line);
     const count = this.findings.length;
-    return Message.join(
-      [
-        ...fixable,
-        ...byHand,
-        Message.msg`${Message.code("pkg sync")}: ${count} problem${count === 1 ? "" : "s"} found`,
-      ],
-      "\n  ",
-    );
+    return [
+      ...this.written.map((path) => `Wrote ${path}`),
+      ...fixable,
+      ...byHand,
+      `pkg sync: ${count} problem${count === 1 ? "" : "s"} found`,
+    ].join("\n  ");
+  }
+
+  override get [CliError.userMessage]() {
+    return this.message;
   }
 }
 
@@ -77,13 +73,13 @@ export const sync = Command.make(
         yield* repo.apply(plan);
       }
       if (findings.length > 0) {
+        const path = yield* Path.Path;
+        const relative = (absolute: string) => path.relative(repo.root, absolute);
         return yield* new OutOfSync({
-          findings: findings.map(({ path, problem, fixable }) => ({
-            path,
-            problem: Message.plain(problem),
-            fixable,
-          })),
-          changes,
+          findings: findings.map((finding) => ({ ...finding, path: relative(finding.path) })),
+          written: changes.flatMap((change) =>
+            change._tag === "Write" ? [relative(change.path)] : [],
+          ),
           repairCommand: `${yield* CliKit.Invocation} pkg sync`,
         });
       }

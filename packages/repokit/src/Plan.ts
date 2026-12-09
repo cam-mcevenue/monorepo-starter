@@ -1,6 +1,5 @@
 import { Data, Effect, Path, Schema } from "effect";
 import * as Manifest from "./Manifest.ts";
-import * as Message from "@camocado/clikit/Message";
 import * as Rename from "./internal/rename.ts";
 import * as TsConfig from "./TsConfig.ts";
 import type * as Model from "./Model.ts";
@@ -23,7 +22,8 @@ import * as Settings from "./Settings.ts";
 export interface Finding {
   /** Absolute path of the file the finding is about. */
   readonly path: string;
-  readonly problem: Message.Message;
+  /** Plain text, saying what to do about it. */
+  readonly problem: string;
   /** `pkg sync` repairs it; otherwise it needs a decision made by hand. */
   readonly fixable: boolean;
 }
@@ -63,7 +63,7 @@ export interface RemovePlan extends Plan, PackageTarget {
   readonly wasPublic: boolean;
 }
 
-export const PUBLIC_SCOPE_UNSET = Message.msg`public packages exist but ${Settings.asWritten("publicScope")} is not set; set it to your npm scope, as ${Settings.asWritten("publicScope", "@your-scope")}`;
+export const PUBLIC_SCOPE_UNSET = `public packages exist but ${Settings.asWritten("publicScope")} is not set; set it to your npm scope, as ${Settings.asWritten("publicScope", "@your-scope")}`;
 
 /** Every `<member>/package.json (<field>)` that lists `name`, in any dependency field. */
 const dependentsOf = (
@@ -84,14 +84,14 @@ const privateLeftovers = (member: Snapshot.Member, path: Path.Path): ReadonlyArr
   if (member.buildConfig !== undefined) {
     leftovers.push({
       path: path.join(member.dir, TsConfig.BUILD_CONFIG),
-      problem: Message.msg`private package has a build config; ${advice}`,
+      problem: `private package has a build config; ${advice}`,
       fixable: false,
     });
   }
   if (member.manifest.publishConfig !== undefined) {
     leftovers.push({
       path: Snapshot.manifestPath({ path, member }),
-      problem: Message.msg`private package has ${Message.code("publishConfig")}; ${advice}`,
+      problem: `private package has publishConfig; ${advice}`,
       fixable: false,
     });
   }
@@ -99,14 +99,14 @@ const privateLeftovers = (member: Snapshot.Member, path: Path.Path): ReadonlyArr
 };
 
 /** Name the package's scope, the setting it should match, and the name to rename it to. */
-const outsideScope = (name: string, scope: string): Message.Message => {
+const outsideScope = (name: string, scope: string): string => {
   const [own = "", ...rest] = name.split("/");
   const isScoped = own.startsWith("@") && rest.length > 0;
   const setting = Settings.asWrittenInRoot("publicScope", scope);
-  const renamed = Message.code(`${scope}/${isScoped ? rest.join("/") : name}`);
+  const renamed = `${scope}/${isScoped ? rest.join("/") : name}`;
   return isScoped
-    ? Message.msg`public package ${Message.code(name)} has scope ${Message.code(own)}, which does not match ${setting}; rename it to ${renamed}`
-    : Message.msg`public package ${Message.code(name)} has no scope, but ${setting} sets one; rename it to ${renamed}`;
+    ? `public package ${name} has scope ${own}, which does not match ${setting}; rename it to ${renamed}`
+    : `public package ${name} has no scope, but ${setting} sets one; rename it to ${renamed}`;
 };
 
 /** `sync` with the path service in hand, for the draft to run mid-plan. */
@@ -135,7 +135,7 @@ const syncWith = (snapshot: Snapshot.Snapshot, path: Path.Path): Plan => {
       steps.push(Step.Write({ path: manifest, contents: Manifest.serialize(json) }));
       findings.push({
         path: manifest,
-        problem: Message.msg`${Message.code("package.json")} is out of sync`,
+        problem: `package.json is out of sync`,
         fixable: true,
       });
     }
@@ -156,7 +156,7 @@ const syncWith = (snapshot: Snapshot.Snapshot, path: Path.Path): Plan => {
       if (Snapshot.isPrivate(dependency)) {
         findings.push({
           path: manifest,
-          problem: Message.msg`depends on private package ${Message.code(name)}; make ${Message.code(name)} public, or drop the dependency`,
+          problem: `depends on private package ${name}; make ${name} public, or drop the dependency`,
           fixable: false,
         });
       }
@@ -186,8 +186,8 @@ const syncWith = (snapshot: Snapshot.Snapshot, path: Path.Path): Plan => {
         path: buildConfigPath,
         problem:
           member.buildConfig === undefined
-            ? Message.msg`${Message.code(TsConfig.BUILD_CONFIG)} is missing`
-            : Message.msg`${Message.code("references")} are out of sync`,
+            ? `${TsConfig.BUILD_CONFIG} is missing`
+            : `references are out of sync`,
         fixable: true,
       });
     }

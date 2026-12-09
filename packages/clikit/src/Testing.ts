@@ -4,10 +4,8 @@ import {
   ConfigProvider,
   Data,
   Effect,
-  Exit,
   Layer,
   Path,
-  Predicate,
   Queue,
   Runtime,
   Stdio,
@@ -18,8 +16,8 @@ import { TestConsole } from "effect/testing";
 
 /**
  * Testing a CLI built on CliKit: run it in-process on a described machine,
- * then read its exit code, stdout, stderr and `--json` value, and list the
- * error classes a module exports. Nothing here asserts, so it needs no particular test runner; output is read through
+ * then read its exit code, stdout, stderr and `--json` value. Nothing here
+ * asserts, so it needs no particular test runner; output is read through
  * Effect's `TestConsole`, which `@effect/vitest`'s `it.effect` provides.
  */
 
@@ -34,10 +32,8 @@ export interface Machine {
   readonly terminal?: boolean;
   /** The terminal's input ends at the first prompt. */
   readonly cancelled?: boolean;
-  /** stdout is a colour terminal. */
+  /** The terminal shows colour. */
   readonly colors?: boolean;
-  /** stderr is a terminal. */
-  readonly stderrTerminal?: boolean;
   /** The directory the run starts in; the process's own unless a test says otherwise. */
   readonly cwd?: string;
 }
@@ -77,7 +73,7 @@ const platform = (machine: Machine) =>
     NodeServices.layer,
     machine.cwd === undefined ? Layer.empty : pathsFrom(machine.cwd),
     machine.cancelled === true ? cancellingTerminal : Layer.empty,
-    Stdio.layerTest({ stderrIsTerminal: Effect.succeed(machine.stderrTerminal ?? false) }),
+    Stdio.layerTest({}),
     // No NO_COLOR or FORCE_COLOR from the test runner.
     ConfigProvider.layer(ConfigProvider.fromUnknown({})),
     // Plain output, whatever the test runner does to colour; a prompt only at a "terminal".
@@ -88,7 +84,11 @@ const platform = (machine: Machine) =>
     }),
   );
 
-/** Run `program` on `machine`; the exit code the process would end with. */
+/**
+ * Run `program` on `machine`; the exit code the process would end with, as
+ * Effect's runtime decides it: 130 for an interruption, otherwise the
+ * failure's own `Runtime.errorExitCode`, or 1.
+ */
 export const exitCode = <E>(
   program: Effect.Effect<void, E, Layer.Success<ReturnType<typeof platform>>>,
   machine: Machine = {},
@@ -96,9 +96,11 @@ export const exitCode = <E>(
   program.pipe(
     Effect.provide(platform(machine)),
     Effect.exit,
-    Effect.map((exit) =>
-      Exit.isSuccess(exit) ? 0 : Runtime.getErrorExitCode(Cause.squash(exit.cause)),
-    ),
+    Effect.map((exit) => {
+      let code = 0;
+      Runtime.defaultTeardown(exit, (exitCode) => (code = exitCode));
+      return code;
+    }),
   );
 
 export const stdout = Effect.map(TestConsole.logLines, (lines) => lines.map(String));
@@ -119,12 +121,3 @@ export const json = Effect.flatMap(stdout, (lines) =>
     ? Effect.sync((): unknown => JSON.parse(lines[0] ?? ""))
     : Effect.fail(new NotOneJsonValue({ lines })),
 );
-
-/**
- * The error classes a module exports, by export name, so a test can check
- * every error a CLI may report: its exit code, and that it says a sentence.
- */
-export const errorClassesOf = (module: object) =>
-  Object.entries(module).flatMap(([name, value]) =>
-    Predicate.isFunction(value) && value.prototype instanceof Error ? [{ name, value }] : [],
-  );

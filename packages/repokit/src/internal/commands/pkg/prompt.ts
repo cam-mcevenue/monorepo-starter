@@ -1,6 +1,5 @@
 import { Console, Effect, Option } from "effect";
 import * as Model from "../../../Model.ts";
-import * as Message from "@camocado/clikit/Message";
 import * as RepoError from "../../../RepoError.ts";
 import * as Repo from "../../../Repo.ts";
 import * as Interaction from "@camocado/clikit/Interaction";
@@ -18,7 +17,7 @@ export const packageName: Interaction.Text = {
   flag: "<name>",
   validate: (value) =>
     Model.decodePackageName(value).pipe(
-      Effect.mapError(() => Message.plain(Message.msg`Invalid name — ${RepoError.nameHint}`)),
+      Effect.mapError(() => `Invalid name — ${RepoError.nameHint}`),
     ),
 };
 
@@ -27,7 +26,7 @@ const explainScope = Effect.gen(function* () {
   const style = yield* Style.Style;
   yield* Console.error(`Public packages publish to npm under a scope, such as ${style.code("@your-org")}.
 This repo has none set yet, so the CLI will add
-  ${style.code(Message.plain(Settings.asWritten("publicScope", "<your answer>")))} in the root ${style.code("package.json")}
+  ${style.code(Settings.asWritten("publicScope", "<your answer>"))} in the root ${style.code("package.json")}
 and name every public package ${style.code("<scope>/<name>")}.`);
 });
 
@@ -48,8 +47,7 @@ export const resolvePublicScope = Effect.fnUntraced(function* (provided: Option.
   const answer = yield* interaction.text({
     message: "Public scope?",
     flag: "--public-scope",
-    validate: (value) =>
-      Model.decodeScope(value).pipe(Effect.mapError((error) => Message.plain(error.text))),
+    validate: (value) => Model.decodeScope(value).pipe(Effect.mapError((error) => error.message)),
     intro: explainScope,
   });
   return yield* Model.decodeScope(answer);

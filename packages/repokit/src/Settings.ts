@@ -1,5 +1,4 @@
 import { Schema } from "effect";
-import * as Message from "@camocado/clikit/Message";
 import { type JsonObject, isObject } from "./internal/json.ts";
 
 /**
@@ -75,11 +74,11 @@ export const record = (root: JsonObject, recorded: Recorded): JsonObject => {
 };
 
 /** One setting as it reads in the root manifest: `"repokit": { "publicScope": "@acme" }`. */
-export const asWritten = (key: keyof Settings, value?: string): Message.Message => {
+export const asWritten = (key: keyof Settings, value?: string): string => {
   const shown = value === undefined ? `"${key}"` : `"${key}": ${JSON.stringify(value)}`;
-  return Message.msg`${Message.code(`"${KEY}": { ${shown} }`)}`;
+  return `"${KEY}": { ${shown} }`;
 };
 
 /** One setting as written, and where: for a message read away from the root manifest. */
-export const asWrittenInRoot = (key: keyof Settings, value?: string): Message.Message =>
-  Message.msg`${asWritten(key, value)} in the root ${Message.code("package.json")}`;
+export const asWrittenInRoot = (key: keyof Settings, value?: string): string =>
+  `${asWritten(key, value)} in the root package.json`;
