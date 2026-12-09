@@ -30,6 +30,10 @@ describe("repokit's errors", () => {
     { name: "ScopeMismatch", code: 1 },
     { name: "NoRepoRoot", code: 1 },
     { name: "InvalidName", code: 2 },
+    { name: "FileSystemFailed", code: 3 },
+    { name: "ProcessNotStarted", code: 3 },
+    { name: "ProcessExited", code: 3 },
+    { name: "UnexpectedOutput", code: 3 },
   ])("$name exits with $code", ({ name, code }) => {
     const found = errorClasses.find((error) => error.name === name);
     expect(found && Runtime.getErrorExitCode(found.value.prototype)).toBe(code);
@@ -63,6 +67,17 @@ describe("repokit's errors", () => {
       path: "/repo/package.json",
       issue: "bad",
     }),
+    FileSystemFailed: new RepoError.FileSystemFailed({
+      operation: "read",
+      path: "/repo/x",
+      cause: new Error("denied"),
+    }),
+    ProcessNotStarted: new RepoError.ProcessNotStarted({
+      command: "vp install",
+      cause: new Error("ENOENT"),
+    }),
+    ProcessExited: new RepoError.ProcessExited({ command: "vp install", exitCode: 1 }),
+    UnexpectedOutput: new RepoError.UnexpectedOutput({ command: "pnpm ls", output: "?" }),
   };
 
   it("has a sample of every error class", () => {

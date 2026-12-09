@@ -1,7 +1,7 @@
 import { Context, Effect, Layer, Schema, Stdio } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import * as CliKitError from "@camocado/clikit/CliKitError";
-import * as Process from "@camocado/clikit/Process";
+import * as Process from "./Process.ts";
+import * as RepoError from "./RepoError.ts";
 
 /**
  * The repo's own tools, as the CLI calls them: pnpm to list the repo's packages,
@@ -15,7 +15,7 @@ export interface Service {
     root: string,
   ) => Effect.Effect<
     ReadonlyArray<string>,
-    CliKitError.ProcessNotStarted | CliKitError.UnexpectedOutput
+    RepoError.ProcessNotStarted | RepoError.UnexpectedOutput
   >;
   /** Run the repo formatter over files the CLI wrote as plain `JSON.stringify` output. */
   readonly format: (
@@ -44,7 +44,7 @@ export const make = Effect.gen(function* () {
       label,
     }).pipe(Effect.provideContext(context));
     const projects = yield* Schema.decodeEffect(PnpmProjects)(output).pipe(
-      Effect.mapError(() => new CliKitError.UnexpectedOutput({ command: label, output })),
+      Effect.mapError(() => new RepoError.UnexpectedOutput({ command: label, output })),
     );
     return projects.map((project) => project.path);
   });

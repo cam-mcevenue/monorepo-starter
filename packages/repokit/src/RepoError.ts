@@ -1,13 +1,14 @@
-import { Schema } from "effect";
+import { Effect, Predicate, Schema, type PlatformError } from "effect";
 import * as CliKitError from "@camocado/clikit/CliKitError";
 import * as Message from "@camocado/clikit/Message";
 import * as Settings from "./Settings.ts";
 
 /**
- * The errors the repo raises: reading it, naming its packages, and
- * planning changes to it. Each takes its exit kind from a `CliKitError`
- * wrapper: `usage` when the input alone is malformed, `refused` when a
- * complete command was refused by the repo.
+ * The errors the repo raises: reading it, naming its packages, planning
+ * changes to it, and the filesystem and processes underneath. Each takes its
+ * exit kind from a `CliKitError` wrapper: `usage` when the input alone is
+ * malformed, `refused` when a complete command was refused by the repo,
+ * `failed` when something underneath failed.
  */
 
 /** The file that marks the repo root, named in `NoRepoRoot`'s sentence. */
@@ -181,5 +182,67 @@ export class InvalidManifest extends CliKitError.refused(
 ) {
   override get text() {
     return Message.msg`${Message.path(this.path)} is not a valid manifest: ${this.issue}`;
+  }
+}
+
+// failed: something underneath failed.
+
+/** An unknown cause's message: an `Error`'s own, anything else as a string. */
+const messageOf = (cause: unknown): string =>
+  Predicate.isError(cause) ? cause.message : String(cause);
+
+export class FileSystemFailed extends CliKitError.failed(
+  Schema.TaggedError<FileSystemFailed, { readonly brand: unique symbol }>()("FileSystemFailed", {
+    operation: Schema.String,
+    path: Schema.String,
+    cause: Schema.Defect(),
+  }),
+) {
+  override get text() {
+    return Message.msg`Failed to ${this.operation} ${Message.path(this.path)}: ${messageOf(this.cause)}`;
+  }
+}
+
+/** Name a filesystem failure by what was being done, and to which path. */
+export const fileSystemFailed =
+  (operation: string, path: string) =>
+  <A, R>(
+    effect: Effect.Effect<A, PlatformError.PlatformError, R>,
+  ): Effect.Effect<A, FileSystemFailed, R> =>
+    Effect.mapError(effect, (cause) => new FileSystemFailed({ operation, path, cause }));
+
+/** A process repokit runs could not be started, or its output could not be read. */
+export class ProcessNotStarted extends CliKitError.failed(
+  Schema.TaggedError<ProcessNotStarted, { readonly brand: unique symbol }>()("ProcessNotStarted", {
+    command: Schema.String,
+    cause: Schema.Defect(),
+  }),
+) {
+  override get text() {
+    return Message.msg`Failed to run ${Message.code(this.command)}: ${messageOf(this.cause)}`;
+  }
+}
+
+/** A process repokit runs exited with a non-zero code. */
+export class ProcessExited extends CliKitError.failed(
+  Schema.TaggedError<ProcessExited, { readonly brand: unique symbol }>()("ProcessExited", {
+    command: Schema.String,
+    exitCode: Schema.Int,
+  }),
+) {
+  override get text() {
+    return Message.msg`${Message.code(this.command)} exited with ${this.exitCode}`;
+  }
+}
+
+/** A process repokit runs printed what it can't read. */
+export class UnexpectedOutput extends CliKitError.failed(
+  Schema.TaggedError<UnexpectedOutput, { readonly brand: unique symbol }>()("UnexpectedOutput", {
+    command: Schema.String,
+    output: Schema.String,
+  }),
+) {
+  override get text() {
+    return Message.msg`${Message.code(this.command)} printed unexpected output: ${this.output}`;
   }
 }

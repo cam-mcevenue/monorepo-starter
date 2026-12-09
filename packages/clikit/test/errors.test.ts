@@ -39,10 +39,6 @@ describe("CliKit's own errors", () => {
         "MissingSubcommand",
         "NothingToChoose",
         "Cancelled",
-        "FileSystemFailed",
-        "ProcessNotStarted",
-        "ProcessExited",
-        "UnexpectedOutput",
         "Unexpected",
       ].sort(),
     );
@@ -57,10 +53,6 @@ describe("CliKit's own errors", () => {
     { name: "MissingSubcommand", code: 2 },
     { name: "InvalidUsage", code: 2 },
     { name: "NothingToChoose", code: 1 },
-    { name: "FileSystemFailed", code: 3 },
-    { name: "ProcessNotStarted", code: 3 },
-    { name: "ProcessExited", code: 3 },
-    { name: "UnexpectedOutput", code: 3 },
     { name: "Unexpected", code: 3 },
     { name: "Cancelled", code: 130 },
   ])("$name exits with $code", ({ name, code }) => {
@@ -79,18 +71,7 @@ describe("CliKit's own errors", () => {
       available: ["add"],
     }),
     NothingToChoose: new CliKitError.NothingToChoose({ what: "templates" }),
-    FileSystemFailed: new CliKitError.FileSystemFailed({
-      operation: "read",
-      path: "/repo/x",
-      cause: new Error("denied"),
-    }),
-    ProcessNotStarted: new CliKitError.ProcessNotStarted({
-      command: "vp install",
-      cause: new Error("ENOENT"),
-    }),
-    ProcessExited: new CliKitError.ProcessExited({ command: "vp install", exitCode: 1 }),
     Cancelled: new CliKitError.Cancelled(),
-    UnexpectedOutput: new CliKitError.UnexpectedOutput({ command: "pnpm ls", output: "?" }),
     Unexpected: new CliKitError.Unexpected({ cause: new Error("boom") }),
   };
 

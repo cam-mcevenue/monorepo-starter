@@ -1,4 +1,4 @@
-import { Effect, Predicate, Runtime, Schema, type PlatformError } from "effect";
+import { Predicate, Runtime, Schema } from "effect";
 import { CliError } from "effect/cli";
 import { messageOf } from "./internal/unknown-error.ts";
 import * as Message from "./Message.ts";
@@ -214,62 +214,6 @@ export class Cancelled extends own("cancelled")(
 }
 
 // failed: something underneath failed.
-
-export class FileSystemFailed extends own("failed")(
-  Schema.TaggedError<FileSystemFailed, { readonly brand: unique symbol }>()("FileSystemFailed", {
-    operation: Schema.String,
-    path: Schema.String,
-    cause: Schema.Defect(),
-  }),
-) {
-  override get text() {
-    return Message.msg`Failed to ${this.operation} ${Message.path(this.path)}: ${messageOf(this.cause)}`;
-  }
-}
-
-/** Name a filesystem failure by what was being done, and to which path. */
-export const fileSystemFailed =
-  (operation: string, path: string) =>
-  <A, R>(
-    effect: Effect.Effect<A, PlatformError.PlatformError, R>,
-  ): Effect.Effect<A, FileSystemFailed, R> =>
-    Effect.mapError(effect, (cause) => new FileSystemFailed({ operation, path, cause }));
-
-/** A process the CLI runs could not be started, or its output could not be read. */
-export class ProcessNotStarted extends own("failed")(
-  Schema.TaggedError<ProcessNotStarted, { readonly brand: unique symbol }>()("ProcessNotStarted", {
-    command: Schema.String,
-    cause: Schema.Defect(),
-  }),
-) {
-  override get text() {
-    return Message.msg`Failed to run ${Message.code(this.command)}: ${messageOf(this.cause)}`;
-  }
-}
-
-/** A process the CLI runs exited with a non-zero code. */
-export class ProcessExited extends own("failed")(
-  Schema.TaggedError<ProcessExited, { readonly brand: unique symbol }>()("ProcessExited", {
-    command: Schema.String,
-    exitCode: Schema.Int,
-  }),
-) {
-  override get text() {
-    return Message.msg`${Message.code(this.command)} exited with ${this.exitCode}`;
-  }
-}
-
-/** A process the CLI runs printed what it can't read. */
-export class UnexpectedOutput extends own("failed")(
-  Schema.TaggedError<UnexpectedOutput, { readonly brand: unique symbol }>()("UnexpectedOutput", {
-    command: Schema.String,
-    output: Schema.String,
-  }),
-) {
-  override get text() {
-    return Message.msg`${Message.code(this.command)} printed unexpected output: ${this.output}`;
-  }
-}
 
 /**
  * A defect: a failure that isn't a typed error, or a thrown exception. A bug

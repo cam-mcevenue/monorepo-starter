@@ -6,18 +6,18 @@ Designed in issue #12; built by its sub-issues #13–#20. Made a package of its 
 
 ## Where it lives
 
-`packages/clikit`, the Public package `@camocado/clikit`: `CliKit`, `CliKitError`, `RunMode`, `Output`, `Message`, `Interaction`, `Process` and `Testing`, with its internals under `src/internal/`. It runs from `src/` in this Repo and ships `dist/` beside `src/` from npm (ADR-0002).
+`packages/clikit`, the Public package `@camocado/clikit`: `CliKit`, `CliKitError`, `RunMode`, `Output`, `Message`, `Interaction` and `Testing`, with its internals under `src/internal/`. It runs from `src/` in this Repo and ships `dist/` beside `src/` from npm (ADR-0002).
 
 - **Imports** follow Effect: the root re-exports each module as a namespace (`import { CliKit, Message } from "@camocado/clikit"`), and each is also its own path (`@camocado/clikit/Message`). `Testing` is only a path, as Effect keeps `effect/testing` out of its root. `"sideEffects": false` lets a bundler drop what a CLI doesn't use. `@camocado/clikit/internal/*` is blocked.
 - **Dependencies**: `effect` is a peer at `^` the catalog's version (`^4.2.1` now), so a CLI and CliKit share one Effect. The floor moves with the catalog: a catalog bump raises both peers in the same change. It is not `catalog:`, which pins an exact version and would publish an exact peer. `@effect/platform-node` is an optional peer at the same floor, for `Testing` only. Both are devDependencies at `catalog:` for CliKit's own tests.
 - **Boundary**: CliKit lists no workspace package, and two rules in `@camocado/oxlint` (`packages/oxlint-plugin`) hold every package to that: a relative import never leaves its package, and an import of a workspace package (one under the Repo's private or public scope) needs the importer's `package.json` to list it.
 - **Testing** runs a CLI in-process on a described machine and reads its exit code, stdout, stderr and `--json` value. It asserts nothing, so it needs no test runner; output comes through Effect's `TestConsole`, which `@effect/vitest`'s `it.effect` provides.
 
-repokit (`packages/repokit`, `@camocado/repokit`) is the CLI built on it: the `rk` bin, the repo model, the `pkg` commands, and the templates and fragments they copy. The root lists it as a devDependency, so pnpm links `rk` and the `rk` task runs it as an install would. It runs from `src/` because the workspace link resolves outside `node_modules`, where Node strips types; installed from npm it runs the built JavaScript in `dist/`, which the release check (`packages/release-check`) runs from a packed tarball.
+repokit (`packages/repokit`, `@camocado/repokit`) is the CLI built on it: the `rk` bin, the repo model, the `pkg` commands, and the templates and fragments they copy. It runs `pnpm` and `vp` through its own `Process` module, and its process and filesystem errors are in its `RepoError`: running child processes isn't a CLI concern (ADR-0005). The root lists it as a devDependency, so pnpm links `rk` and the `rk` task runs it as an install would. It runs from `src/` because the workspace link resolves outside `node_modules`, where Node strips types; installed from npm it runs the built JavaScript in `dist/`, which the release check (`packages/release-check`) runs from a packed tarball.
 
 repokit reads a Repo's settings from the `"repokit"` block of the root `package.json`, owned by its `Settings` module: `privateScope` (the **private scope**, `@repo` unless set), `publicScope` (the **public scope**, recorded the first time one is given) and `protectedPackages` (each a **protected package**, set by hand). A command that uses an unset scope records the value it used. The lint plugin reads both scopes from the same block, without validating them; repokit does that.
 
-`CliKitError` holds only CliKit's own errors. An application's errors live with the domain that raises them, as repokit's do in `RepoError`.
+`CliKitError` holds only CliKit's own errors. An application's errors live with the domain that raises them, as repokit's do in `RepoError`, its filesystem and process failures included.
 
 ## Errors
 
