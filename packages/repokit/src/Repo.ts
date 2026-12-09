@@ -37,6 +37,14 @@ export type LoadError =
   | RepoError.UnexpectedOutput;
 
 /**
+ * Failures finding a package named on one side of a Repo dependency.
+ *
+ * @category errors
+ * @since 1.0.0
+ */
+export type LookupError = RepoError.UnknownPackage | RepoError.AppAsDependency;
+
+/**
  * The shape of the `Repo` service.
  *
  * @category models
@@ -63,11 +71,11 @@ export interface Service {
   readonly addableDependencies: (input: {
     readonly target: string;
     readonly field: Plan.AddableField;
-  }) => Effect.Effect<ReadonlyArray<string>, LoadError | RepoError.UnknownPackage>;
+  }) => Effect.Effect<ReadonlyArray<string>, LoadError | LookupError>;
   /** The Repo dependencies `dep rm` offers to remove from `target`, by name. */
-  readonly repoDependenciesOf: (
-    target: string,
-  ) => Effect.Effect<ReadonlyArray<string>, LoadError | RepoError.UnknownPackage>;
+  readonly removableDependencies: (input: {
+    readonly target: string;
+  }) => Effect.Effect<ReadonlyArray<string>, LoadError | LookupError>;
   /** `Plan.addDependency` over the Repo as it is now. */
   readonly planAddDependency: (
     input: Omit<Plan.AddDependencyInput, "snapshot">,
@@ -79,7 +87,7 @@ export interface Service {
   readonly planRemoveDependency: (
     input: Omit<Plan.RemoveDependencyInput, "snapshot">,
   ) => Effect.Effect<
-    Plan.DependencyPlan,
+    Plan.RemoveDependencyPlan,
     LoadError | Effect.Error<ReturnType<typeof Plan.removeDependency>>
   >;
   /** `Plan.sync` over the Repo as it is now. */
@@ -394,13 +402,13 @@ export const make = Effect.fnUntraced(function* (given: string) {
     privatePackages: load.pipe(Effect.flatMap(Packages.privatePackages), withPath),
     removablePackages: load.pipe(Effect.flatMap(Packages.removablePackages), withPath),
     dependencyTargets: Effect.map(load, (snapshot) =>
-      RepoDependencies.namedOn({ snapshot, path, side: "target" }).map(({ name }) => name),
+      RepoDependencies.candidates({ snapshot, path, side: "target" }).map(({ name }) => name),
     ),
     addableDependencies: (input) =>
       Effect.flatMap(load, (snapshot) => RepoDependencies.addChoices({ ...input, snapshot, path })),
-    repoDependenciesOf: (target) =>
+    removableDependencies: (input) =>
       Effect.flatMap(load, (snapshot) =>
-        RepoDependencies.removeChoices({ snapshot, path, target }),
+        RepoDependencies.removeChoices({ ...input, snapshot, path }),
       ),
     planAddDependency: (input) =>
       Effect.flatMap(load, (snapshot) => Plan.addDependency({ ...input, snapshot })).pipe(withPath),

@@ -61,6 +61,7 @@ const samples: Record<string, Error> = {
     available: ["@repo/y"],
   }),
   SelfDependency: new RepoError.SelfDependency({ packageName: "@repo/x" }),
+  AppAsDependency: new RepoError.AppAsDependency({ packageName: "@repo/web" }),
   PrivateDependency: new RepoError.PrivateDependency({ target: "@acme/x", dependency: "@repo/y" }),
   DependencyCycle: new RepoError.DependencyCycle({ cycle: ["@repo/x", "@repo/y", "@repo/x"] }),
   InstalledFromNpm: new RepoError.InstalledFromNpm({

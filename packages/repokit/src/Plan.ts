@@ -878,14 +878,14 @@ export const remove = Effect.fn("Plan.remove")(function* (input: RemoveInput) {
  * @category schemas
  * @since 1.0.0
  */
-export const DependencyField = Schema.Literals(Dependencies.ALL_DEPENDENCY_FIELDS);
+export const DependencyField = Dependencies.DependencyField;
 /**
  * A field of `package.json` that lists dependencies.
  *
  * @category models
  * @since 1.0.0
  */
-export type DependencyField = typeof DependencyField.Type;
+export type DependencyField = Dependencies.DependencyField;
 
 /**
  * The field `addDependency` writes a Repo dependency into: there is no
@@ -896,13 +896,16 @@ export type DependencyField = typeof DependencyField.Type;
  */
 export type AddableField = Exclude<DependencyField, "optionalDependencies">;
 
+/** The manifest was already as asked: nothing to do. */
+const Unchanged = Schema.TaggedStruct("Unchanged", {});
+
 /**
- * What a dependency plan does to the target's manifest, as Results report it too.
+ * What `addDependency` does to the target's manifest, as Results report it too.
  *
  * @category schemas
  * @since 1.0.0
  */
-export const DependencyChange = Schema.Union([
+export const AddChange = Schema.Union([
   /** The dependency is new to the target. */
   Schema.TaggedStruct("Added", { field: DependencyField }),
   /** The dependency moved to `to` from the other fields that listed it. */
@@ -910,45 +913,72 @@ export const DependencyChange = Schema.Union([
     from: Schema.NonEmptyArray(DependencyField),
     to: DependencyField,
   }),
-  /** The dependency is gone from every field that listed it. */
-  Schema.TaggedStruct("Removed", { fields: Schema.NonEmptyArray(DependencyField) }),
-  /** The manifest was already as asked: nothing to do. */
-  Schema.TaggedStruct("Unchanged", {}),
+  Unchanged,
 ]).pipe(Schema.toTaggedUnion("_tag"));
 /**
- * What a dependency plan does to the target's manifest.
+ * What `addDependency` does to the target's manifest.
  *
  * @category models
  * @since 1.0.0
  */
-export type DependencyChange = typeof DependencyChange.Type;
+export type AddChange = typeof AddChange.Type;
 
 /**
- * The plan `addDependency` and `removeDependency` return.
+ * What `removeDependency` does to the target's manifest, as Results report it too.
+ *
+ * @category schemas
+ * @since 1.0.0
+ */
+export const RemoveChange = Schema.Union([
+  /** The dependency is gone from every field that listed it. */
+  Schema.TaggedStruct("Removed", { fields: Schema.NonEmptyArray(DependencyField) }),
+  Unchanged,
+]).pipe(Schema.toTaggedUnion("_tag"));
+/**
+ * What `removeDependency` does to the target's manifest.
  *
  * @category models
  * @since 1.0.0
  */
-export interface DependencyPlan extends Plan {
+export type RemoveChange = typeof RemoveChange.Type;
+
+/**
+ * What every dependency plan says about the packages it is about.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface DependencyTarget {
   /** The package whose manifest changes. */
   readonly target: PackageTarget;
   /** Whether the target is published to npm. */
   readonly targetVisibility: Model.Visibility;
   /** The dependency's name. */
   readonly dependency: string;
-  /** What changes in the target's manifest. */
-  readonly change: DependencyChange;
 }
 
 /**
- * The plan `addDependency` returns, with the dependency's visibility.
+ * The plan `addDependency` returns.
  *
  * @category models
  * @since 1.0.0
  */
-export interface AddDependencyPlan extends DependencyPlan {
+export interface AddDependencyPlan extends Plan, DependencyTarget {
   /** Whether the dependency is published to npm. */
   readonly dependencyVisibility: Model.Visibility;
+  /** What changes in the target's manifest. */
+  readonly change: AddChange;
+}
+
+/**
+ * The plan `removeDependency` returns.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface RemoveDependencyPlan extends Plan, DependencyTarget {
+  /** What changes in the target's manifest. */
+  readonly change: RemoveChange;
 }
 
 /**
@@ -971,9 +1001,19 @@ export interface AddDependencyInput {
 const visibilityOf = (member: Snapshot.Member): Model.Visibility =>
   Packages.isPrivate(member) ? "private" : "public";
 
-/** The one entry from npm among `entries`, which neither planner touches. */
-const fromNpm = (entries: ReturnType<typeof RepoDependencies.entriesFor>) =>
+/** The entry from npm among `entries`, which neither planner touches. */
+const npmEntryIn = (entries: ReturnType<typeof RepoDependencies.entriesFor>) =>
   entries.find(({ specifier }) => !RepoDependencies.isRepoSpecifier(specifier));
+
+/** What a dependency plan says about its target, found by name. */
+const describeTarget = (target: RepoDependencies.Candidate, dependency: string) => ({
+  target: { packageName: target.name, packagePath: target.member.dir },
+  targetVisibility: visibilityOf(target.member),
+  dependency,
+});
+
+/** A dependency plan that changes nothing. */
+const unchanged = { steps: [], findings: [], relinks: false } as const;
 
 /** Write the target's new manifest into a draft, and sync the Repo as it leaves it. */
 const planManifest = Effect.fnUntraced(function* (options: {
@@ -996,11 +1036,12 @@ const planManifest = Effect.fnUntraced(function* (options: {
  * **Details**
  *
  * The entry is written with `workspace:*`. One the target lists in another
- * field moves to `field`. One already in `field` gives a plan that changes
- * nothing. It refuses, before anything is written:
+ * field moves to `field`. One already in `field`, and only there, gives a
+ * plan that changes nothing. It refuses, before anything is written:
  *
  * - a target that isn't a package in `apps/` or `packages/`, and a dependency
- *   that isn't one in `packages/`, with `UnknownPackage`;
+ *   that isn't one in `packages/`, with `UnknownPackage`, or `AppAsDependency`
+ *   for an app;
  * - a package depending on itself, with `SelfDependency`;
  * - a dependency the target installs from npm, with `InstalledFromNpm`;
  * - a public target and a private dependency in a field its consumers install,
@@ -1028,39 +1069,42 @@ export const addDependency = Effect.fn("Plan.addDependency")(function* (input: A
     side: "dependency",
     name: input.dependency,
   });
-  const entries = RepoDependencies.entriesFor(target.member.manifest, dependency.name);
-  const npm = fromNpm(entries);
-  if (npm !== undefined) {
+  const entries = RepoDependencies.entriesFor({
+    manifest: target.member.manifest,
+    name: dependency.name,
+  });
+  const npmEntry = npmEntryIn(entries);
+  if (npmEntry !== undefined) {
     return yield* new RepoError.InstalledFromNpm({
       target: target.name,
       dependency: dependency.name,
-      specifier: npm.specifier,
+      specifier: npmEntry.specifier,
       operation: "add",
     });
   }
-  const facts = {
-    target: { packageName: target.name, packagePath: target.member.dir },
-    targetVisibility: visibilityOf(target.member),
-    dependency: dependency.name,
+  const described = {
+    ...describeTarget(target, dependency.name),
     dependencyVisibility: visibilityOf(dependency.member),
   };
   if (entries.length === 1 && entries[0]?.field === field) {
     return {
-      steps: [],
-      findings: [],
-      relinks: false,
-      ...facts,
-      change: DependencyChange.cases.Unchanged.make({}),
+      ...unchanged,
+      ...described,
+      change: AddChange.cases.Unchanged.make({}),
     } satisfies AddDependencyPlan;
   }
-  const builds = Dependencies.BUILD_DEPENDENCY_FIELDS.includes(field);
-  if (builds && facts.targetVisibility === "public" && facts.dependencyVisibility === "private") {
+  const consumersInstall = Dependencies.BUILD_DEPENDENCY_FIELDS.includes(field);
+  if (
+    consumersInstall &&
+    described.targetVisibility === "public" &&
+    described.dependencyVisibility === "private"
+  ) {
     return yield* new RepoError.PrivateDependency({
       target: target.name,
       dependency: dependency.name,
     });
   }
-  const cycle = builds
+  const cycle = consumersInstall
     ? RepoDependencies.cycleThrough({ snapshot, target: target.name, dependency: dependency.name })
     : undefined;
   if (cycle !== undefined) {
@@ -1078,17 +1122,16 @@ export const addDependency = Effect.fn("Plan.addDependency")(function* (input: A
       specifier: RepoDependencies.SPECIFIER,
     }),
   });
-  const others = entries.map((entry) => entry.field).filter((other) => other !== field);
-  const [first, ...rest] = others;
+  const [first, ...rest] = entries.map((entry) => entry.field).filter((other) => other !== field);
   return {
     steps,
     findings: [],
     relinks: true,
-    ...facts,
+    ...described,
     change:
       first === undefined
-        ? DependencyChange.cases.Added.make({ field })
-        : DependencyChange.cases.Moved.make({ from: [first, ...rest], to: field }),
+        ? AddChange.cases.Added.make({ field })
+        : AddChange.cases.Moved.make({ from: [first, ...rest], to: field }),
   } satisfies AddDependencyPlan;
 });
 
@@ -1134,42 +1177,39 @@ export const removeDependency = Effect.fn("Plan.removeDependency")(function* (
     side: "target",
     name: input.target,
   });
-  const entries = RepoDependencies.entriesFor(target.member.manifest, input.dependency);
-  const npm = fromNpm(entries);
-  if (npm !== undefined) {
+  const entries = RepoDependencies.entriesFor({
+    manifest: target.member.manifest,
+    name: input.dependency,
+  });
+  const npmEntry = npmEntryIn(entries);
+  if (npmEntry !== undefined) {
     return yield* new RepoError.InstalledFromNpm({
       target: target.name,
       dependency: input.dependency,
-      specifier: npm.specifier,
+      specifier: npmEntry.specifier,
       operation: "rm",
     });
   }
-  const facts = {
-    target: { packageName: target.name, packagePath: target.member.dir },
-    targetVisibility: visibilityOf(target.member),
-    dependency: input.dependency,
-  };
+  const described = describeTarget(target, input.dependency);
   const [first, ...rest] = entries.map((entry) => entry.field);
   if (first === undefined) {
     return {
-      steps: [],
-      findings: [],
-      relinks: false,
-      ...facts,
-      change: DependencyChange.cases.Unchanged.make({}),
-    } satisfies DependencyPlan;
+      ...unchanged,
+      ...described,
+      change: RemoveChange.cases.Unchanged.make({}),
+    } satisfies RemoveDependencyPlan;
   }
   const steps = yield* planManifest({
     snapshot,
     path,
     member: target.member,
-    json: RepoDependencies.withoutEntry(target.member.json, input.dependency),
+    json: RepoDependencies.withoutEntry({ json: target.member.json, name: input.dependency }),
   });
   return {
     steps,
     findings: [],
     relinks: true,
-    ...facts,
-    change: DependencyChange.cases.Removed.make({ fields: [first, ...rest] }),
-  } satisfies DependencyPlan;
+    ...described,
+    change: RemoveChange.cases.Removed.make({ fields: [first, ...rest] }),
+  } satisfies RemoveDependencyPlan;
 });

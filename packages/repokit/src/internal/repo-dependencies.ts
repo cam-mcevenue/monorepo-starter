@@ -4,19 +4,13 @@
  * side, the entries a manifest lists, editing them, and the cycles builds
  * can't follow.
  */
-import { Effect, type Path, type Schema } from "effect";
+import { Effect, type Path, Schema } from "effect";
 import type * as Manifest from "../Manifest.ts";
 import * as RepoError from "../RepoError.ts";
 import type * as Snapshot from "../Snapshot.ts";
 import * as Dependencies from "./dependencies.ts";
+import * as Json from "./json.ts";
 import * as Packages from "./packages.ts";
-
-/**
- * The directory under the root that apps live in.
- *
- * @internal
- */
-export const APPS_DIR = "apps";
 
 /**
  * The specifier a Repo dependency is written with.
@@ -33,23 +27,45 @@ export const SPECIFIER = "workspace:*";
 export const isRepoSpecifier = (specifier: string) => specifier.startsWith("workspace:");
 
 /**
- * A member that can be named on one side of a Repo dependency, with its name.
+ * A package that can be named on one side of a Repo dependency, with its name.
  *
  * @internal
  */
-export interface Named {
+export interface Candidate {
   readonly member: Snapshot.Member;
   readonly name: string;
 }
 
-/** The named packages directly inside one of `dirs`, sorted by name. */
-const namedIn = (options: {
+/**
+ * The two sides of a Repo dependency: what can gain one, and what can be one.
+ *
+ * @internal
+ */
+export const SIDES = {
+  /** A package in `apps/` or `packages/`. */
+  target: { dirs: [Packages.APPS_DIR, Packages.PACKAGES_DIR], where: "apps/ or packages/" },
+  /** A package in `packages/`. */
+  dependency: { dirs: [Packages.PACKAGES_DIR], where: "packages/" },
+} as const;
+
+/** One side of a Repo dependency. */
+type Side = keyof typeof SIDES;
+
+/**
+ * The packages that can be named on `side`, sorted by name: the named members
+ * directly inside its directories, so never a template or the root.
+ *
+ * @internal
+ */
+export const candidates = (options: {
   readonly snapshot: Snapshot.Snapshot;
   readonly path: Path.Path;
-  readonly dirs: ReadonlyArray<string>;
-}): ReadonlyArray<Named> => {
-  const { snapshot, path, dirs } = options;
-  const parents = dirs.map((dir) => path.join(snapshot.root, dir));
+  readonly side: Side;
+}): ReadonlyArray<Candidate> => {
+  const { snapshot, path, side } = options;
+  const parents: ReadonlyArray<string> = SIDES[side].dirs.map((dir) =>
+    path.join(snapshot.root, dir),
+  );
   return snapshot.members
     .flatMap((member) => {
       const name = member.manifest.name;
@@ -63,51 +79,35 @@ const namedIn = (options: {
 };
 
 /**
- * The two sides of a Repo dependency: what can gain one, and what can be one.
- *
- * @internal
- */
-export const SIDES = {
-  /** A package in `apps/` or `packages/`. */
-  target: { dirs: [APPS_DIR, Packages.PACKAGES_DIR], where: "apps/ or packages/" },
-  /** A package in `packages/`. */
-  dependency: { dirs: [Packages.PACKAGES_DIR], where: "packages/" },
-} as const;
-
-/**
- * The packages that can be named on `side`, sorted by name.
- *
- * @internal
- */
-export const namedOn = (options: {
-  readonly snapshot: Snapshot.Snapshot;
-  readonly path: Path.Path;
-  readonly side: keyof typeof SIDES;
-}) => namedIn({ ...options, dirs: SIDES[options.side].dirs });
-
-/**
- * The package named `name` on `side`, or `UnknownPackage` listing the names
- * it could have been.
+ * The package named `name` on `side`. Fails with `AppAsDependency` for an app
+ * named as a dependency, and otherwise with `UnknownPackage`, listing the
+ * names it could have been.
  *
  * @internal
  */
 export const find = (options: {
   readonly snapshot: Snapshot.Snapshot;
   readonly path: Path.Path;
-  readonly side: keyof typeof SIDES;
+  readonly side: Side;
   readonly name: string;
-}): Effect.Effect<Named, RepoError.UnknownPackage> => {
-  const named = namedOn(options);
-  const found = named.find((candidate) => candidate.name === options.name);
-  return found === undefined
-    ? Effect.fail(
-        new RepoError.UnknownPackage({
+}): Effect.Effect<Candidate, RepoError.UnknownPackage | RepoError.AppAsDependency> => {
+  const onSide = candidates(options);
+  const found = onSide.find((candidate) => candidate.name === options.name);
+  if (found !== undefined) {
+    return Effect.succeed(found);
+  }
+  const isApp =
+    options.side === "dependency" &&
+    candidates({ ...options, side: "target" }).some((target) => target.name === options.name);
+  return Effect.fail(
+    isApp
+      ? new RepoError.AppAsDependency({ packageName: options.name })
+      : new RepoError.UnknownPackage({
           packageName: options.name,
           where: SIDES[options.side].where,
-          available: named.map((candidate) => candidate.name),
+          available: onSide.map((candidate) => candidate.name),
         }),
-      )
-    : Effect.succeed(found);
+  );
 };
 
 /**
@@ -115,25 +115,16 @@ export const find = (options: {
  *
  * @internal
  */
-export const entriesFor = (
-  manifest: Manifest.Manifest,
-  name: string,
-): ReadonlyArray<{ readonly field: Dependencies.DependencyField; readonly specifier: string }> =>
+export const entriesFor = (options: {
+  readonly manifest: Manifest.Manifest;
+  readonly name: string;
+}): ReadonlyArray<{ readonly field: Dependencies.DependencyField; readonly specifier: string }> =>
   Dependencies.ALL_DEPENDENCY_FIELDS.flatMap((field) => {
-    const specifier = manifest[field]?.[name];
+    const specifier = options.manifest[field]?.[options.name];
     return specifier === undefined ? [] : [{ field, specifier }];
   });
 
-/**
- * The names of the Repo dependencies a manifest lists, in any field, sorted.
- *
- * @internal
- */
-export const repoDependencyNames = (manifest: Manifest.Manifest): ReadonlyArray<string> =>
-  [...new Set(Dependencies.workspaceEntries(manifest).map(({ name }) => name))].sort();
-
-const isJsonObject = (value: Schema.Json | undefined): value is Schema.JsonObject =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
+const isDependencyField = Schema.is(Dependencies.DependencyField);
 
 /**
  * `json` without `name` in any dependency field. A field left empty is
@@ -141,11 +132,14 @@ const isJsonObject = (value: Schema.Json | undefined): value is Schema.JsonObjec
  *
  * @internal
  */
-export const withoutEntry = (json: Schema.JsonObject, name: string): Schema.JsonObject => {
+export const withoutEntry = (options: {
+  readonly json: Manifest.JsonObject;
+  readonly name: string;
+}): Manifest.JsonObject => {
+  const { name } = options;
   const result: Record<string, Schema.Json> = {};
-  for (const [key, value] of Object.entries(json)) {
-    const isField = (Dependencies.ALL_DEPENDENCY_FIELDS as ReadonlyArray<string>).includes(key);
-    if (!isField || !isJsonObject(value) || !(name in value)) {
+  for (const [key, value] of Object.entries(options.json)) {
+    if (!isDependencyField(key) || !Json.isObject(value) || !(name in value)) {
       result[key] = value;
       continue;
     }
@@ -164,15 +158,15 @@ export const withoutEntry = (json: Schema.JsonObject, name: string): Schema.Json
  * @internal
  */
 export const withEntry = (options: {
-  readonly json: Schema.JsonObject;
+  readonly json: Manifest.JsonObject;
   readonly name: string;
   readonly field: Dependencies.DependencyField;
   readonly specifier: string;
-}): Schema.JsonObject => {
+}): Manifest.JsonObject => {
   const { name, field, specifier } = options;
-  const json = withoutEntry(options.json, name);
+  const json = withoutEntry(options);
   const current = json[field];
-  const entries = { ...(isJsonObject(current) ? current : {}), [name]: specifier };
+  const entries = { ...(Json.isObject(current) ? current : {}), [name]: specifier };
   const sorted = Object.fromEntries(Object.entries(entries).sort(([a], [b]) => a.localeCompare(b)));
   return { ...json, [field]: sorted };
 };
@@ -242,13 +236,14 @@ export const addChoices = Effect.fnUntraced(function* (options: {
   const { snapshot, path, field } = options;
   const target = yield* find({ snapshot, path, side: "target", name: options.target });
   const listed = target.member.manifest[field] ?? {};
-  return namedOn({ snapshot, path, side: "dependency" })
+  return candidates({ snapshot, path, side: "dependency" })
     .map(({ name }) => name)
     .filter((name) => name !== target.name && !(name in listed));
 });
 
 /**
- * What `dep rm` offers to remove from `target`: its Repo dependencies.
+ * What `dep rm` offers to remove from `target`: its Repo dependencies, in any
+ * field, sorted.
  *
  * @internal
  */
@@ -258,5 +253,6 @@ export const removeChoices = Effect.fnUntraced(function* (options: {
   readonly target: string;
 }) {
   const target = yield* find({ ...options, side: "target", name: options.target });
-  return repoDependencyNames(target.member.manifest);
+  const names = Dependencies.workspaceEntries(target.member.manifest).map(({ name }) => name);
+  return [...new Set(names)].sort();
 });

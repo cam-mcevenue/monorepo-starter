@@ -434,7 +434,7 @@ layer(NodeServices.layer)("Repo", (it) => {
             expect(yield* read(root, "packages/a/tsconfig.build.json")).toContain(
               "../b/tsconfig.build.json",
             );
-            expect(yield* repo.repoDependenciesOf("@acme/a")).toEqual(["@acme/b"]);
+            expect(yield* repo.removableDependencies({ target: "@acme/a" })).toEqual(["@acme/b"]);
 
             const removed = yield* repo.planRemoveDependency({
               target: "@acme/a",
@@ -448,6 +448,81 @@ layer(NodeServices.layer)("Repo", (it) => {
               "../b/tsconfig.build.json",
             );
           }),
+      ),
+    );
+  });
+
+  describe("the names dep add and dep rm offer", () => {
+    const files = {
+      "pnpm-workspace.yaml":
+        "packages:\n  - apps/*\n  - packages/*\n  - packages/repokit/templates/*\n",
+      "packages/a/package.json": {
+        name: "@repo/a",
+        private: true,
+        devDependencies: { "@repo/b": "workspace:*", zod: "^4.0.0" },
+      },
+      "packages/b/package.json": { name: "@repo/b", private: true },
+      "packages/c/package.json": { name: "@repo/c", private: true },
+      "apps/web/package.json": {
+        name: "@repo/web",
+        private: true,
+        dependencies: { "@repo/gone": "workspace:*" },
+      },
+      "packages/repokit/package.json": { name: "@camocado/repokit" },
+      "packages/repokit/templates/pkg-effect/package.json": { name: "@repo/pkg-effect" },
+    };
+
+    it.effect("targets are the packages in apps/ and packages/; never a template or the root", () =>
+      inRepo(files, (repo) =>
+        Effect.gen(function* () {
+          expect(yield* repo.dependencyTargets).toEqual([
+            "@camocado/repokit",
+            "@repo/a",
+            "@repo/b",
+            "@repo/c",
+            "@repo/web",
+          ]);
+        }),
+      ),
+    );
+
+    it.effect("dep add offers packages/ but the target and what is already in the field", () =>
+      inRepo(files, (repo) =>
+        Effect.gen(function* () {
+          const offered = (target: string, field: Plan.AddableField) =>
+            repo.addableDependencies({ target, field });
+          expect(yield* offered("@repo/a", "devDependencies")).toEqual([
+            "@camocado/repokit",
+            "@repo/c",
+          ]);
+          expect(yield* offered("@repo/a", "dependencies")).toEqual([
+            "@camocado/repokit",
+            "@repo/b",
+            "@repo/c",
+          ]);
+        }),
+      ),
+    );
+
+    it.effect("dep rm offers the target's Repo dependencies, those no package has included", () =>
+      inRepo(files, (repo) =>
+        Effect.gen(function* () {
+          expect(yield* repo.removableDependencies({ target: "@repo/a" })).toEqual(["@repo/b"]);
+          expect(yield* repo.removableDependencies({ target: "@repo/web" })).toEqual([
+            "@repo/gone",
+          ]);
+        }),
+      ),
+    );
+
+    it.effect("an unknown target fails before anything is offered", () =>
+      inRepo(files, (repo) =>
+        Effect.gen(function* () {
+          const failed = yield* Effect.flip(
+            repo.removableDependencies({ target: "@repo/pkg-effect" }),
+          );
+          expect(failed).toMatchObject({ _tag: "UnknownPackage", packageName: "@repo/pkg-effect" });
+        }),
       ),
     );
   });

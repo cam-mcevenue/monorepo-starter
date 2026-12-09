@@ -553,6 +553,27 @@ export class UnknownPackage extends Schema.TaggedError<
 }
 
 /**
+ * An app named as a dependency: only a package in `packages/` can be one.
+ *
+ * @category errors
+ * @since 1.0.0
+ */
+export class AppAsDependency extends Schema.TaggedError<
+  AppAsDependency,
+  { readonly brand: unique symbol }
+>()("AppAsDependency", {
+  /** The app's name. */
+  packageName: Schema.String,
+}) {
+  override get message() {
+    return `${this.packageName} is in apps/, and only a package in packages/ can be a dependency; move what it shares into a package there`;
+  }
+  override get [CliError.userMessage]() {
+    return this.message;
+  }
+}
+
+/**
  * A package named as its own dependency.
  *
  * @category errors
@@ -566,7 +587,7 @@ export class SelfDependency extends Schema.TaggedError<
   packageName: Schema.String,
 }) {
   override get message() {
-    return `${this.packageName} can't depend on itself`;
+    return `${this.packageName} can't depend on itself; name another package as the dependency`;
   }
   override get [CliError.userMessage]() {
     return this.message;
@@ -664,7 +685,7 @@ export class ConflictingFlags extends Schema.TaggedError<
   flags: Schema.Array(Schema.String),
 }) {
   override get message() {
-    return `${this.flags.join(" and ")} can't be given together; pick one`;
+    return `${this.flags.join(" and ")} can't be given together; pass only one: --dev for a package only tests and tools use, --peer for one the consumer provides`;
   }
   override get [CliError.userMessage]() {
     return this.message;

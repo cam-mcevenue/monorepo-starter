@@ -91,7 +91,15 @@ export const decodeScope = (
  * Whether a package is published to npm (`public`) or used only inside the
  * Repo (`private`).
  *
+ * @category schemas
+ * @since 1.0.0
+ */
+export const Visibility = Schema.Literals(["public", "private"]);
+/**
+ * Whether a package is published to npm (`public`) or used only inside the
+ * Repo (`private`).
+ *
  * @category models
  * @since 1.0.0
  */
-export type Visibility = "public" | "private";
+export type Visibility = typeof Visibility.Type;

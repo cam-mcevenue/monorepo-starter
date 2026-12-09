@@ -4,6 +4,7 @@ import * as Interaction from "@camocado/clikit/Interaction";
 import * as Output from "@camocado/clikit/Output";
 import * as Plan from "../../../Plan.ts";
 import * as Repo from "../../../Repo.ts";
+import * as RepoDependencies from "../../repo-dependencies.ts";
 import { applyPlan } from "../apply.ts";
 import * as Options from "../options.ts";
 import * as PlanOutput from "../plan-output.ts";
@@ -17,7 +18,7 @@ export const DepRmResult = Schema.Struct({
   /** The dependency's name. */
   dependency: Schema.String,
   /** What changed in the target's manifest. */
-  change: Plan.DependencyChange,
+  change: Plan.RemoveChange,
 });
 /** @internal */
 export interface DepRmResult extends Schema.Schema.Type<typeof DepRmResult> {}
@@ -26,17 +27,13 @@ const text = (result: DepRmResult) =>
   Effect.flatMap(PlanOutput.show, (show) => {
     const target = show.style.code(result.target.packageName);
     const dep = show.style.code(result.dependency);
-    const unchanged = Effect.succeed([
-      `${show.tag("Unchanged", "info")} ${target} doesn't list ${dep}`,
-    ]);
-    return Plan.DependencyChange.match(result.change, {
+    return Plan.RemoveChange.match(result.change, {
       Removed: ({ fields }) =>
         PlanOutput.planText(result, () => [
           `${show.tag("Removed", "danger")} ${dep} from ${fields.join(" and ")} of ${target}`,
         ]),
-      Unchanged: () => unchanged,
-      Added: () => unchanged,
-      Moved: () => unchanged,
+      Unchanged: () =>
+        Effect.succeed([`${show.tag("Unchanged", "info")} ${target} doesn't list ${dep}`]),
     });
   });
 
@@ -69,21 +66,17 @@ export const rm = Command.make(
         flag: "<target>",
         message: "Which package loses the dependency?",
         choices: repo.dependencyTargets,
-        what: "packages in apps/ or packages/",
+        what: `packages in ${RepoDependencies.SIDES.target.where}`,
       });
       const dependency = yield* Interaction.orChoose({
         provided: options.dependency,
         flag: "<dependency>",
         message: `Which Repo dependency of ${target}?`,
-        choices: repo.repoDependenciesOf(target),
+        choices: repo.removableDependencies({ target }),
         what: `Repo dependencies of ${target}`,
       });
       const plan = yield* repo.planRemoveDependency({ target, dependency });
-      // Nothing to do is no commit, so a retry never relinks or formats.
-      const outcome =
-        plan.change._tag === "Unchanged"
-          ? { dryRun: options.dryRun, changes: [], runs: [], userRuns: [] }
-          : yield* applyPlan(plan, options);
+      const outcome = yield* applyPlan(plan, options);
       return {
         ...outcome,
         target: plan.target,

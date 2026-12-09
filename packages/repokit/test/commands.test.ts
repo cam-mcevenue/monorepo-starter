@@ -83,20 +83,20 @@ const addDependencyPlan = (
   targetVisibility: "public",
   dependency: input.dependency,
   dependencyVisibility: "public",
-  change: Plan.DependencyChange.cases.Added.make({ field: input.field }),
+  change: Plan.AddChange.cases.Added.make({ field: input.field }),
 });
 
 /** What `dep rm` plans by default: `@acme/b` removed from `@acme/a`'s dependencies. */
 const removeDependencyPlan = (
   input: Omit<Plan.RemoveDependencyInput, "snapshot">,
-): Plan.DependencyPlan => ({
+): Plan.RemoveDependencyPlan => ({
   steps: [Plan.Step.Update({ path: "/repo/packages/a/package.json", contents: "{}" })],
   findings: [],
   relinks: true,
   target: { packageName: input.target, packagePath: "/repo/packages/a" },
   targetVisibility: "public",
   dependency: input.dependency,
-  change: Plan.DependencyChange.cases.Removed.make({ fields: ["dependencies"] }),
+  change: Plan.RemoveChange.cases.Removed.make({ fields: ["dependencies"] }),
 });
 
 /** A plan the stub Repo committed, and whether it was allowed to install. */
@@ -140,7 +140,7 @@ const stub = Effect.fnUntraced(function* (
     planRemove: () => Effect.succeed(removePlan),
     dependencyTargets: Effect.succeed(["@acme/a", "@acme/b"]),
     addableDependencies: () => Effect.succeed(["@acme/b"]),
-    repoDependenciesOf: () => Effect.succeed(["@acme/b"]),
+    removableDependencies: () => Effect.succeed(["@acme/b"]),
     planAddDependency: (input) =>
       Ref.update(dependencyInputs, (all) => [...all, input]).pipe(
         Effect.as(addDependencyPlan(input)),
@@ -1040,7 +1040,9 @@ describe("dep add", () => {
       ]);
 
       expect(yield* run(repo, ["dep", "add", "@acme/a", "@acme/b", "--dev", "--peer"])).toBe(1);
-      expect(yield* stderr).toContain("--dev and --peer can't be given together; pick one");
+      expect(yield* stderr).toContain(
+        "--dev and --peer can't be given together; pass only one: --dev for a package only tests and tools use, --peer for one the consumer provides",
+      );
       expect(yield* dependencyInputs).toHaveLength(2);
     }),
   );
@@ -1052,7 +1054,7 @@ describe("dep add", () => {
           planAddDependency: (input) =>
             Effect.succeed({
               ...addDependencyPlan(input),
-              change: Plan.DependencyChange.cases.Moved.make({
+              change: Plan.AddChange.cases.Moved.make({
                 from: ["devDependencies"],
                 to: "dependencies",
               }),
@@ -1075,7 +1077,7 @@ describe("dep add", () => {
               ...addDependencyPlan(input),
               steps: [],
               relinks: false,
-              change: Plan.DependencyChange.cases.Unchanged.make({}),
+              change: Plan.AddChange.cases.Unchanged.make({}),
             }),
         },
       });
@@ -1103,7 +1105,7 @@ describe("dep add", () => {
     }),
   );
 
-  it.effect("the note is not given under --dry-run, where nothing was added", () =>
+  it.effect("--dry-run gives the note too, before the choice is made", () =>
     Effect.gen(function* () {
       const { repo } = yield* stub({
         overrides: {
@@ -1112,7 +1114,7 @@ describe("dep add", () => {
         },
       });
       expect(yield* run(repo, ["dep", "add", "@acme/a", "@repo/b", "--dev", "--dry-run"])).toBe(0);
-      expect(yield* stderrLines).toEqual([]);
+      expect(yield* stderr).toContain("[Note] @repo/b is private");
     }),
   );
 
@@ -1228,7 +1230,7 @@ describe("dep rm", () => {
               ...removeDependencyPlan(input),
               steps: [],
               relinks: false,
-              change: Plan.DependencyChange.cases.Unchanged.make({}),
+              change: Plan.RemoveChange.cases.Unchanged.make({}),
             }),
         },
       });

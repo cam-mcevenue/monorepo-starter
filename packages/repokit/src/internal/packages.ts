@@ -11,6 +11,13 @@ import * as SettingsBlock from "./settings-block.ts";
 export const PACKAGES_DIR = "packages";
 
 /**
+ * The directory under the root that apps live in.
+ *
+ * @internal
+ */
+export const APPS_DIR = "apps";
+
+/**
  * A member's `package.json`, joined with the platform's `path` service.
  *
  * @internal

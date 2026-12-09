@@ -15,7 +15,7 @@ import * as Options from "../options.ts";
 export const AddResult = Schema.Struct({
   ...PlanOutput.PlanOutcome.fields,
   ...Plan.PackageTarget.fields,
-  visibility: Schema.Literals(["public", "private"]),
+  visibility: Model.Visibility,
   /** The template's directory. */
   template: Schema.String,
 });

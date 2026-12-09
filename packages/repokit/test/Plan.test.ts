@@ -1105,17 +1105,21 @@ layer(Path.layer)("Plan.addDependency", (it) => {
     }),
   );
 
-  it.effect("takes an app as the target, never as the dependency", () =>
+  it.effect("takes an app as the target; an app as the dependency is refused, saying why", () =>
     Effect.gen(function* () {
       const plan = yield* add(depsRepo(), "@repo/web", "@repo/priv");
       expect(writtenJson(plan, "apps/web/package.json").dependencies).toEqual({
         "@repo/priv": "workspace:*",
       });
 
-      const refused = yield* Effect.flip(add(depsRepo(), "@acme/pub", "@repo/web"));
-      expect(refused).toMatchObject({
+      const app = yield* Effect.flip(add(depsRepo(), "@acme/pub", "@repo/web"));
+      expect(app.message).toBe(
+        "@repo/web is in apps/, and only a package in packages/ can be a dependency; move what it shares into a package there",
+      );
+      const unknown = yield* Effect.flip(add(depsRepo(), "@acme/pub", "@repo/nope"));
+      expect(unknown).toMatchObject({
         _tag: "UnknownPackage",
-        packageName: "@repo/web",
+        packageName: "@repo/nope",
         where: "packages/",
         available: ["@acme/lib", "@acme/pub", "@repo/priv"],
       });
@@ -1137,7 +1141,9 @@ layer(Path.layer)("Plan.addDependency", (it) => {
   it.effect("refuses a package depending on itself", () =>
     Effect.gen(function* () {
       const refused = yield* Effect.flip(add(depsRepo(), "@acme/pub", "@acme/pub"));
-      expect(refused.message).toBe("@acme/pub can't depend on itself");
+      expect(refused.message).toBe(
+        "@acme/pub can't depend on itself; name another package as the dependency",
+      );
     }),
   );
 
