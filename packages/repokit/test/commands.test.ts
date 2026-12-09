@@ -3,6 +3,7 @@ import { describe, expect, it } from "@effect/vitest";
 import {
   Cause,
   ConfigProvider,
+  Console,
   Effect,
   Exit,
   FileSystem,
@@ -207,6 +208,28 @@ const stdoutLines = Effect.map(TestConsole.logLines, (lines) => lines.map(String
 const stderrLines = Effect.map(TestConsole.errorLines, (lines) => lines.map(String));
 /** stderr as one string: where a failure's message goes, under `--json` too. */
 const stderr = Effect.map(stderrLines, (lines) => lines.join("\n"));
+/**
+ * Run `effect`, keeping its output as a terminal shows it: stdout and stderr
+ * in the order written, each line marked with its stream.
+ */
+const interleaved = Effect.fnUntraced(function* <A, E, R>(effect: Effect.Effect<A, E, R>) {
+  const written: Array<string> = [];
+  const console = yield* Console.consoleWith(Effect.succeed);
+  const recording: Console.Console = {
+    ...console,
+    log: (...args) => {
+      written.push(`stdout ${args.join(" ")}`);
+      console.log(...args);
+    },
+    error: (...args) => {
+      written.push(`stderr ${args.join(" ")}`);
+      console.error(...args);
+    },
+  };
+  const value = yield* effect.pipe(Effect.provideService(Console.Console, recording));
+  return { value, written };
+});
+
 /** stdout as the one JSON value `--json` prints: a test fails unless stdout is exactly one value. */
 const json = Effect.map(stdoutLines, (lines): unknown => {
   expect(lines).toHaveLength(1);
@@ -1215,6 +1238,66 @@ describe("paths", () => {
           { _tag: "Update", path: "/repo/tsconfig.json" },
         ],
       });
+    }),
+  );
+});
+
+describe("advice", () => {
+  const next =
+    "stderr [Next] run vp install to relink the repo's packages, then vp fmt to format what it wrote";
+
+  it.effect("pkg add --no-install gives [Next] after the Result", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub();
+      const { value, written } = yield* interleaved(
+        run(repo, ["pkg", "add", "widget", "--template", "pkg-effect", "--no-install"]),
+      );
+      expect(value).toBe(0);
+      expect(written).toEqual([
+        "stdout [Created] private package @acme/widget at packages/widget from the template -> packages/repokit/templates/pkg-effect",
+        next,
+      ]);
+    }),
+  );
+
+  it.effect("pkg rm of a public package gives [Note] after the Result", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub({
+        overrides: { planRemove: () => Effect.succeed({ ...removePlan, wasPublic: true }) },
+      });
+      const { value, written } = yield* interleaved(run(repo, ["pkg", "rm", "foo", "--yes"]));
+      expect(value).toBe(0);
+      expect(written).toEqual([
+        "stdout [Removed] @repo/foo at packages/foo",
+        "stderr [Note] any release already on npm is untouched; deprecate it there if needed",
+      ]);
+    }),
+  );
+
+  it.effect("under --json, gives [Next] on stderr after the Result on stdout", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub();
+      const { written } = yield* interleaved(
+        run(repo, ["pkg", "rm", "foo", "--yes", "--no-install", "--json"]),
+      );
+      expect(written).toHaveLength(2);
+      expect(written[0]).toMatch(/^stdout \{/);
+      expect(written[1]).toBe(next);
+    }),
+  );
+
+  it.effect("a dry run under --no-install gives [Next] after its lines", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub();
+      const { written } = yield* interleaved(
+        run(repo, ["pkg", "rm", "foo", "--dry-run", "--no-install"]),
+      );
+      expect(written).toEqual([
+        "stdout [Dry run] nothing written. Would:",
+        "stdout   remove packages/foo",
+        "stdout   update tsconfig.json",
+        next,
+      ]);
     }),
   );
 });

@@ -1,8 +1,8 @@
 /**
  * How the `pkg` commands show what they did: the Result's shape, its text,
- * and the advice they print on stderr.
+ * and the advice `Output.command` prints after it.
  */
-import { Console, Effect, Function, Path, Schema } from "effect";
+import { Effect, Function, Path, Schema } from "effect";
 import * as Style from "@camocado/clikit/Style";
 import * as Change from "../../../Change.ts";
 import * as Plan from "../../../Plan.ts";
@@ -106,15 +106,6 @@ export const wroteLines = (show: Show, changes: ReadonlyArray<Change.Change>) =>
 export const planText = (result: PlanOutcome, done: (show: Show) => ReadonlyArray<string>) =>
   Effect.map(show, (s) => (result.dryRun ? dryRunLines(s, result) : done(s)));
 
-/**
- * Advice on stderr, styled by meaning: never part of the Result, in either mode.
- *
- * @internal
- */
-export const advise = Effect.fnUntraced(function* (line: (show: Show) => string) {
-  yield* Console.error(line(yield* show));
-});
-
 /** Why the operator runs each tool. */
 const purpose: Record<Plan.Tool, string> = {
   "vp install": "to relink the repo's packages",
@@ -122,14 +113,17 @@ const purpose: Record<Plan.Tool, string> = {
 };
 
 /**
- * The instruction to run what is the operator's to run, when `--no-install`
- * skipped the install: the `userRuns` of the Result, in order. A dry run gives
+ * The advice after a plan's Result: the instruction to run what is the
+ * operator's to run, when `--no-install` skipped the install. A dry run gives
  * the same instruction the real run would.
  *
  * @internal
  */
-export const adviseUserRuns = (userRuns: ReadonlyArray<Plan.Tool>) =>
-  advise(
-    (s) =>
-      `${s.tag("Next", "info")} run ${inOrder(userRuns.map((tool) => `${s.style.code(tool)} ${purpose[tool]}`))}`,
+export const advice = (result: Pick<PlanOutcome, "userRuns">) =>
+  Effect.map(show, (s): ReadonlyArray<string> =>
+    result.userRuns.length === 0
+      ? []
+      : [
+          `${s.tag("Next", "info")} run ${inOrder(result.userRuns.map((tool) => `${s.style.code(tool)} ${purpose[tool]}`))}`,
+        ],
   );
