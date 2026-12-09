@@ -38,20 +38,20 @@ const fixture = Effect.fnUntraced(function* (files: Record<string, JsonObject | 
   return { root, memberDirs };
 });
 
-/** One run of the Repo's tools, as the fake toolchain saw it. */
-type ToolRun =
+/** One call to the Repo's tools, as the fake toolchain saw it. */
+type ToolCall =
   | { readonly tool: "install" }
   | { readonly tool: "format"; readonly files: ReadonlyArray<string> };
 
 /** What the fake toolchain saw: its installs and formats in order, and how often members were listed. */
 interface Observed {
-  readonly ran: Ref.Ref<ReadonlyArray<ToolRun>>;
+  readonly ran: Ref.Ref<ReadonlyArray<ToolCall>>;
   readonly listed: Ref.Ref<number>;
 }
 
 const makeObserved = Effect.gen(function* () {
   return {
-    ran: yield* Ref.make<ReadonlyArray<ToolRun>>([]),
+    ran: yield* Ref.make<ReadonlyArray<ToolCall>>([]),
     listed: yield* Ref.make(0),
   } satisfies Observed;
 });
@@ -69,7 +69,7 @@ const fakeToolchain = (options: {
           Effect.as(options.memberDirs.map((dir) => (dir === "." ? root : `${root}/${dir}`))),
         ),
       format: (_root, files) =>
-        Ref.update(options.observed.ran, (ran): ReadonlyArray<ToolRun> => [
+        Ref.update(options.observed.ran, (ran): ReadonlyArray<ToolCall> => [
           ...ran,
           { tool: "format", files },
         ]).pipe(
@@ -80,7 +80,7 @@ const fakeToolchain = (options: {
           ),
         ),
       install: () =>
-        Ref.update(options.observed.ran, (ran): ReadonlyArray<ToolRun> => [
+        Ref.update(options.observed.ran, (ran): ReadonlyArray<ToolCall> => [
           ...ran,
           { tool: "install" },
         ]),
@@ -135,7 +135,7 @@ layer(NodeServices.layer)("Repo", (it) => {
               // Sync renames nothing, so it formats even when an install is allowed.
               const committed = yield* repo.commit(yield* repo.planSync, { install: true });
               expect(committed.written).toContain(`${repo.root}/packages/foo/tsconfig.build.json`);
-              expect(committed).toMatchObject({ installed: false, formatted: true });
+              expect(committed).toMatchObject({ runs: ["vp fmt"], userRuns: [] });
               expect(yield* Ref.get(observed.ran)).toEqual([
                 { tool: "format", files: committed.written },
               ]);
@@ -317,7 +317,7 @@ layer(NodeServices.layer)("Repo", (it) => {
           (repo) =>
             Effect.gen(function* () {
               const committed = yield* repo.commit(yield* planWidget(repo), { install: true });
-              expect(committed).toMatchObject({ installed: true, formatted: true });
+              expect(committed).toMatchObject({ runs: ["vp install", "vp fmt"], userRuns: [] });
               expect(committed.written.length).toBeGreaterThan(0);
               expect(yield* Ref.get(observed.ran)).toEqual([
                 { tool: "install" },
@@ -339,7 +339,7 @@ layer(NodeServices.layer)("Repo", (it) => {
             (repo, root) =>
               Effect.gen(function* () {
                 const committed = yield* repo.commit(yield* planWidget(repo), { install: false });
-                expect(committed).toMatchObject({ installed: false, formatted: false });
+                expect(committed).toMatchObject({ runs: [], userRuns: ["vp install", "vp fmt"] });
                 expect(yield* exists(root, "packages/widget/package.json")).toBe(true);
                 expect(yield* Ref.get(observed.ran)).toEqual([]);
               }),

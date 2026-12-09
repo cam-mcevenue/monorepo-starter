@@ -9,14 +9,12 @@ import { changesOf } from "./apply.ts";
 import * as Options from "./options.ts";
 
 /**
- * `dryRun` is `--check`. Sync never relinks, so it carries no `installed`.
+ * `dryRun` is `--check`, which runs no tools. Sync never relinks, so it leaves
+ * nothing to the operator.
  *
  * @internal
  */
-export const SyncResult = Schema.Struct({
-  dryRun: PlanOutput.PlanOutcome.fields.dryRun,
-  changes: PlanOutput.PlanOutcome.fields.changes,
-});
+export const SyncResult = PlanOutput.PlanOutcome;
 /** @internal */
 export interface SyncResult extends Schema.Schema.Type<typeof SyncResult> {}
 
@@ -39,10 +37,10 @@ export const sync = Command.make(
       // Applied, what sync repaired is no longer a finding; what needs a decision still is.
       const findings = check ? plan.findings : plan.findings.filter((f) => !f.fixable);
       const changes = check ? [] : changesOf(plan.steps);
-      if (!check) {
-        // A sync plan never relinks, so this formats and never installs.
-        yield* repo.commit(plan, { install: false });
-      }
+      // A sync plan never relinks, so this formats and never installs.
+      const { runs, userRuns } = check
+        ? { runs: [], userRuns: [] }
+        : yield* repo.commit(plan, { install: false });
       if (findings.length > 0) {
         return yield* new RepoError.OutOfSync({
           findings,
@@ -50,7 +48,7 @@ export const sync = Command.make(
           repairCommand: `${yield* CliKit.Invocation} pkg sync`,
         });
       }
-      return { dryRun: check, changes } satisfies SyncResult;
+      return { dryRun: check, changes, runs, userRuns } satisfies SyncResult;
     }).pipe(Output.command({ result: SyncResult, text })),
 ).pipe(
   Command.withDescription(

@@ -87,6 +87,82 @@ export interface Plan {
 }
 
 /**
+ * A tool repokit runs after a plan's steps, as the operator would type it.
+ *
+ * @category schemas
+ * @since 1.0.0
+ */
+export const Tool = Schema.Literals(["vp install", "vp fmt"]);
+/**
+ * A tool repokit runs after a plan's steps, as the operator would type it.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export type Tool = typeof Tool.Type;
+
+/**
+ * The tools that follow a plan's steps, each list in the order they run, as
+ * Results report them too.
+ *
+ * @category schemas
+ * @since 1.0.0
+ */
+export const ToolRuns = Schema.Struct({
+  /** What repokit runs. */
+  runs: Schema.Array(Tool),
+  /** What the operator runs, because the install they need was not allowed. */
+  userRuns: Schema.Array(Tool),
+});
+/**
+ * The tools that follow a plan's steps, each list in the order they run.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface ToolRuns extends Schema.Schema.Type<typeof ToolRuns> {}
+
+/**
+ * The tools that follow a plan's steps: the one place that decides them, so
+ * what runs, what a dry run shows and what the operator is told to run agree.
+ *
+ * **Details**
+ *
+ * A plan that `relinks` installs, then formats what it wrote: the formatter
+ * loads the Repo's config, which can import a package by a name only the
+ * install links. Without the install the format can't run either, so both are
+ * the operator's to run. A plan that doesn't relink only formats. A plan that writes nothing
+ * never formats.
+ *
+ * **Example** (A new package under `--no-install`)
+ *
+ * ```ts
+ * import * as Plan from "@camocado/repokit/Plan"
+ *
+ * const plan: Plan.Plan = {
+ *   steps: [Plan.Step.Write({ path: "/repo/packages/widget/package.json", contents: "{}" })],
+ *   findings: [],
+ *   relinks: true
+ * }
+ * Plan.toolRuns(plan, { install: false })
+ * // { runs: [], userRuns: ["vp install", "vp fmt"] }
+ * ```
+ *
+ * @category utils
+ * @since 1.0.0
+ */
+export const toolRuns = (plan: Plan, options: { readonly install: boolean }): ToolRuns => {
+  const install: ReadonlyArray<Tool> = plan.relinks ? ["vp install"] : [];
+  const format: ReadonlyArray<Tool> = plan.steps.some((step) => step._tag === "Write")
+    ? ["vp fmt"]
+    : [];
+  const tools = [...install, ...format];
+  return plan.relinks && !options.install
+    ? { runs: [], userRuns: tools }
+    : { runs: tools, userRuns: [] };
+};
+
+/**
  * The package a plan creates or removes, as Results report it too.
  *
  * @category schemas

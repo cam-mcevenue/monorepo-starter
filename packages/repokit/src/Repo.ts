@@ -74,8 +74,8 @@ export interface Service {
     name: Model.PackageName,
   ) => Effect.Effect<Plan.RemovePlan, LoadError | Effect.Error<ReturnType<typeof Plan.remove>>>;
   /**
-   * Carry out a plan's steps in order, then leave the Repo as its tools expect.
-   * See `Committed` for what runs after the steps, and in what order.
+   * Carry out a plan's steps in order, then run the tools `Plan.toolRuns`
+   * names for it, in its order.
    *
    * A directory a copy created is removed again if a later step fails, so a
    * failed `pkg add` leaves nothing behind. Once the steps are done nothing is
@@ -91,26 +91,15 @@ export interface Service {
 }
 
 /**
- * What a commit did after the plan's steps.
- *
- * **Details**
- *
- * A plan that `relinks` installs first, then formats what it wrote: the
- * formatter loads the Repo's config, which can import a package by a name only
- * the install links. When the install isn't allowed, the format can't run
- * either, and both are left to the operator. A plan that doesn't relink just
- * formats.
+ * What a commit wrote, the tools it ran after, and the ones that are the
+ * operator's to run, as `Plan.toolRuns` decided them.
  *
  * @category models
  * @since 1.0.0
  */
-export interface Committed {
+export interface Committed extends Plan.ToolRuns {
   /** The absolute paths the plan wrote. */
   readonly written: ReadonlyArray<string>;
-  /** Whether the Repo was relinked. */
-  readonly installed: boolean;
-  /** Whether `written` was formatted; `false` only when a needed install was not allowed. */
-  readonly formatted: boolean;
 }
 
 /**
@@ -358,14 +347,13 @@ export const make = Effect.fnUntraced(function* (given: string) {
       Effect.onError(() => rollback),
       Effect.ensuring(forget),
     );
-    if (plan.relinks && !options.install) {
-      return { written, installed: false, formatted: false } satisfies Committed;
-    }
-    if (plan.relinks) {
-      yield* toolchain.install(root);
-    }
-    yield* toolchain.format(root, written);
-    return { written, installed: plan.relinks, formatted: true } satisfies Committed;
+    const tools = Plan.toolRuns(plan, options);
+    const runTool: Record<Plan.Tool, Effect.Effect<void, RepoError.ProcessFailed>> = {
+      "vp install": toolchain.install(root),
+      "vp fmt": toolchain.format(root, written),
+    };
+    yield* Effect.forEach(tools.runs, (tool) => runTool[tool], { discard: true });
+    return { written, ...tools } satisfies Committed;
   });
 
   return Repo.of({

@@ -5,6 +5,7 @@
 import { Console, Effect, Path, Schema } from "effect";
 import * as Style from "@camocado/clikit/Style";
 import * as Change from "../../../Change.ts";
+import * as Plan from "../../../Plan.ts";
 import * as Repo from "../../../Repo.ts";
 
 /**
@@ -15,8 +16,8 @@ import * as Repo from "../../../Repo.ts";
 export const PlanOutcome = Schema.Struct({
   dryRun: Schema.Boolean,
   changes: Schema.Array(Change.Change),
-  /** Whether `vp install` ran afterwards. */
-  installed: Schema.Boolean,
+  /** `runs` is what ran after the changes, or under `dryRun` what would run. */
+  ...Plan.ToolRuns.fields,
 });
 /** @internal */
 export interface PlanOutcome extends Schema.Schema.Type<typeof PlanOutcome> {}
@@ -49,20 +50,26 @@ export const show: Effect.Effect<Show, never, Style.Style | Repo.Repo | Path.Pat
   },
 );
 
+/** Steps in the order they run, as one phrase: `a, then b`. */
+const inOrder = (steps: ReadonlyArray<string>) => steps.join(", then ");
+
 /**
- * The text for a plan's dry run: what would change, one line per change.
+ * The text for a plan's dry run: what would change, one line per change, then
+ * one line per tool repokit would run. What would be the operator's to run is
+ * an instruction on stderr, not part of the text.
  *
  * @internal
  */
-export const dryRunLines = (show: Show, changes: ReadonlyArray<Change.Change>) => [
+export const dryRunLines = (show: Show, result: Pick<PlanOutcome, "changes" | "runs">) => [
   `${show.tag("Dry run", "caution")} nothing written. Would:`,
-  ...changes.map(
+  ...result.changes.map(
     Change.Change.match({
       Copy: ({ from, to }) => `  copy   ${show.path(from)} -> ${show.path(to)}`,
       Remove: ({ path }) => `  ${show.style.danger("remove")} ${show.path(path)}`,
       Write: ({ path }) => `  write  ${show.path(path)}`,
     }),
   ),
+  ...result.runs.map((tool) => `  run    ${show.style.code(tool)}`),
 ];
 
 /**
@@ -80,10 +87,8 @@ export const wroteLines = (show: Show, changes: ReadonlyArray<Change.Change>) =>
  *
  * @internal
  */
-export const planText = (
-  result: { readonly dryRun: boolean; readonly changes: ReadonlyArray<Change.Change> },
-  done: (show: Show) => ReadonlyArray<string>,
-) => Effect.map(show, (s) => (result.dryRun ? dryRunLines(s, result.changes) : done(s)));
+export const planText = (result: PlanOutcome, done: (show: Show) => ReadonlyArray<string>) =>
+  Effect.map(show, (s) => (result.dryRun ? dryRunLines(s, result) : done(s)));
 
 /**
  * Advice on stderr, styled by meaning: never part of the Result, in either mode.
@@ -94,13 +99,21 @@ export const advise = Effect.fnUntraced(function* (line: (show: Show) => string)
   yield* Console.error(line(yield* show));
 });
 
+/** Why the operator runs each tool. */
+const purpose: Record<Plan.Tool, string> = {
+  "vp install": "to relink the repo's packages",
+  "vp fmt": "to format what it wrote",
+};
+
 /**
- * What is left to do when `--no-install` skipped relinking, and with it the
- * format, which needs the relinked Repo.
+ * The instruction to run what is the operator's to run, when `--no-install`
+ * skipped the install: the `userRuns` of the Result, in order. A dry run gives
+ * the same instruction the real run would.
  *
  * @internal
  */
-export const adviseInstall = advise(
-  (s) =>
-    `${s.tag("Next", "info")} run ${s.style.code("vp install")} to relink the repo's packages, then ${s.style.code("vp fmt")} to format what it wrote`,
-);
+export const adviseUserRuns = (userRuns: ReadonlyArray<Plan.Tool>) =>
+  advise(
+    (s) =>
+      `${s.tag("Next", "info")} run ${inOrder(userRuns.map((tool) => `${s.style.code(tool)} ${purpose[tool]}`))}`,
+  );
