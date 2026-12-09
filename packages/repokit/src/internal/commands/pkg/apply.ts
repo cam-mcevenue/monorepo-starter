@@ -7,9 +7,11 @@ import type * as Change from "../../../Change.ts";
 import * as PlanOutput from "./plan-output.ts";
 import type * as Options from "./options.ts";
 
-/** Carrying out a plan, and reporting it as a result does. */
-
-/** A plan's steps as a result reports them: file contents left out. */
+/**
+ * A plan's steps as a result reports them: file contents left out.
+ *
+ * @internal
+ */
 export const changesOf = (steps: ReadonlyArray<Plan.Step>): ReadonlyArray<Change.Change> =>
   steps.map((step) =>
     Plan.Step.$match(step, {
@@ -22,6 +24,8 @@ export const changesOf = (steps: ReadonlyArray<Plan.Step>): ReadonlyArray<Change
 /**
  * Apply the plan and relink, or under `--dry-run` only report it. Under
  * `--no-install`, says on stderr what is left to do.
+ *
+ * @internal
  */
 export const applyPlan = Effect.fnUntraced(function* (
   plan: Plan.Plan,
@@ -45,6 +49,8 @@ export const applyPlan = Effect.fnUntraced(function* (
  * On a `PackageNotFound` for a directory in `packages/`, fail again listing
  * the packages the command could act on. Matched with `catchIf`: `catchTag`
  * can't narrow the caller's error type, which this leaves open.
+ *
+ * @internal
  */
 export const listingAvailable =
   (choices: Effect.Effect<ReadonlyArray<string>, Repo.LoadError>) =>

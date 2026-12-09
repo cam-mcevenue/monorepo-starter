@@ -1,16 +1,17 @@
+/**
+ * The command a failure suggests running instead, built from the run itself
+ * so no command spells out its own usage.
+ */
 import { Context, Option } from "effect";
 import type { Command, CommandSpec } from "effect/cli";
 import * as Arguments from "./arguments.ts";
 
 /**
- * The command a failure suggests running instead, built from the run itself
- * so no command spells out its own usage.
- */
-
-/**
  * Marks a flag or argument as a prompted parameter: one its command may ask
  * for, and so names as a placeholder when nobody can answer. Set by
  * `CliKit.prompted`, read from `CommandSpec`.
+ *
+ * @internal
  */
 export const Prompted = Context.Service<never, true>("@camocado/clikit/CliKit/Prompted");
 
@@ -21,6 +22,8 @@ export const Prompted = Context.Service<never, true>("@camocado/clikit/CliKit/Pr
  * wherever they were typed, then `missing`, ahead of any bare `--` so flags
  * stay flags. The path's words are dropped where `reading` found them, so a
  * flag value spelled like one stays.
+ *
+ * @internal
  */
 export const make = (options: {
   readonly invocation: string;
@@ -42,7 +45,6 @@ export const make = (options: {
 const isPrompted = (param: { readonly annotations: Context.Context<never> }) =>
   Option.isSome(Context.getOption(param.annotations, Prompted));
 
-/** A flag as a placeholder: `--flag <metavar>`, `--flag <name>` without one, `--flag` for a boolean. */
 const flagPlaceholder = (flag: CommandSpec.Flag) =>
   flag.type._tag === "Boolean" ? `--${flag.name}` : `--${flag.name} <${flag.metavar ?? flag.name}>`;
 
@@ -52,6 +54,8 @@ const flagPlaceholder = (flag: CommandSpec.Flag) =>
  * given, then a placeholder for every prompted parameter not given, and for
  * `asked` when it isn't one. `undefined` when the arguments don't choose a
  * command, or the command has no parameter `asked`.
+ *
+ * @internal
  */
 export const toRun = (options: {
   readonly invocation: string;

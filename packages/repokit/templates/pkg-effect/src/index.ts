@@ -1,6 +1,6 @@
 /**
- * The package's main entry point, re-exporting each module as a namespace.
- * Every top-level module in `src/` is also its own entry point, so
- * `import * as Greeter from "@repo/pkg-effect/Greeter"` reaches the same one.
+ * An example service. Replace it with something real.
+ *
+ * @since 1.0.0
  */
 export * as Greeter from "./Greeter.ts";

@@ -1,16 +1,29 @@
+/**
+ * The `no-relative-package-imports` rule: a relative import never leaves the
+ * package it is written in.
+ *
+ * Packages reach each other by name, so a package's `exports` map holds for
+ * every importer.
+ *
+ * For example, in `packages/repokit/src/Plan.ts` the rule reports an import of
+ * `../../clikit/src/CliKit.ts`, which leaves repokit, and allows
+ * `@camocado/clikit/CliKit`.
+ *
+ * @since 1.0.0
+ */
 import * as path from "node:path";
 import { defineRule } from "vite-plus/lint/plugins";
 import { ownerOf } from "./internal/packages.ts";
 import { everySpecifier } from "./internal/specifiers.ts";
 
-/**
- * `no-relative-package-imports`: a relative import never leaves the package
- * it is written in. Packages reach each other by name, so a package's
- * `exports` map holds for every importer.
- */
-
 const isRelative = (specifier: string) => /^\.\.?(?:\/|$)/.test(specifier);
 
+/**
+ * The rule, for a plugin's `rules`.
+ *
+ * @category rules
+ * @since 1.0.0
+ */
 export const rule = defineRule({
   meta: {
     type: "problem",

@@ -1,3 +1,16 @@
+/**
+ * A Repo that installs this Repo's Public packages the way another Repo would:
+ * built, packed with pnpm, and installed from the tarballs into a throwaway Repo
+ * outside this Repo, laid out as repokit expects.
+ *
+ * Inside this Repo every package runs from source through workspace links. Only
+ * here do they run from `node_modules`, where Node won't strip types.
+ *
+ * The throwaway Repo and the tarballs live in temporary directories that go when
+ * the layer's scope closes.
+ *
+ * @since 1.0.0
+ */
 import { createRequire } from "node:module";
 import {
   Context,
@@ -12,23 +25,26 @@ import {
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 /**
- * A Repo that installs this Repo's Public packages the way another Repo
- * would: built, packed with pnpm, and installed from the tarballs into a
- * throwaway Repo outside this Repo, laid out as repokit expects. Inside
- * this Repo every package runs from source through workspace links; only here
- * do they run from `node_modules`, where Node won't strip types.
+ * How a process run in the throwaway Repo ended.
  *
- * The throwaway Repo and the tarballs live in temporary directories that go
- * when the layer's scope closes.
+ * @category models
+ * @since 1.0.0
  */
-
-/** How a process run in the throwaway Repo ended. */
 export interface Ran {
+  /** The code it exited with. */
   readonly exitCode: number;
+  /** Everything it printed on stdout. */
   readonly stdout: string;
+  /** Everything it printed on stderr. */
   readonly stderr: string;
 }
 
+/**
+ * The shape of the `Consumer` service.
+ *
+ * @category models
+ * @since 1.0.0
+ */
 export interface Service {
   /** The throwaway Repo's root. */
   readonly root: string;
@@ -38,16 +54,43 @@ export interface Service {
   readonly rk: (args: ReadonlyArray<string>) => Effect.Effect<Ran, StepFailed>;
 }
 
+/**
+ * The throwaway Repo, with the Public packages installed.
+ *
+ * **Example** (Running the installed `rk`)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import * as Consumer from "@repo/release-check/Consumer"
+ *
+ * const help = Effect.gen(function* () {
+ *   const consumer = yield* Consumer.Consumer
+ *   const ran = yield* consumer.rk(["--help"])
+ *   return ran.exitCode === 0
+ * })
+ * ```
+ *
+ * @category services
+ * @since 1.0.0
+ */
 export class Consumer extends Context.Service<Consumer, Service>()(
   "@repo/release-check/Consumer",
 ) {}
 
-/** A step of setting up the consumer that couldn't run or exited non-zero. */
+/**
+ * A step of setting up the consumer that couldn't run or exited non-zero.
+ *
+ * @category errors
+ * @since 1.0.0
+ */
 export class StepFailed extends Schema.TaggedError<StepFailed, { readonly brand: unique symbol }>()(
   "StepFailed",
   {
+    /** The command line of the step, as typed. */
     step: Schema.String,
+    /** The code it exited with, or none when it couldn't run. */
     exitCode: Schema.optional(Schema.Int),
+    /** What it printed, or why it couldn't run. */
     output: Schema.String,
   },
 ) {
@@ -60,7 +103,6 @@ export class StepFailed extends Schema.TaggedError<StepFailed, { readonly brand:
 /** The private scope the throwaway Repo names its own packages under. */
 const CONSUMER_SCOPE = "@acme";
 
-/** The fields of a member's manifest this reads. */
 const Manifest = Schema.Struct({
   name: Schema.String,
   version: Schema.String,
@@ -68,7 +110,6 @@ const Manifest = Schema.Struct({
 });
 const decodeManifest = Schema.decodeUnknownEffect(Schema.fromJsonString(Manifest));
 
-/** A Public package of this Repo. */
 interface Public {
   readonly name: string;
   readonly dir: string;
@@ -77,7 +118,6 @@ interface Public {
 const collect = (stream: Stream.Stream<Uint8Array, PlatformError.PlatformError>) =>
   stream.pipe(Stream.decodeText(), Stream.mkString);
 
-/** How a step names a command in its failure: the command line as typed. */
 const labelOf = (command: ChildProcess.StandardCommand) =>
   [command.command, ...command.args.map(String)].join(" ");
 
@@ -111,7 +151,6 @@ const run = Effect.fnUntraced(function* (command: ChildProcess.StandardCommand) 
   return result;
 });
 
-/** Every package in `packages/` that isn't private. */
 const publicPackages = Effect.fnUntraced(function* (root: string) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -201,6 +240,13 @@ const layoutFiles = (options: {
 /** This Repo's root: this module is at `packages/release-check/src`. */
 const repoRoot = (path: Path.Path) => path.resolve(import.meta.dirname, "../../..");
 
+/**
+ * Sets up the throwaway Repo: builds and packs the Public packages, lays out
+ * the Repo, and installs them from the tarballs.
+ *
+ * @category constructors
+ * @since 1.0.0
+ */
 export const make = Effect.gen(function* () {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const fs = yield* FileSystem.FileSystem;
@@ -236,5 +282,10 @@ export const make = Effect.gen(function* () {
   });
 });
 
-/** The consumer, set up once and removed when the layer's scope closes. */
+/**
+ * The consumer, set up once and removed when the layer's scope closes.
+ *
+ * @category layers
+ * @since 1.0.0
+ */
 export const layer = Layer.effect(Consumer, make);

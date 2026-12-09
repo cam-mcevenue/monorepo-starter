@@ -1,17 +1,19 @@
-import * as fs from "node:fs";
-import * as path from "node:path";
-
 /**
  * Which package a file belongs to, and what that package's `package.json`
  * says. A package is the nearest directory with a `package.json`, so a
  * package nested in another, such as a template, is its own. Both are read
  * once per directory for the whole lint run.
  */
+import * as fs from "node:fs";
+import * as path from "node:path";
 
-/** Directory → the package directory that owns it. */
 const owners = new Map<string, string | undefined>();
 
-/** The package directory that owns `dir`, or `undefined` outside any package. */
+/**
+ * The package directory that owns `dir`, or `undefined` outside any package.
+ *
+ * @internal
+ */
 export const ownerOf = (dir: string): string | undefined => {
   if (owners.has(dir)) return owners.get(dir);
   const parent = path.dirname(dir);
@@ -24,9 +26,15 @@ export const ownerOf = (dir: string): string | undefined => {
   return owner;
 };
 
-/** What the rules read of a `package.json`: its name, and every package it lists. */
+/**
+ * What the rules read of a `package.json`: its name, and every package it lists.
+ *
+ * @internal
+ */
 export interface PackageListing {
+  /** The package's name, when its manifest has one. */
   readonly name: string | undefined;
+  /** Every package it lists, in any dependency field. */
   readonly listed: ReadonlySet<string>;
 }
 
@@ -35,7 +43,11 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 const listings = new Map<string, PackageListing>();
 
-/** The listing of the package at `dir`, which must hold a `package.json`. */
+/**
+ * The listing of the package at `dir`, which must hold a `package.json`.
+ *
+ * @internal
+ */
 export const listingOf = (dir: string): PackageListing => {
   const cached = listings.get(dir);
   if (cached !== undefined) return cached;
@@ -55,16 +67,13 @@ export const listingOf = (dir: string): PackageListing => {
   return listing;
 };
 
-/** The file that marks a Repo's root. */
 const ROOT_MARKER = "pnpm-workspace.yaml";
 
 /** The private scope of a Repo whose settings name none, as repokit has it. */
 const DEFAULT_PRIVATE_SCOPE = "@repo";
 
-/** Directory → the Repo root above it. */
 const roots = new Map<string, string | undefined>();
 
-/** The Repo root at or above `dir`: the nearest directory with `pnpm-workspace.yaml`. */
 const rootOf = (dir: string): string | undefined => {
   if (roots.has(dir)) return roots.get(dir);
   const parent = path.dirname(dir);
@@ -84,6 +93,8 @@ const scopesByRoot = new Map<string, ReadonlySet<string>>();
  * (the `"repokit"` block of the root `package.json`): the private scope,
  * `@repo` unless set, and the public scope once set. Outside any Repo, only
  * the default private scope.
+ *
+ * @internal
  */
 export const repoScopesOf = (dir: string): ReadonlySet<string> => {
   const root = rootOf(dir);

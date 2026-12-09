@@ -1,3 +1,17 @@
+/**
+ * The pure core of every package operation.
+ *
+ * A planner reads a `Snapshot` of the Repo and returns a `Plan`: the steps that
+ * would carry it out, decided in full before anything is written. Every refusal
+ * happens here, so applying a plan only fails when the disk does.
+ *
+ * Paths are absolute inside, under the snapshot's real root, and relative only
+ * at the edges: in text written into config files (relative, with `/`), and in
+ * messages shown to people (relative to the root). Planners take the platform's
+ * `Path` service from context, the same one the disk work uses.
+ *
+ * @since 1.0.0
+ */
 import { Data, Effect, Path, Schema } from "effect";
 import * as Manifest from "./Manifest.ts";
 import * as Rename from "./internal/rename.ts";
@@ -8,17 +22,11 @@ import * as Snapshot from "./Snapshot.ts";
 import * as Settings from "./Settings.ts";
 
 /**
- * The pure core of every package operation. A planner reads a `Snapshot` of the
- * repo and returns a `Plan`: the steps that would carry it out, decided in
- * full before anything is written. Every refusal happens here, so applying a
- * plan only fails when the disk does.
+ * Something `sync` found out of place that it doesn't change itself.
  *
- * Paths are absolute inside, under the snapshot's real root, and relative only
- * at the edges: in text written into config files (relative, with `/`), and
- * in messages shown to people (relative to the root). Planners take the
- * platform's `Path` service from context, the same one the disk work uses.
+ * @category models
+ * @since 1.0.0
  */
-
 export interface Finding {
   /** Absolute path of the file the finding is about. */
   readonly path: string;
@@ -28,44 +36,107 @@ export interface Finding {
   readonly fixable: boolean;
 }
 
-/** Every path absolute. */
+/**
+ * One step of a plan. Every path is absolute.
+ *
+ * @category models
+ * @since 1.0.0
+ */
 export type Step = Data.TaggedEnum<{
   /** Copy a directory from outside the repo into it. */
   Copy: { readonly from: string; readonly to: string };
+  /** Remove a file or directory. */
   Remove: { readonly path: string };
+  /** Write a file, replacing any there. */
   Write: { readonly path: string; readonly contents: string };
 }>;
+/**
+ * Constructors and matching for `Step`.
+ *
+ * @category constructors
+ * @since 1.0.0
+ */
 export const Step = Data.taggedEnum<Step>();
 
+/**
+ * The steps that carry out an operation, and what it found but didn't change.
+ *
+ * **Details**
+ *
+ * The `Repo` service's `apply` runs the steps in order. A plan with no steps changes nothing.
+ *
+ * @category models
+ * @since 1.0.0
+ */
 export interface Plan {
   /** In the order they run. Copies come first, so later steps can write inside them. */
   readonly steps: ReadonlyArray<Step>;
+  /** What the plan found out of place but doesn't change. */
   readonly findings: ReadonlyArray<Finding>;
 }
 
-/** The package a plan creates or removes, as results report it too. */
+/**
+ * The package a plan creates or removes, as Results report it too.
+ *
+ * @category schemas
+ * @since 1.0.0
+ */
 export const PackageTarget = Schema.Struct({
+  /** The package's name, scope included. */
   packageName: Schema.String,
   /** Absolute. */
   packagePath: Schema.String,
 });
+/**
+ * The package a plan creates or removes, as Results report it too.
+ *
+ * @category models
+ * @since 1.0.0
+ */
 export interface PackageTarget extends Schema.Schema.Type<typeof PackageTarget> {}
 
+/**
+ * The plan `create` returns, with the package it creates.
+ *
+ * @category models
+ * @since 1.0.0
+ */
 export interface CreatePlan extends Plan, PackageTarget {}
 
+/**
+ * The plan `makePublic` returns, with the package name before and after the
+ * rename.
+ *
+ * @category models
+ * @since 1.0.0
+ */
 export interface MakePublicPlan extends Plan {
+  /** The package's name before, in the private scope. */
   readonly from: string;
+  /** The package's name after, in the public scope. */
   readonly to: string;
 }
 
+/**
+ * The plan `remove` returns, with the package it removes.
+ *
+ * @category models
+ * @since 1.0.0
+ */
 export interface RemovePlan extends Plan, PackageTarget {
   /** A public package may also be on npm, which removing it here leaves untouched. */
   readonly wasPublic: boolean;
 }
 
+/**
+ * The problem `sync` reports when the Repo has public packages and no public
+ * scope set.
+ *
+ * @category constants
+ * @since 1.0.0
+ */
 export const PUBLIC_SCOPE_UNSET = `public packages exist but ${Settings.asWritten("publicScope")} is not set; set it to your npm scope, as ${Settings.asWritten("publicScope", "@your-scope")}`;
 
-/** Every `<member>/package.json (<field>)` that lists `name`, in any dependency field. */
 const dependentsOf = (
   snapshot: Snapshot.Snapshot,
   name: string,
@@ -98,7 +169,6 @@ const privateLeftovers = (member: Snapshot.Member, path: Path.Path): ReadonlyArr
   return leftovers;
 };
 
-/** Name the package's scope, the setting it should match, and the name to rename it to. */
 const outsideScope = (name: string, scope: string): string => {
   const [own = "", ...rest] = name.split("/");
   const isScoped = own.startsWith("@") && rest.length > 0;
@@ -204,9 +274,38 @@ const syncWith = (snapshot: Snapshot.Snapshot, path: Path.Path): Plan => {
 };
 
 /**
- * What every public package must carry, derived from its manifest and the
- * fragments: the publish fields, and a build config referencing each public
- * package in the repo it builds against.
+ * Plans what every public package must carry, derived from its manifest and
+ * the fragments.
+ *
+ * **When to use**
+ *
+ * Use to check the Repo, or to repair it. Every other planner runs it as its last
+ * step, so their plans leave the Repo in sync.
+ *
+ * **Details**
+ *
+ * A public package carries the publish fields, and a build config referencing
+ * each public package in the Repo it builds against. What `sync` won't change,
+ * such as a private package that still carries publish fields, comes back as a
+ * `Finding`, since sync never deletes.
+ *
+ * **Example** (Checking the Repo)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import * as Plan from "@camocado/repokit/Plan"
+ * import * as Snapshot from "@camocado/repokit/Snapshot"
+ *
+ * declare const snapshot: Snapshot.Snapshot
+ *
+ * const check = Effect.map(
+ *   Plan.sync(snapshot),
+ *   (plan) => plan.steps.length === 0 && plan.findings.length === 0
+ * )
+ * ```
+ *
+ * @category constructors
+ * @since 1.0.0
  */
 export const sync = Effect.fn("Plan.sync")(function* (snapshot: Snapshot.Snapshot) {
   return syncWith(snapshot, yield* Path.Path);
@@ -274,7 +373,6 @@ const makeDraft = (initial: Snapshot.Snapshot, path: Path.Path) => {
 
 type Draft = ReturnType<typeof makeDraft>;
 
-/** Record settings a command used while they were unset, in the root manifest. */
 const recordSettings = Effect.fnUntraced(function* (
   draft: Draft,
   path: Path.Path,
@@ -359,17 +457,35 @@ const publish = Effect.fnUntraced(function* (draft: Draft, dir: string, path: Pa
 });
 
 /**
- * Make `packages/<name>` public: rename it into the repo's public scope in every
- * source file and manifest, drop `private`, and sync.
+ * The input to `makePublic`.
+ *
+ * @category models
+ * @since 1.0.0
  */
 export interface MakePublicInput {
+  /** The Repo as it is now. */
   readonly snapshot: Snapshot.Snapshot;
+  /** Every source file the rename may touch. */
   readonly sources: Snapshot.Sources;
+  /** The directory name under `packages/`. */
   readonly name: Model.PackageName;
   /** Names a scope for a repo that has none yet; the plan then records it. */
   readonly scope?: Settings.Scope | undefined;
 }
 
+/**
+ * Plans making `packages/<name>` public.
+ *
+ * **Details**
+ *
+ * It renames the package into the Repo's public scope in every source file and
+ * manifest, drops `private`, and syncs. It refuses a directory that isn't a
+ * package, a package that is already public, and one that depends on private
+ * packages.
+ *
+ * @category constructors
+ * @since 1.0.0
+ */
 export const makePublic = Effect.fn("Plan.makePublic")(function* (input: MakePublicInput) {
   const { snapshot, sources, name, scope } = input;
   const path = yield* Path.Path;
@@ -405,20 +521,37 @@ export const makePublic = Effect.fn("Plan.makePublic")(function* (input: MakePub
 });
 
 /**
- * Copy a template to `packages/<name>`, repointing the template's own package
- * name at the new one and its tsconfig `extends` at the new depth. A public
- * package is named into the scope as it is copied, then published exactly as
- * `pkg make-public` would.
+ * The input to `create`.
+ *
+ * @category models
+ * @since 1.0.0
  */
 export interface CreateInput {
+  /** The Repo as it is now. */
   readonly snapshot: Snapshot.Snapshot;
+  /** The template to copy. */
   readonly template: Snapshot.Template;
+  /** The new package's directory name under `packages/`. */
   readonly name: Model.PackageName;
+  /** Whether the new package is published to npm. */
   readonly visibility: Model.Visibility;
   /** Names a scope for a repo that has none yet; the plan then records it. */
   readonly scope?: Settings.Scope | undefined;
 }
 
+/**
+ * Plans copying a template to `packages/<name>`.
+ *
+ * **Details**
+ *
+ * The copy repoints the template's own package name at the new one, and its
+ * tsconfig `extends` at the new depth. A public package is named into the scope
+ * as it is copied, then published exactly as `makePublic` would. It refuses a
+ * directory that is already there.
+ *
+ * @category constructors
+ * @since 1.0.0
+ */
 export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
   const { snapshot, template, name, visibility, scope } = input;
   const path = yield* Path.Path;
@@ -490,14 +623,29 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
 });
 
 /**
- * Delete `packages/<name>`, then sync. Refuses a protected name, a directory
- * that is not a package in the repo, and a package any member still depends on.
+ * The input to `remove`.
+ *
+ * @category models
+ * @since 1.0.0
  */
 export interface RemoveInput {
+  /** The Repo as it is now. */
   readonly snapshot: Snapshot.Snapshot;
+  /** The directory name under `packages/`. */
   readonly name: Model.PackageName;
 }
 
+/**
+ * Plans deleting `packages/<name>`, then syncing.
+ *
+ * **Details**
+ *
+ * It refuses a protected name, a directory that isn't a package in the Repo, and
+ * a package any member still depends on.
+ *
+ * @category constructors
+ * @since 1.0.0
+ */
 export const remove = Effect.fn("Plan.remove")(function* (input: RemoveInput) {
   const { snapshot, name } = input;
   const path = yield* Path.Path;

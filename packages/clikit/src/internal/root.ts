@@ -6,6 +6,8 @@ import { Effect, FileSystem, Path } from "effect";
  * in. A search that fails, such as on a directory it can't read, also falls
  * back to that directory, as a real path when it can be resolved: showing
  * paths never fails a run.
+ *
+ * @internal
  */
 export const find = Effect.fnUntraced(function* (marker: string) {
   const fs = yield* FileSystem.FileSystem;

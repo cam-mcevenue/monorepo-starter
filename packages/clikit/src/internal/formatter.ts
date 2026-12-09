@@ -1,7 +1,3 @@
-import { Effect, Layer, Path } from "effect";
-import { CliError, CliOutput, type HelpDoc, TerminalCapabilities } from "effect/cli";
-import * as CliKitError from "../CliKitError.ts";
-
 /**
  * Effect's own formatter, with two changes for a CliKit CLI. Help examples a
  * CLI writes from the command path start with the invocation in place of the
@@ -13,8 +9,10 @@ import * as CliKitError from "../CliKitError.ts";
  * CliKit's own errors print as they are: their message is a command to run,
  * with the arguments as given.
  */
+import { Effect, Layer, Path } from "effect";
+import { CliError, CliOutput, type HelpDoc, TerminalCapabilities } from "effect/cli";
+import * as CliKitError from "../CliKitError.ts";
 
-/** `doc` with the invocation in place of the root command's name at the start of each example. */
 const withInvocation = (doc: HelpDoc.HelpDoc, invocation: string): HelpDoc.HelpDoc => {
   const root = doc.commandPath?.[0];
   if (doc.examples === undefined || root === undefined || root === invocation) {
@@ -30,6 +28,7 @@ const withInvocation = (doc: HelpDoc.HelpDoc, invocation: string): HelpDoc.HelpD
   };
 };
 
+/** @internal */
 export const layer = (options: { readonly invocation: string; readonly root?: string }) =>
   Layer.effect(
     CliOutput.Formatter,

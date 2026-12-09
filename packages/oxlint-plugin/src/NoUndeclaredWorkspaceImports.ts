@@ -1,16 +1,19 @@
+/**
+ * The `no-undeclared-workspace-imports` rule: a package imports another
+ * workspace package only when its own `package.json` lists it, or when it
+ * imports itself.
+ *
+ * A workspace package is one named under the Repo's private or public scope, as
+ * its settings give them. The root's devDependencies make some packages
+ * resolvable from every directory, so resolving is no proof the import is
+ * allowed.
+ *
+ * @since 1.0.0
+ */
 import * as path from "node:path";
 import { defineRule } from "vite-plus/lint/plugins";
 import { type PackageListing, listingOf, ownerOf, repoScopesOf } from "./internal/packages.ts";
 import { everySpecifier } from "./internal/specifiers.ts";
-
-/**
- * `no-undeclared-workspace-imports`: a package imports another workspace
- * package only when its own `package.json` lists it, or when it imports
- * itself. A workspace package is one named under the Repo's private or
- * public scope, as its settings give them. The root's devDependencies make
- * some packages resolvable from every directory, so resolving is no proof
- * the import is allowed.
- */
 
 /** The package a bare scoped specifier names, such as `@camocado/clikit` for `@camocado/clikit/Style`. */
 const scopedPackageOf = (specifier: string) => {
@@ -18,6 +21,12 @@ const scopedPackageOf = (specifier: string) => {
   return match === null ? undefined : { scope: match[1] ?? "", name: `${match[1]}/${match[2]}` };
 };
 
+/**
+ * The rule, for a plugin's `rules`.
+ *
+ * @category rules
+ * @since 1.0.0
+ */
 export const rule = defineRule({
   meta: {
     type: "problem",

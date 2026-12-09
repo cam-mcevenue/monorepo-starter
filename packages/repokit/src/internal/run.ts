@@ -1,3 +1,7 @@
+/**
+ * The CLI as the `bin` runs it: over the real toolchain and Node. Loaded by
+ * `bin.ts` once the compile cache is on.
+ */
 import { NodeRuntime, NodeServices } from "@effect/platform-node";
 import { Effect, Layer } from "effect";
 import { Command } from "effect/cli";
@@ -7,12 +11,6 @@ import { rk } from "../index.ts";
 import * as Toolchain from "../Toolchain.ts";
 import * as Repo from "../Repo.ts";
 
-/**
- * The CLI as the `bin` runs it: over the real toolchain and Node. Loaded by
- * `bin.ts` once the compile cache is on.
- */
-
-/** The repo over the real toolchain. */
 const MainLive = Repo.layer.pipe(Layer.provide(Toolchain.layer));
 
 Command.run(rk.pipe(Command.provide(MainLive), CliKit.withRunMode), {

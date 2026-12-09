@@ -4,6 +4,8 @@ import type { ESTree } from "vite-plus/lint/plugins";
  * Visitors that call `check` with every module specifier a file names as a
  * string literal: imports, re-exports, dynamic imports and `typeof import()`
  * types. `onFile` runs first, once per file.
+ *
+ * @internal
  */
 export const everySpecifier = (options: {
   readonly onFile: () => void;

@@ -1,10 +1,24 @@
+/**
+ * repokit's CLI, `rk`, which manages a Repo: its packages, their manifests and
+ * build configs, and the settings in the root manifest.
+ *
+ * @since 1.0.0
+ */
 import { Command } from "effect/cli";
 import * as Options from "./internal/commands/pkg/options.ts";
 import { pkg } from "./internal/commands/pkg.ts";
 
 /**
- * repokit's root command, `rk`: the CLI that manages a Repo, with its
- * commands noun before verb (`rk pkg add` and its siblings).
+ * repokit's root command, `rk`, with its commands noun before verb (`rk pkg add`
+ * and its siblings).
+ *
+ * **When to use**
+ *
+ * Use to run repokit from another program, or to mount its commands in another
+ * CLI. The `rk` executable runs it with CliKit's run mode and layer.
+ *
+ * @category commands
+ * @since 1.0.0
  */
 export const rk = Command.make("rk").pipe(
   Command.withDescription("Manage this repo"),

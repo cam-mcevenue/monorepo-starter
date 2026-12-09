@@ -1,9 +1,7 @@
-import { Context, Effect, Layer } from "effect";
-import { TerminalCapabilities } from "effect/cli";
-
 /**
- * Styling a command's Result text by meaning, not colour. One meaning per
- * function, so a skimming eye learns it once:
+ * Styling a command's Result text by meaning, not colour.
+ *
+ * One meaning per function, so a skimming eye learns it once:
  *
  * | Function  | Marks                                        | On a terminal |
  * | --------- | -------------------------------------------- | ------------- |
@@ -14,16 +12,48 @@ import { TerminalCapabilities } from "effect/cli";
  * | `info`    | a status tag for what to do next             | bold cyan     |
  * | `danger`  | a destructive step                           | red           |
  *
- * Colour is decided once, from Effect's `TerminalCapabilities.canColor`;
- * with colour off, every function returns its input unchanged, so no escape
- * code reaches a pipe, a file or JSON. Errors don't use it: their messages
- * are plain text.
+ * Colour is decided once, from Effect's `TerminalCapabilities.canColor`. With
+ * colour off, every function returns its input unchanged, so no escape code
+ * reaches a pipe, a file or JSON. Errors don't use it: their messages are
+ * plain text.
+ *
+ * @since 1.0.0
  */
+import { Context, Effect, Layer } from "effect";
+import { TerminalCapabilities } from "effect/cli";
 
+/**
+ * What a piece of text marks, which decides how it is styled.
+ *
+ * @category models
+ * @since 1.0.0
+ */
 export type Meaning = "code" | "label" | "success" | "caution" | "info" | "danger";
 
+/**
+ * One function per `Meaning`, each returning its text styled for that meaning.
+ *
+ * @category models
+ * @since 1.0.0
+ */
 export type Service = { readonly [M in Meaning]: (text: string) => string };
 
+/**
+ * The style for this run.
+ *
+ * **Example** (Styling a Result line)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import * as Style from "@camocado/clikit/Style"
+ *
+ * const line = (name: string) =>
+ *   Effect.map(Style.Style, (style) => `${style.success("Created")} ${style.code(name)}`)
+ * ```
+ *
+ * @category services
+ * @since 1.0.0
+ */
 export class Style extends Context.Service<Style, Service>()("@camocado/clikit/Style") {}
 
 const ESC = "\x1b[";
@@ -36,7 +66,6 @@ const SGR: Record<Meaning, readonly [open: string, close: string]> = {
   danger: [`${ESC}31m`, `${ESC}39m`],
 };
 
-/** `text` in `meaning`'s colour, or unchanged when colour is off. */
 const paint =
   (meaning: Meaning, colors: boolean) =>
   (text: string): string => {
@@ -47,7 +76,6 @@ const paint =
     return `${open}${text}${close}`;
   };
 
-/** The style for a terminal that can colour, or one that can't. */
 const make = ({ colors }: { readonly colors: boolean }): Service =>
   Style.of({
     code: paint("code", colors),
@@ -58,7 +86,18 @@ const make = ({ colors }: { readonly colors: boolean }): Service =>
     danger: paint("danger", colors),
   });
 
-/** The style for this run, coloured when `TerminalCapabilities.canColor` says so. */
+/**
+ * The style for this run, coloured when `TerminalCapabilities.canColor` says
+ * so.
+ *
+ * **Details**
+ *
+ * `CliKit.layer` provides it. Provide it directly only in a program that
+ * doesn't use `CliKit.layer`, such as a test.
+ *
+ * @category layers
+ * @since 1.0.0
+ */
 export const layer = Layer.effect(
   Style,
   Effect.map(TerminalCapabilities.TerminalCapabilities, ({ canColor }) =>
