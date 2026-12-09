@@ -29,7 +29,7 @@ const text = RmResult.match({
     Effect.map(PlanOutput.show, (show) => [`${show.tag("Aborted", "caution")} nothing deleted`]),
   Removed: (result) =>
     PlanOutput.planText(result, (show) => [
-      `${show.tag("Removed", "success")} ${show.style.code(result.packageName)} at ${show.path(result.packagePath)}`,
+      `${show.tag("Removed", "danger")} ${show.style.code(result.packageName)} at ${show.path(result.packagePath)}`,
     ]),
 });
 

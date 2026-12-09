@@ -32,8 +32,11 @@ export interface Show {
   readonly style: Style.Service;
   /** An absolute path, relative to the Repo root, styled as `code`. */
   readonly path: (absolute: string) => string;
-  /** A status tag that leads a line, such as `[Created]`. Only the word is styled. */
-  readonly tag: (word: string, meaning: "success" | "caution" | "info") => string;
+  /**
+   * A status tag that leads a line, such as `[Created]`, in the meaning of
+   * what it reports. Only the word is styled.
+   */
+  readonly tag: (word: string, meaning: Exclude<Style.Meaning, "code" | "label">) => string;
 }
 
 /** @internal */
@@ -45,7 +48,7 @@ export const show: Effect.Effect<Show, never, Style.Style | Repo.Repo | Path.Pat
     return {
       style,
       path: (absolute) => style.code(path.relative(root, absolute)),
-      tag: (word, meaning) => `[${style[meaning](word)}]`,
+      tag: (word, meaning) => `[${style.tag(style[meaning](word))}]`,
     };
   },
 );
@@ -89,8 +92,8 @@ export const wroteLines = (show: Show, changes: ReadonlyArray<Change.Change>) =>
   changes.flatMap(
     Change.Change.match({
       Copy: () => [],
-      Create: ({ path }) => [`${show.tag("Created", "success")} ${show.path(path)}`],
-      Update: ({ path }) => [`${show.tag("Updated", "success")} ${show.path(path)}`],
+      Create: ({ path }) => [`${show.tag("Created", "addition")} ${show.path(path)}`],
+      Update: ({ path }) => [`${show.tag("Updated", "alteration")} ${show.path(path)}`],
       Remove: () => [],
     }),
   );

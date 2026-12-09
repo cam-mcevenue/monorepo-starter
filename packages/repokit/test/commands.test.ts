@@ -1015,9 +1015,16 @@ describe("colour", () => {
   it.effect("styles a Result's text by meaning on a colour terminal", () =>
     Effect.gen(function* () {
       const { repo } = yield* stub();
-      expect(yield* run(repo, ["pkg", "rm", "foo", "--yes"], { colors: true })).toBe(0);
+      expect(
+        yield* run(repo, ["pkg", "rm", "foo", "--yes", "--no-install"], { colors: true }),
+      ).toBe(0);
+      // A tag is bold, in the colour of the change it reports: a removal is red.
       expect(yield* stdoutLines).toEqual([
-        "[\x1b[1m\x1b[32mRemoved\x1b[39m\x1b[22m] \x1b[36m@repo/foo\x1b[39m at \x1b[36mpackages/foo\x1b[39m",
+        "[\x1b[1m\x1b[31mRemoved\x1b[39m\x1b[22m] \x1b[36m@repo/foo\x1b[39m at \x1b[36mpackages/foo\x1b[39m",
+      ]);
+      // What to do next is light blue, apart from the cyan of a name or path.
+      expect(yield* stderrLines).toEqual([
+        "[\x1b[1m\x1b[38;5;117mNext\x1b[39m\x1b[22m] run \x1b[36mvp install\x1b[39m to relink the repo's packages, then \x1b[36mvp fmt\x1b[39m to format what it wrote",
       ]);
     }),
   );

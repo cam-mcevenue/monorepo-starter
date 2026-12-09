@@ -24,7 +24,7 @@ export interface AddResult extends Schema.Schema.Type<typeof AddResult> {}
 
 const text = (result: AddResult) =>
   PlanOutput.planText(result, (show) => [
-    `${show.tag("Created", "success")} ${result.visibility} package ${show.style.code(result.packageName)} at ${show.path(result.packagePath)} from the template -> ${show.path(result.template)}`,
+    `${show.tag("Created", "addition")} ${result.visibility} package ${show.style.code(result.packageName)} at ${show.path(result.packagePath)} from the template -> ${show.path(result.template)}`,
   ]);
 
 /** @internal */
