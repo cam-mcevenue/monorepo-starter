@@ -20,7 +20,7 @@ import * as SettingsBlock from "./internal/settings-block.ts";
  * @category constants
  * @since 1.0.0
  */
-export const nameHint = "use lowercase kebab-case, e.g. my-package";
+export const nameHint = "use lowercase kebab-case, e.g. my-package or @repo/my-package";
 
 /**
  * A package name that isn't lowercase kebab-case.
@@ -519,6 +519,201 @@ export class OutOfSync extends Schema.TaggedError<OutOfSync, { readonly brand: u
     ].join("\n  ");
   }
 
+  override get [CliError.userMessage]() {
+    return this.message;
+  }
+}
+
+/**
+ * A name that no package in the places a command looks has as its
+ * `package.json` name.
+ *
+ * @category errors
+ * @since 1.0.0
+ */
+export class UnknownPackage extends Schema.TaggedError<
+  UnknownPackage,
+  { readonly brand: unique symbol }
+>()("UnknownPackage", {
+  /** The name given. */
+  packageName: Schema.String,
+  /** Where the command looked, such as `packages/`. */
+  where: Schema.String,
+  /** The packages it could have been, each as `<name> (<path from the root>)`. */
+  available: Schema.Array(Schema.String),
+}) {
+  override get message() {
+    const missing = `no package in ${this.where} is named ${this.packageName}`;
+    return this.available.length === 0
+      ? `${missing}, and there are none to choose from`
+      : `${missing}. Available: ${this.available.join(", ")}`;
+  }
+  override get [CliError.userMessage]() {
+    return this.message;
+  }
+}
+
+/**
+ * An app named as a dependency: only a package in `packages/` can be one.
+ *
+ * @category errors
+ * @since 1.0.0
+ */
+export class AppAsDependency extends Schema.TaggedError<
+  AppAsDependency,
+  { readonly brand: unique symbol }
+>()("AppAsDependency", {
+  /** The app's name. */
+  packageName: Schema.String,
+}) {
+  override get message() {
+    return `${this.packageName} is in apps/, and only a package in packages/ can be a dependency; move what it shares into a package there`;
+  }
+  override get [CliError.userMessage]() {
+    return this.message;
+  }
+}
+
+/**
+ * A package named as its own dependency.
+ *
+ * @category errors
+ * @since 1.0.0
+ */
+export class SelfDependency extends Schema.TaggedError<
+  SelfDependency,
+  { readonly brand: unique symbol }
+>()("SelfDependency", {
+  /** The package's name. */
+  packageName: Schema.String,
+}) {
+  override get message() {
+    return `${this.packageName} can't depend on itself; name another package as the dependency`;
+  }
+  override get [CliError.userMessage]() {
+    return this.message;
+  }
+}
+
+/**
+ * A public package would depend on a private one in a field its consumers
+ * install, which they can't, since a private package is never on npm.
+ *
+ * @category errors
+ * @since 1.0.0
+ */
+export class PrivateDependency extends Schema.TaggedError<
+  PrivateDependency,
+  { readonly brand: unique symbol }
+>()("PrivateDependency", {
+  /** The public package's name. */
+  target: Schema.String,
+  /** The private package's name. */
+  dependency: Schema.String,
+}) {
+  override get message() {
+    return `${this.target} is public and ${this.dependency} is private; make ${this.dependency} public, or add it with --dev if only tests use it`;
+  }
+  override get [CliError.userMessage]() {
+    return this.message;
+  }
+}
+
+/**
+ * A dependency that would close a cycle through the fields builds follow,
+ * which build references can't form.
+ *
+ * @category errors
+ * @since 1.0.0
+ */
+export class DependencyCycle extends Schema.TaggedError<
+  DependencyCycle,
+  { readonly brand: unique symbol }
+>()("DependencyCycle", {
+  /** The package names around the cycle, the first repeated last. */
+  cycle: Schema.Array(Schema.String),
+}) {
+  override get message() {
+    return `${this.cycle.join(" -> ")} would be a cycle through dependencies and peerDependencies, which builds can't follow; move what they share into a package both depend on, or add it with --dev if only tests use it`;
+  }
+  override get [CliError.userMessage]() {
+    return this.message;
+  }
+}
+
+/**
+ * A dependency a package installs from npm rather than from the Repo, which
+ * `dep add` and `dep rm` leave to the package manager.
+ *
+ * @category errors
+ * @since 1.0.0
+ */
+export class InstalledFromNpm extends Schema.TaggedError<
+  InstalledFromNpm,
+  { readonly brand: unique symbol }
+>()("InstalledFromNpm", {
+  /** The package that lists it. */
+  target: Schema.String,
+  /** The dependency's name. */
+  dependency: Schema.String,
+  /** Its specifier, such as `^1.0.0`. */
+  specifier: Schema.String,
+  /** What was asked: adding it as a Repo dependency, or removing one. */
+  operation: Schema.Literals(["add", "rm"]),
+}) {
+  override get message() {
+    const installs = `${this.target} installs ${this.dependency} from npm (${this.specifier})`;
+    return this.operation === "add"
+      ? `${installs}; remove it with your package manager first`
+      : `${installs}, not as a Repo dependency; remove it with your package manager`;
+  }
+  override get [CliError.userMessage]() {
+    return this.message;
+  }
+}
+
+/**
+ * Two flags given together that each choose the same thing.
+ *
+ * @category errors
+ * @since 1.0.0
+ */
+export class ConflictingFlags extends Schema.TaggedError<
+  ConflictingFlags,
+  { readonly brand: unique symbol }
+>()("ConflictingFlags", {
+  /** The flags given together, as typed, such as `--dev`. */
+  flags: Schema.Array(Schema.String),
+}) {
+  override get message() {
+    return `${this.flags.join(" and ")} can't be given together; pass only one: --dev for a package only tests and tools use, --peer for one the consumer provides`;
+  }
+  override get [CliError.userMessage]() {
+    return this.message;
+  }
+}
+
+/**
+ * A new public package named in a scope other than the Repo's public scope,
+ * which every public package is named in: `pkg sync` reports any other.
+ *
+ * @category errors
+ * @since 1.0.0
+ */
+export class OutsidePublicScope extends Schema.TaggedError<
+  OutsidePublicScope,
+  { readonly brand: unique symbol }
+>()("OutsidePublicScope", {
+  /** The scope the name was given in. */
+  given: Schema.String,
+  /** The Repo's public scope. */
+  scope: Schema.String,
+  /** The package's name without a scope, which is its folder. */
+  unscoped: Schema.String,
+}) {
+  override get message() {
+    return `${this.given}/${this.unscoped} is outside the public scope ${this.scope}, which every public package is named in, as pkg sync checks; name it ${this.scope}/${this.unscoped}, or change ${SettingsBlock.asWrittenInRoot("publicScope")}`;
+  }
   override get [CliError.userMessage]() {
     return this.message;
   }

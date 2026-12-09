@@ -5,12 +5,13 @@
  * @since 1.0.0
  */
 import { Command } from "effect/cli";
-import * as Options from "./internal/commands/pkg/options.ts";
+import * as Options from "./internal/commands/options.ts";
+import { dep } from "./internal/commands/dep.ts";
 import { pkg } from "./internal/commands/pkg.ts";
 
 /**
- * repokit's root command, `rk`, with its commands noun before verb (`rk pkg add`
- * and its siblings).
+ * repokit's root command, `rk`, with its commands noun before verb (`rk pkg add`,
+ * `rk dep add` and their siblings).
  *
  * **When to use**
  *
@@ -22,6 +23,9 @@ import { pkg } from "./internal/commands/pkg.ts";
  */
 export const rk = Command.make("rk").pipe(
   Command.withDescription("Manage this repo"),
-  Options.examples([{ args: "pkg --help", description: "The commands for packages in packages/" }]),
-  Command.withSubcommands([pkg]),
+  Options.examples([
+    { args: "pkg --help", description: "The commands for packages in packages/" },
+    { args: "dep --help", description: "The commands for packages that depend on each other" },
+  ]),
+  Command.withSubcommands([pkg, dep]),
 );

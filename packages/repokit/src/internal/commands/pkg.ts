@@ -6,7 +6,7 @@
 import { Command } from "effect/cli";
 import { add } from "./pkg/add.ts";
 import { makePublic } from "./pkg/make-public.ts";
-import * as Options from "./pkg/options.ts";
+import * as Options from "./options.ts";
 import { rm } from "./pkg/rm.ts";
 import { sync } from "./pkg/sync.ts";
 

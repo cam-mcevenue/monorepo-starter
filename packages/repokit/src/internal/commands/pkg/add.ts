@@ -7,17 +7,19 @@ import * as Plan from "../../../Plan.ts";
 import * as Repo from "../../../Repo.ts";
 import * as Output from "@camocado/clikit/Output";
 import * as Prompt from "./prompt.ts";
-import * as PlanOutput from "./plan-output.ts";
-import { applyPlan } from "./apply.ts";
-import * as Options from "./options.ts";
+import * as PlanOutput from "../plan-output.ts";
+import { applyPlan } from "../apply.ts";
+import * as Options from "../options.ts";
 
 /** @internal */
 export const AddResult = Schema.Struct({
   ...PlanOutput.PlanOutcome.fields,
   ...Plan.PackageTarget.fields,
-  visibility: Schema.Literals(["public", "private"]),
+  visibility: Model.Visibility,
   /** The template's directory. */
   template: Schema.String,
+  /** The Repo's private scope, when the package was named outside it. */
+  outsidePrivateScope: Schema.optionalKey(Schema.String),
 });
 /** @internal */
 export interface AddResult extends Schema.Schema.Type<typeof AddResult> {}
@@ -26,6 +28,18 @@ const text = (result: AddResult) =>
   PlanOutput.planText(result, (show) => [
     `${show.tag("Created", "addition")} ${result.visibility} package ${show.style.code(result.packageName)} at ${show.path(result.packagePath)} from the template -> ${show.path(result.template)}`,
   ]);
+
+/** What is left to run, then, for a package outside the private scope, what the lint rule won't cover. */
+const advice = Effect.fnUntraced(function* (result: AddResult) {
+  const show = yield* PlanOutput.show;
+  const note =
+    result.outsidePrivateScope === undefined
+      ? []
+      : [
+          `${show.tag("Note", "caution")} ${show.style.code(result.packageName)} is outside the private scope ${show.style.code(result.outsidePrivateScope)}: the lint rule that checks imports of the Repo's packages won't cover it`,
+        ];
+  return [...(yield* PlanOutput.advice(result)), ...note];
+});
 
 /** @internal */
 export const add = Command.make(
@@ -59,12 +73,18 @@ export const add = Command.make(
       });
       // Load it now, so an unknown template is refused before the other prompts.
       const template = yield* repo.template(templateName);
-      const name = yield* Model.decodePackageName(
+      const name = yield* Model.decodeNewPackageName(
         yield* Interaction.orAsk(options.name, Prompt.packageName),
       );
       const { visibility } = options;
+      // A public name's scope sets the Repo's public scope when it has none, as --public-scope would.
       const scope =
-        visibility === "public" ? yield* Prompt.resolvePublicScope(options.publicScope) : undefined;
+        visibility === "public"
+          ? yield* Prompt.resolvePublicScope({
+              provided: options.publicScope,
+              fromName: name.scope,
+            })
+          : undefined;
 
       const plan = yield* repo.planCreate({ template, name, visibility, scope });
       const outcome = yield* applyPlan(plan, options);
@@ -74,21 +94,24 @@ export const add = Command.make(
         packagePath: plan.packagePath,
         visibility,
         template: template.dir,
+        ...(plan.outsidePrivateScope === undefined
+          ? {}
+          : { outsidePrivateScope: plan.outsidePrivateScope }),
       } satisfies AddResult;
-    }).pipe(Output.command({ result: AddResult, text, advice: PlanOutput.advice })),
+    }).pipe(Output.command({ result: AddResult, text, advice })),
 ).pipe(
   Command.withDescription("Stub a new package in packages/ from a template"),
   Options.examples([
     {
-      args: "widget --template pkg-effect",
+      args: "@repo/widget --template pkg-effect",
       description: "Add a private package",
     },
     {
-      args: "widget --template pkg-effect --visibility public --public-scope @acme",
+      args: "@acme/widget --template pkg-effect --visibility public",
       description: "Add a package published to npm, setting the repo's scope if it has none",
     },
     {
-      args: "widget --template pkg-effect --dry-run",
+      args: "@repo/widget --template pkg-effect --dry-run",
       description: "Show what would be written, and write nothing",
     },
   ]),

@@ -9,6 +9,7 @@ import * as RepoError from "../../../RepoError.ts";
 import * as Repo from "../../../Repo.ts";
 import * as Interaction from "@camocado/clikit/Interaction";
 import * as Style from "@camocado/clikit/Style";
+import * as Settings from "../../../Settings.ts";
 import * as SettingsBlock from "../../settings-block.ts";
 
 /**
@@ -20,8 +21,11 @@ export const packageName: Interaction.Question = {
   message: "Package name?",
   flag: "<name>",
   validate: (value) =>
-    Model.decodePackageName(value).pipe(
-      Effect.mapError(() => `Invalid name — ${RepoError.nameHint}`),
+    Model.decodeNewPackageName(value).pipe(
+      Effect.as(value),
+      Effect.mapError((error) =>
+        error._tag === "InvalidScope" ? error.message : `Invalid name — ${RepoError.nameHint}`,
+      ),
     ),
 };
 
@@ -34,19 +38,29 @@ and name every public package ${style.code("<scope>/<name>")}.`);
 });
 
 /**
- * The public scope to record for a repo that has none: `--public-scope`, or a question
- * that first says what the answer will change. `undefined` when the repo
+ * The public scope to record for a repo that has none: `--public-scope`, the
+ * scope the new package was named in, or a question that first says what the
+ * answer will change. `undefined` when the repo
  * already has one, so the planner uses that.
  *
  * @internal
  */
-export const resolvePublicScope = Effect.fnUntraced(function* (provided: Option.Option<string>) {
+export const resolvePublicScope = Effect.fnUntraced(function* (options: {
+  /** `--public-scope`, as given. */
+  readonly provided: Option.Option<string>;
+  /** The scope the new package was named in, if the command names one. */
+  readonly fromName?: Settings.Scope | undefined;
+}) {
+  const { provided, fromName } = options;
   if (Option.isSome(provided)) {
     return yield* Model.decodeScope(provided.value);
   }
   const repo = yield* Repo.Repo;
   if ((yield* repo.publicScope) !== undefined) {
     return undefined;
+  }
+  if (fromName !== undefined) {
+    return fromName;
   }
   const interaction = yield* Interaction.Interaction;
   const answer = yield* interaction.ask(

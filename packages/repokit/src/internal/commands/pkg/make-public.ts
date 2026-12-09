@@ -3,11 +3,11 @@ import { Command } from "effect/cli";
 import * as Model from "../../../Model.ts";
 import * as Repo from "../../../Repo.ts";
 import * as Output from "@camocado/clikit/Output";
-import * as Interaction from "@camocado/clikit/Interaction";
 import * as Prompt from "./prompt.ts";
-import * as PlanOutput from "./plan-output.ts";
-import * as Apply from "./apply.ts";
-import * as Options from "./options.ts";
+import * as PlanOutput from "../plan-output.ts";
+import * as Apply from "../apply.ts";
+import * as Choices from "../choices.ts";
+import * as Options from "../options.ts";
 
 /** @internal */
 export const MakePublicResult = Schema.Union([
@@ -50,15 +50,13 @@ export const makePublic = Command.make(
   (options) =>
     Effect.gen(function* () {
       const repo = yield* Repo.Repo;
-      const name = yield* Model.decodePackageName(
-        yield* Interaction.orChoose({
-          provided: options.name,
-          flag: "<name>",
-          message: "Which package?",
-          choices: repo.privatePackages,
-          what: "private packages in packages/",
-        }),
-      );
+      const name = yield* Choices.choosePackage({
+        provided: options.name,
+        flag: "<name>",
+        message: "Which package?",
+        choices: repo.privatePackages,
+        what: "private packages in packages/",
+      });
       // Plan before asking for a scope, so an unknown or already public package
       // is reported first; ask only when the planner says the repo needs one.
       const given = Option.isSome(options.publicScope)
@@ -66,11 +64,11 @@ export const makePublic = Command.make(
         : undefined;
       return yield* repo.planMakePublic({ name, scope: given }).pipe(
         Effect.catchTag("ScopeUnset", () =>
-          Prompt.resolvePublicScope(options.publicScope).pipe(
+          Prompt.resolvePublicScope({ provided: options.publicScope }).pipe(
             Effect.flatMap((scope) => repo.planMakePublic({ name, scope })),
           ),
         ),
-        Apply.listingAvailable(repo.privatePackages),
+        Choices.listingAvailable(repo.privatePackages),
         Effect.flatMap((plan) =>
           Apply.applyPlan(plan, options).pipe(
             Effect.map((outcome): MakePublicResult =>
@@ -88,11 +86,11 @@ export const makePublic = Command.make(
 ).pipe(
   Command.withDescription("Make a private package in packages/ publishable to npm"),
   Options.examples([
-    { args: "widget", description: "Publish under the repo's public scope" },
+    { args: "@repo/widget", description: "Publish under the repo's public scope" },
     {
-      args: "widget --public-scope @acme",
+      args: "@repo/widget --public-scope @acme",
       description: "Publish, setting the repo's scope if it has none",
     },
-    { args: "widget --dry-run", description: "Show what would change, and change nothing" },
+    { args: "@repo/widget --dry-run", description: "Show what would change, and change nothing" },
   ]),
 );

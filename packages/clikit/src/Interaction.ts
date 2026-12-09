@@ -161,6 +161,19 @@ export const orAsk = Effect.fn("Interaction.orAsk")(function* <R = never>(
 });
 
 /**
+ * One of the values `orChoose` offers, shown as `title` and given back as `value`.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface Choice {
+  /** What the prompt and the list of choices show. */
+  readonly title: string;
+  /** What picking it returns. */
+  readonly value: string;
+}
+
+/**
  * Returns a choice's value when it was given, and otherwise one picked from
  * `choices`.
  *
@@ -171,10 +184,11 @@ export const orAsk = Effect.fn("Interaction.orAsk")(function* <R = never>(
  *
  * **Details**
  *
- * `choices` runs only when no value was given. When it comes up empty, this
- * fails with `EmptyChoices`, naming `what` was looked for, whether or not
- * anyone could pick. When nobody can pick, it fails with `MissingInput`,
- * listing the choices.
+ * `choices` runs only when no value was given. A choice is its value, or a
+ * `Choice` shown by a title of its own, such as a name with its path beside
+ * it. When it comes up empty, this fails with `EmptyChoices`, naming `what`
+ * was looked for, whether or not anyone could pick. When nobody can pick, it
+ * fails with `MissingInput`, listing the choices as they are shown.
  *
  * **Example** (Choosing a template)
  *
@@ -204,23 +218,22 @@ export const orChoose = Effect.fn("Interaction.orChoose")(function* <E, R>(optio
   /** The question shown at the prompt. */
   readonly message: string;
   /** The values to pick from, read only when no value was given. */
-  readonly choices: Effect.Effect<ReadonlyArray<string>, E, R>;
+  readonly choices: Effect.Effect<ReadonlyArray<string | Choice>, E, R>;
   /** What the choices are, such as `templates`, for `EmptyChoices`. */
   readonly what: string;
 }) {
   if (Option.isSome(options.provided)) {
     return options.provided.value;
   }
-  const available = yield* options.choices;
-  if (available.length === 0) {
+  const choices = (yield* options.choices).map((choice): Choice =>
+    typeof choice === "string" ? { title: choice, value: choice } : choice,
+  );
+  if (choices.length === 0) {
     return yield* new CliKitError.EmptyChoices({ what: options.what });
   }
   const interaction = yield* Interaction;
-  return yield* interaction.ask(
-    Prompt.Select({
-      message: options.message,
-      choices: available.map((choice) => ({ title: choice, value: choice })),
-    }),
-    { flag: options.flag, available },
-  );
+  return yield* interaction.ask(Prompt.Select({ message: options.message, choices }), {
+    flag: options.flag,
+    available: choices.map((choice) => choice.title),
+  });
 });

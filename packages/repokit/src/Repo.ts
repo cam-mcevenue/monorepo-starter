@@ -21,6 +21,7 @@ import * as Toolchain from "./Toolchain.ts";
 import * as Settings from "./Settings.ts";
 import { fileSystemFailed } from "./internal/file-system.ts";
 import * as Packages from "./internal/packages.ts";
+import * as RepoDependencies from "./internal/repo-dependencies.ts";
 import * as SettingsBlock from "./internal/settings-block.ts";
 
 /**
@@ -34,6 +35,14 @@ export type LoadError =
   | RepoError.InvalidManifest
   | RepoError.ProcessNotStarted
   | RepoError.UnexpectedOutput;
+
+/**
+ * Failures finding a package named on one side of a Repo dependency.
+ *
+ * @category errors
+ * @since 1.0.0
+ */
+export type LookupError = RepoError.UnknownPackage | RepoError.AppAsDependency;
 
 /**
  * The shape of the `Repo` service.
@@ -53,9 +62,34 @@ export interface Service {
   /** The Repo's public scope, when one is set. */
   readonly publicScope: Effect.Effect<Settings.Scope | undefined, LoadError>;
   /** Private `packages/<name>` members `pkg make-public` may convert. */
-  readonly privatePackages: Effect.Effect<ReadonlyArray<string>, LoadError>;
+  readonly privatePackages: Effect.Effect<ReadonlyArray<Model.ListedPackage>, LoadError>;
   /** `packages/<name>` members `pkg rm` may delete. */
-  readonly removablePackages: Effect.Effect<ReadonlyArray<string>, LoadError>;
+  readonly removablePackages: Effect.Effect<ReadonlyArray<Model.ListedPackage>, LoadError>;
+  /** The packages `dep add` and `dep rm` may change: those in `apps/` and `packages/`. */
+  readonly dependencyTargets: Effect.Effect<ReadonlyArray<Model.ListedPackage>, LoadError>;
+  /** What `dep add` offers as a dependency of `target` in `field`, by name. */
+  readonly addableDependencies: (input: {
+    readonly target: Model.PackageRef;
+    readonly field: Plan.AddableField;
+  }) => Effect.Effect<ReadonlyArray<Model.ListedPackage>, LoadError | LookupError>;
+  /** The Repo dependencies `dep rm` offers to remove from `target`, by name. */
+  readonly removableDependencies: (input: {
+    readonly target: Model.PackageRef;
+  }) => Effect.Effect<ReadonlyArray<Model.ListedPackage>, LoadError | LookupError>;
+  /** `Plan.addDependency` over the Repo as it is now. */
+  readonly planAddDependency: (
+    input: Omit<Plan.AddDependencyInput, "snapshot">,
+  ) => Effect.Effect<
+    Plan.AddDependencyPlan,
+    LoadError | Effect.Error<ReturnType<typeof Plan.addDependency>>
+  >;
+  /** `Plan.removeDependency` over the Repo as it is now. */
+  readonly planRemoveDependency: (
+    input: Omit<Plan.RemoveDependencyInput, "snapshot">,
+  ) => Effect.Effect<
+    Plan.RemoveDependencyPlan,
+    LoadError | Effect.Error<ReturnType<typeof Plan.removeDependency>>
+  >;
   /** `Plan.sync` over the Repo as it is now. */
   readonly planSync: Effect.Effect<Plan.Plan, LoadError>;
   /** `Plan.create` over the Repo as it is now, refusing a directory already on disk. */
@@ -71,7 +105,7 @@ export interface Service {
   >;
   /** `Plan.remove` over the Repo as it is now. */
   readonly planRemove: (
-    name: Model.PackageName,
+    name: Model.PackageRef,
   ) => Effect.Effect<Plan.RemovePlan, LoadError | Effect.Error<ReturnType<typeof Plan.remove>>>;
   /**
    * Carry out a plan's steps in order, then run the tools `Plan.toolRuns`
@@ -294,7 +328,7 @@ export const make = Effect.fnUntraced(function* (given: string) {
     input: Omit<Plan.CreateInput, "snapshot">,
   ) {
     // A directory that is not a package in the repo still blocks the copy.
-    const target = path.join(root, Packages.PACKAGES_DIR, input.name);
+    const target = path.join(root, Packages.PACKAGES_DIR, input.name.name);
     if (yield* fs.exists(target).pipe(fileSystemFailed("stat", target))) {
       return yield* new RepoError.AlreadyExists({ dir: target });
     }
@@ -310,8 +344,33 @@ export const make = Effect.fnUntraced(function* (given: string) {
     );
   });
 
-  const planRemoveIn = Effect.fn("Repo.planRemove")(function* (name: Model.PackageName) {
+  const planRemoveIn = Effect.fn("Repo.planRemove")(function* (name: Model.PackageRef) {
     return yield* Plan.remove({ snapshot: yield* load, name }).pipe(withPath);
+  });
+
+  const addableDependenciesIn = Effect.fn("Repo.addableDependencies")(function* (input: {
+    readonly target: Model.PackageRef;
+    readonly field: Plan.AddableField;
+  }) {
+    return yield* RepoDependencies.addChoices({ ...input, snapshot: yield* load, path });
+  });
+
+  const removableDependenciesIn = Effect.fn("Repo.removableDependencies")(function* (input: {
+    readonly target: Model.PackageRef;
+  }) {
+    return yield* RepoDependencies.removeChoices({ ...input, snapshot: yield* load, path });
+  });
+
+  const planAddDependencyIn = Effect.fn("Repo.planAddDependency")(function* (
+    input: Omit<Plan.AddDependencyInput, "snapshot">,
+  ) {
+    return yield* Plan.addDependency({ ...input, snapshot: yield* load }).pipe(withPath);
+  });
+
+  const planRemoveDependencyIn = Effect.fn("Repo.planRemoveDependency")(function* (
+    input: Omit<Plan.RemoveDependencyInput, "snapshot">,
+  ) {
+    return yield* Plan.removeDependency({ ...input, snapshot: yield* load }).pipe(withPath);
   });
 
   const commit = Effect.fn("Repo.commit")(function* (
@@ -367,6 +426,15 @@ export const make = Effect.fnUntraced(function* (given: string) {
     ),
     privatePackages: load.pipe(Effect.flatMap(Packages.privatePackages), withPath),
     removablePackages: load.pipe(Effect.flatMap(Packages.removablePackages), withPath),
+    dependencyTargets: Effect.map(load, (snapshot) =>
+      RepoDependencies.candidates({ snapshot, path, side: "target" }).map(
+        ({ member, name }): Model.ListedPackage => ({ packageName: name, packagePath: member.dir }),
+      ),
+    ),
+    addableDependencies: addableDependenciesIn,
+    removableDependencies: removableDependenciesIn,
+    planAddDependency: planAddDependencyIn,
+    planRemoveDependency: planRemoveDependencyIn,
     planSync: load.pipe(Effect.flatMap(Plan.sync), withPath),
     planCreate: planCreateIn,
     planMakePublic: planMakePublicIn,

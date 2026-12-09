@@ -82,7 +82,7 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
         const result = yield* rk([
           "pkg",
           "add",
-          "widget",
+          "@acme/widget",
           "--template",
           "pkg-effect",
           "--visibility",

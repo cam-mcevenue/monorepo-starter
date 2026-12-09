@@ -14,6 +14,26 @@ import * as Settings from "./Settings.ts";
 const Dependencies = Schema.optional(Schema.Record(Schema.String, Schema.String));
 
 /**
+ * A field of `package.json` that lists dependencies.
+ *
+ * @category schemas
+ * @since 1.0.0
+ */
+export const DependencyField = Schema.Literals([
+  "dependencies",
+  "peerDependencies",
+  "devDependencies",
+  "optionalDependencies",
+]);
+/**
+ * A field of `package.json` that lists dependencies.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export type DependencyField = typeof DependencyField.Type;
+
+/**
  * The fields of `package.json` repokit reads.
  *
  * **Details**

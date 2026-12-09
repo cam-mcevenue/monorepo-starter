@@ -187,13 +187,23 @@ const pick = Command.make(
   {
     size: Flag.String("size").pipe(Flag.optional, CliKit.prompted),
     none: Flag.Boolean("none").pipe(Flag.withDefault(false)),
+    titled: Flag.Boolean("titled").pipe(Flag.withDefault(false)),
   },
   (options) =>
     Interaction.orChoose({
       provided: options.size,
       flag: "--size",
       message: "Size?",
-      choices: Effect.succeed(options.none ? [] : ["small", "large"]),
+      choices: Effect.succeed(
+        options.none
+          ? []
+          : options.titled
+            ? [
+                { title: "small (fits one)", value: "small" },
+                { title: "large (fits two)", value: "large" },
+              ]
+            : ["small", "large"],
+      ),
       what: "sizes",
     }).pipe(
       Effect.map((size) => ({ size })),
@@ -557,6 +567,15 @@ describe("a choice", () => {
       expect(yield* run(["pick"])).toBe(1);
       expect(yield* stderr).toContain(
         "so pass --size. Available: small, large\n  toy pick --size <size>",
+      );
+    }),
+  );
+
+  it.effect("with titles, lists each as its title, which the prompt shows too", () =>
+    Effect.gen(function* () {
+      expect(yield* run(["pick", "--titled"])).toBe(1);
+      expect(yield* stderr).toContain(
+        "so pass --size. Available: small (fits one), large (fits two)\n  toy pick --titled --size <size>",
       );
     }),
   );

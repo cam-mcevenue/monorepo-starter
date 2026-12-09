@@ -5,9 +5,9 @@ import * as Plan from "../../../Plan.ts";
 import * as Repo from "../../../Repo.ts";
 import * as RepoError from "../../../RepoError.ts";
 import * as Output from "@camocado/clikit/Output";
-import * as PlanOutput from "./plan-output.ts";
-import { changesOf } from "./apply.ts";
-import * as Options from "./options.ts";
+import * as PlanOutput from "../plan-output.ts";
+import { changesOf } from "../apply.ts";
+import * as Options from "../options.ts";
 
 /**
  * `dryRun` is `--dry-run` or `--check`; `--check` reports no changes and runs

@@ -55,6 +55,27 @@ const samples: Record<string, Error> = {
     written: [],
     repairCommand: "vpr rk pkg sync",
   }),
+  UnknownPackage: new RepoError.UnknownPackage({
+    packageName: "@repo/x",
+    where: "packages/",
+    available: ["y (@repo/y)"],
+  }),
+  SelfDependency: new RepoError.SelfDependency({ packageName: "@repo/x" }),
+  AppAsDependency: new RepoError.AppAsDependency({ packageName: "@repo/web" }),
+  PrivateDependency: new RepoError.PrivateDependency({ target: "@acme/x", dependency: "@repo/y" }),
+  DependencyCycle: new RepoError.DependencyCycle({ cycle: ["@repo/x", "@repo/y", "@repo/x"] }),
+  InstalledFromNpm: new RepoError.InstalledFromNpm({
+    target: "@repo/x",
+    dependency: "@acme/y",
+    specifier: "^1.0.0",
+    operation: "add",
+  }),
+  ConflictingFlags: new RepoError.ConflictingFlags({ flags: ["--dev", "--peer"] }),
+  OutsidePublicScope: new RepoError.OutsidePublicScope({
+    given: "@repo",
+    scope: "@acme",
+    unscoped: "widget",
+  }),
 };
 
 describe("repokit's errors", () => {

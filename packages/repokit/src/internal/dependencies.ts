@@ -1,15 +1,4 @@
-import type * as Manifest from "../Manifest.ts";
-
-/**
- * A manifest field that lists dependencies.
- *
- * @internal
- */
-export type DependencyField =
-  | "dependencies"
-  | "peerDependencies"
-  | "devDependencies"
-  | "optionalDependencies";
+import * as Manifest from "../Manifest.ts";
 
 /**
  * The fields whose `workspace:` entries the build needs: devDependencies only
@@ -23,16 +12,14 @@ export const BUILD_DEPENDENCY_FIELDS: ReadonlyArray<DependencyField> = [
 ];
 
 /**
- * Every field that lists dependencies.
+ * Every field that lists dependencies, in the order manifests list them.
  *
  * @internal
  */
-export const ALL_DEPENDENCY_FIELDS: ReadonlyArray<DependencyField> = [
-  "dependencies",
-  "peerDependencies",
-  "devDependencies",
-  "optionalDependencies",
-];
+export const ALL_DEPENDENCY_FIELDS = Manifest.DependencyField.literals;
+
+/** @internal */
+export type DependencyField = Manifest.DependencyField;
 
 /**
  * The names of the dependencies a manifest lists in `fields`.
