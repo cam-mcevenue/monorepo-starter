@@ -285,12 +285,50 @@ const privateLeftovers = (member: Snapshot.Member, path: Path.Path): ReadonlyArr
   return leftovers;
 };
 
-const outsideScope = (name: string, scope: string): string => {
+/** A package name split into its scope, if it has one, and the rest. */
+const splitName = (
+  name: string,
+): { readonly scope: string | undefined; readonly unscoped: string } => {
   const [own = "", ...rest] = name.split("/");
-  const isScoped = own.startsWith("@") && rest.length > 0;
+  return own.startsWith("@") && rest.length > 0
+    ? { scope: own, unscoped: rest.join("/") }
+    : { scope: undefined, unscoped: name };
+};
+
+/**
+ * Each `workspace:` dependency whose name no member has, which pnpm would
+ * refuse at the next install. A member of the same unscoped name is the likely fix.
+ */
+const unresolvedWorkspaceDependencies = (options: {
+  readonly member: Snapshot.Member;
+  readonly names: ReadonlySet<string>;
+  readonly path: Path.Path;
+}): ReadonlyArray<Finding> => {
+  const { member, names, path } = options;
+  return Dependencies.workspaceEntries(member.manifest)
+    .filter(({ name }) => !names.has(name))
+    .map(({ field, name, specifier }) => {
+      const candidates = [...names].filter(
+        (candidate) =>
+          candidate !== name && splitName(candidate).unscoped === splitName(name).unscoped,
+      );
+      const advice =
+        candidates.length === 0
+          ? "rename it or remove it"
+          : `did you mean ${candidates.sort().join(" or ")}?`;
+      return {
+        path: Packages.manifestPath({ path, member }),
+        problem: `${field} has ${name} (${specifier}), but no package in the Repo is named that; ${advice}`,
+        fixable: false,
+      };
+    });
+};
+
+const outsideScope = (name: string, scope: string): string => {
+  const { scope: own, unscoped } = splitName(name);
   const setting = SettingsBlock.asWrittenInRoot("publicScope", scope);
-  const renamed = `${scope}/${isScoped ? rest.join("/") : name}`;
-  return isScoped
+  const renamed = `${scope}/${unscoped}`;
+  return own !== undefined
     ? `public package ${name} has scope ${own}, which does not match ${setting}; rename it to ${renamed}`
     : `public package ${name} has no scope, but ${setting} sets one; rename it to ${renamed}`;
 };
@@ -305,7 +343,9 @@ const syncWith = (snapshot: Snapshot.Snapshot, path: Path.Path): Plan => {
   const scope = SettingsBlock.publicScope(Packages.settingsOf(snapshot));
   const steps: Array<Step> = [];
   const findings: Array<Finding> = [];
+  const names = new Set(byName.keys());
   for (const member of snapshot.members) {
+    findings.push(...unresolvedWorkspaceDependencies({ member, names, path }));
     if (member.kind === "root") {
       continue;
     }
