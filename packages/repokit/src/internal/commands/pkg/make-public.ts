@@ -33,6 +33,11 @@ const text = MakePublicResult.match({
     ]),
 });
 
+const advice = MakePublicResult.match({
+  AlreadyPublic: () => Effect.succeed([]),
+  MadePublic: PlanOutput.planAdvice,
+});
+
 /** @internal */
 export const makePublic = Command.make(
   "make-public",
@@ -79,7 +84,7 @@ export const makePublic = Command.make(
           ),
         ),
       );
-    }).pipe(Output.command({ result: MakePublicResult, text })),
+    }).pipe(Output.command({ result: MakePublicResult, text, advice })),
 ).pipe(
   Command.withDescription("Make a private package in packages/ publishable to npm"),
   Options.examples([

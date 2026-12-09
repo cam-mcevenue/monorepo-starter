@@ -6,6 +6,7 @@ import { describe, expect, it } from "@effect/vitest";
 import {
   Cause,
   ConfigProvider,
+  Console,
   Effect,
   Exit,
   Layer,
@@ -102,6 +103,20 @@ const shout = Command.make("shout", {}, () =>
         ]),
     }),
   ),
+);
+
+/** A Result with advice, and the same command failing: advice follows only a Result. */
+const advised = (handler: Effect.Effect<{ readonly word: string }, Refused>) =>
+  handler.pipe(
+    Output.command({
+      result: Schema.Struct({ word: Schema.String }),
+      text: (result) => Effect.succeed([`said ${result.word}`]),
+      advice: (result) => Effect.succeed([`now say ${result.word} again`]),
+    }),
+  );
+const advise = Command.make("advise", {}, () => advised(Effect.succeed({ word: "hey" })));
+const adviseFailing = Command.make("advise-failing", {}, () =>
+  advised(Effect.fail(new Refused({ what: "speak" }))),
 );
 
 const deep = Command.make("deep").pipe(
@@ -201,6 +216,8 @@ const toy = Command.make("toy").pipe(
   Command.withSubcommands([
     greet,
     shout,
+    advise,
+    adviseFailing,
     deploy,
     pick,
     wipe,
@@ -331,6 +348,28 @@ const json = Effect.map(stdoutLines, (lines): unknown => {
 });
 
 /**
+ * Run `effect`, keeping its output as a terminal shows it: stdout and stderr
+ * in the order written, each line marked with its stream.
+ */
+const interleaved = Effect.fnUntraced(function* <A, E, R>(effect: Effect.Effect<A, E, R>) {
+  const written: Array<string> = [];
+  const console = yield* Console.consoleWith(Effect.succeed);
+  const recording: Console.Console = {
+    ...console,
+    log: (...args) => {
+      written.push(`stdout ${args.join(" ")}`);
+      console.log(...args);
+    },
+    error: (...args) => {
+      written.push(`stderr ${args.join(" ")}`);
+      console.error(...args);
+    },
+  };
+  const value = yield* effect.pipe(Effect.provideService(Console.Console, recording));
+  return { value, written };
+});
+
+/**
  * Type-level: a command that asks requires the command tree, and
  * `CliKit.withRunMode` on its root provides it, so a CLI that leaves it out
  * doesn't compile. Checked on the commands' types alone, so no Effect value
@@ -369,6 +408,33 @@ describe("a result", () => {
     Effect.gen(function* () {
       expect(yield* run(["greet", "--json"])).toBe(0);
       expect(yield* json).toEqual({ greeting: "hello" });
+    }),
+  );
+});
+
+describe("advice", () => {
+  it.effect("prints on stderr after the Result's text", () =>
+    Effect.gen(function* () {
+      const { value, written } = yield* interleaved(run(["advise"]));
+      expect(value).toBe(0);
+      expect(written).toEqual(["stdout said hey", "stderr now say hey again"]);
+    }),
+  );
+
+  it.effect("under --json follows the Result on stderr, leaving stdout the Result alone", () =>
+    Effect.gen(function* () {
+      const { value, written } = yield* interleaved(run(["advise", "--json"]));
+      expect(value).toBe(0);
+      expect(written.map((line) => line.split(" ")[0])).toEqual(["stdout", "stderr"]);
+      expect(yield* json).toEqual({ word: "hey" });
+      expect(yield* stderr).toBe("now say hey again");
+    }),
+  );
+
+  it.effect("never follows a failure", () =>
+    Effect.gen(function* () {
+      expect(yield* run(["advise-failing"])).toBe(1);
+      expect(yield* stderr).not.toContain("again");
     }),
   );
 });

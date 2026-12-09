@@ -75,7 +75,7 @@ export const add = Command.make(
         visibility,
         template: template.dir,
       } satisfies AddResult;
-    }).pipe(Output.command({ result: AddResult, text })),
+    }).pipe(Output.command({ result: AddResult, text, advice: PlanOutput.planAdvice })),
 ).pipe(
   Command.withDescription("Stub a new package in packages/ from a template"),
   Options.examples([

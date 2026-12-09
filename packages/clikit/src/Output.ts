@@ -39,8 +39,11 @@ export type Text<A, R = never> = (result: A) => Effect.Effect<ReadonlyArray<stri
  * **Details**
  *
  * Under `--json` it prints the Result alone, encoded with `result`, and
- * otherwise the lines `text` returns. The handler's failures pass on
- * untouched, so the command's type keeps their tags, and Effect prints them.
+ * otherwise the lines `text` returns. Then, in both modes, it prints the lines
+ * `advice` returns on stderr, so what to do next always follows the Result it
+ * is about, and stdout keeps the Result alone. The handler's failures pass on
+ * untouched, with no advice, so the command's type keeps their tags, and
+ * Effect prints them.
  *
  * **Example** (A command with a Result)
  *
@@ -53,7 +56,8 @@ export type Text<A, R = never> = (result: A) => Effect.Effect<ReadonlyArray<stri
  * const handler = Effect.succeed({ name: "widget" }).pipe(
  *   Output.command({
  *     result: Greeting,
- *     text: (greeting) => Effect.succeed([`Hello, ${greeting.name}`])
+ *     text: (greeting) => Effect.succeed([`Hello, ${greeting.name}`]),
+ *     advice: (greeting) => Effect.succeed([`Next: greet ${greeting.name} again`])
  *   })
  * )
  * ```
@@ -62,9 +66,11 @@ export type Text<A, R = never> = (result: A) => Effect.Effect<ReadonlyArray<stri
  * @since 1.0.0
  */
 export const command =
-  <S extends Schema.Top, RT = never>(options: {
+  <S extends Schema.Top, RT = never, RA = never>(options: {
     readonly result: S;
     readonly text: Text<S["Type"], RT>;
+    /** Lines for stderr after the Result, such as what to do next; none when omitted. */
+    readonly advice?: Text<S["Type"], RA>;
   }) =>
   <E, R>(handler: Effect.Effect<S["Type"], E, R>) =>
     Effect.gen(function* () {
@@ -74,9 +80,13 @@ export const command =
         const encoded = yield* Schema.encodeUnknownEffect(options.result)(result).pipe(
           Effect.orDie,
         );
-        return yield* Console.log(JSON.stringify(encoded, null, 2));
+        yield* Console.log(JSON.stringify(encoded, null, 2));
+      } else {
+        for (const line of yield* options.text(result)) {
+          yield* Console.log(line);
+        }
       }
-      for (const line of yield* options.text(result)) {
-        yield* Console.log(line);
+      for (const line of options.advice === undefined ? [] : yield* options.advice(result)) {
+        yield* Console.error(line);
       }
     });

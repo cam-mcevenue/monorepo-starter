@@ -33,10 +33,20 @@ const text = RmResult.match({
     ]),
 });
 
-const adviseNpm = PlanOutput.advise(
-  (show) =>
-    `${show.tag("Note", "caution")} any release already on npm is untouched; deprecate it there if needed`,
-);
+// After what is left to run, a removed public package's note that npm is untouched.
+const advice = RmResult.match({
+  Aborted: () => Effect.succeed([]),
+  Removed: Effect.fnUntraced(function* (result) {
+    const show = yield* PlanOutput.show;
+    const npm =
+      result.wasPublic && !result.dryRun
+        ? [
+            `${show.tag("Note", "caution")} any release already on npm is untouched; deprecate it there if needed`,
+          ]
+        : [];
+    return [...(yield* PlanOutput.planAdvice(result)), ...npm];
+  }),
+});
 
 /** @internal */
 export const rm = Command.make(
@@ -85,11 +95,8 @@ export const rm = Command.make(
         }
       }
       const outcome = yield* Apply.applyPlan(plan, options);
-      if (plan.wasPublic && !options.dryRun) {
-        yield* adviseNpm;
-      }
       return RmResult.cases.Removed.make({ ...outcome, ...target, wasPublic: plan.wasPublic });
-    }).pipe(Output.command({ result: RmResult, text })),
+    }).pipe(Output.command({ result: RmResult, text, advice })),
 ).pipe(
   Command.withDescription("Delete a package in packages/ that nothing depends on"),
   Options.examples([
