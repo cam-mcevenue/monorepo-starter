@@ -6,7 +6,7 @@ Designed in issue #12; built by its sub-issues #13–#20. Made a package of its 
 
 ## Where it lives
 
-`packages/clikit`, the Public package `@camocado/clikit`: `CliKit`, `CliKitError`, `RunMode`, `Output`, `Message`, `Interaction` and `Testing`, with its internals under `src/internal/`. It runs from `src/` in this Repo and ships `dist/` beside `src/` from npm (ADR-0002).
+`packages/clikit`, the Public package `@camocado/clikit`: `CliKit`, `CliKitError`, `RunMode`, `Output`, `Style`, `Message`, `Interaction` and `Testing`, with its internals under `src/internal/`. It runs from `src/` in this Repo and ships `dist/` beside `src/` from npm (ADR-0002).
 
 - **Imports** follow Effect: the root re-exports each module as a namespace (`import { CliKit, Message } from "@camocado/clikit"`), and each is also its own path (`@camocado/clikit/Message`). `Testing` is only a path, as Effect keeps `effect/testing` out of its root. `"sideEffects": false` lets a bundler drop what a CLI doesn't use. `@camocado/clikit/internal/*` is blocked.
 - **Dependencies**: `effect` is a peer at `^` the catalog's version (`^4.2.1` now), so a CLI and CliKit share one Effect. The floor moves with the catalog: a catalog bump raises both peers in the same change. It is not `catalog:`, which pins an exact version and would publish an exact peer. `@effect/platform-node` is an optional peer at the same floor, for `Testing` only. Both are devDependencies at `catalog:` for CliKit's own tests.
@@ -60,8 +60,10 @@ A defect is always `Unexpected`, exit 3, with the stack on stderr. An interrupti
 
 ## Output
 
-- Under `--json`, one JSON value on stdout: the result, or the error. No envelope.
-- Text paths render relative to the current directory; JSON paths stay absolute. There is no base-path setting.
+- A command returns its Result, and `Output.command` prints it once: under `--json` one JSON value on stdout, the Result itself with no envelope; otherwise the command's `text`, an effect giving the lines for stdout. Under `--json` an error is still one JSON value on stdout, until the errors ticket (#55).
+- stdout carries only the Result. Advice, such as "run `vp install`", is the command's own, printed with `Console.error` in both modes.
+- Result text is styled by meaning through the `Style` service: `code`, `label`, `success`, `caution`, `info`, `danger`. CliKit builds it once from Effect's `TerminalCapabilities.canColor`; with colour off each function returns its input, so no escape code reaches a pipe, a file or JSON. Error sentences still use `Message`.
+- CliKit doesn't render paths in Result text. repokit shows them relative to the Repo root, so text reads the same from any directory, and keeps them absolute in JSON.
 - Every suggested command starts with the **invocation**, one value given to `CliKit.run` (`vpr rk` here), defaulting to the root command's name. CliKit puts it at the start of the commands it builds ("run this instead", a missing subcommand) and of every help example: a CLI writes its examples from the command path (`${commandPath.join(" ")} …`), and CliKit swaps the root command's name for the invocation as it prints help. An example that starts with anything else prints as written.
 - A command that suggests a command of its own reads the invocation from the `CliKit.Invocation` service, as `pkg sync` does for the command that repairs what it found. A message built in an error's `text` getter can't read a service, so the command reads it when it raises the error and stores the suggested command as one of the error's fields.
 

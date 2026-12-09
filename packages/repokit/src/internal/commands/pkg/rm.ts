@@ -5,7 +5,6 @@ import * as Interaction from "@camocado/clikit/Interaction";
 import * as Model from "../../../Model.ts";
 import * as Plan from "../../../Plan.ts";
 import * as Repo from "../../../Repo.ts";
-import * as Message from "@camocado/clikit/Message";
 import * as Output from "@camocado/clikit/Output";
 import * as PlanOutput from "./plan-output.ts";
 import * as Apply from "./apply.ts";
@@ -23,26 +22,20 @@ export const RmResult = Schema.Union([
 ]).pipe(Schema.toTaggedUnion("_tag"));
 export type RmResult = typeof RmResult.Type;
 
-const text: Output.Text<RmResult> = RmResult.match({
-  Aborted: () => ({
-    stdout: [Message.msg`${Message.tag("Aborted", "caution")} nothing deleted`],
-    stderr: [],
-  }),
+const text = RmResult.match({
+  Aborted: () =>
+    Effect.map(PlanOutput.show, (show) => [`${show.tag("Aborted", "caution")} nothing deleted`]),
   Removed: (result) =>
-    PlanOutput.planText(result, () => ({
-      stdout: [
-        Message.msg`${Message.tag("Removed", "success")} ${Message.code(result.packageName)} at ${Message.path(result.packagePath)}`,
-      ],
-      stderr: [
-        ...(result.wasPublic
-          ? [
-              Message.msg`${Message.tag("Note", "caution")} any release already on npm is untouched; deprecate it there if needed`,
-            ]
-          : []),
-        ...PlanOutput.installHint(result),
-      ],
-    })),
+    PlanOutput.planText(result, (show) => [
+      `${show.tag("Removed", "success")} ${show.style.code(result.packageName)} at ${show.path(result.packagePath)}`,
+    ]),
 });
+
+/** Removing a package here leaves any release on npm as it was. */
+const adviseNpm = PlanOutput.advise(
+  (style) =>
+    `${PlanOutput.tag(style, "Note", "caution")} any release already on npm is untouched; deprecate it there if needed`,
+);
 
 export const rm = Command.make(
   "rm",
@@ -87,6 +80,9 @@ export const rm = Command.make(
         }
       }
       const outcome = yield* Apply.applyPlan(plan, options);
+      if (plan.wasPublic && !options.dryRun) {
+        yield* adviseNpm;
+      }
       return RmResult.cases.Removed.make({ ...outcome, ...target, wasPublic: plan.wasPublic });
     }).pipe(Output.command({ result: RmResult, text })),
 ).pipe(

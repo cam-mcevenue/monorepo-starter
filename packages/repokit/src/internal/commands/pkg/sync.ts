@@ -22,7 +22,11 @@ export class OutOfSync extends CliKitError.refused(
 ) {
   /** What sync wrote before finding problems: still the answer, so it goes to stdout. */
   get [CliKitError.partialResult]() {
-    return PlanOutput.wroteLines(this.changes);
+    return this.changes.flatMap((change) =>
+      change._tag === "Write"
+        ? [Message.msg`${Message.tag("Wrote", "success")} ${Message.path(change.path)}`]
+        : [],
+    );
   }
   /** `[file]: problem`, the ones sync can repair first, each pointing at the command that does. */
   override get text() {
@@ -51,10 +55,8 @@ export const SyncResult = Schema.Struct({
 });
 export interface SyncResult extends Schema.Schema.Type<typeof SyncResult> {}
 
-const text: Output.Text<SyncResult> = (result) => ({
-  stdout: PlanOutput.wroteLines(result.changes),
-  stderr: [],
-});
+const text = (result: SyncResult) =>
+  Effect.map(PlanOutput.show, (show) => PlanOutput.wroteLines(show, result.changes));
 
 export const sync = Command.make(
   "sync",

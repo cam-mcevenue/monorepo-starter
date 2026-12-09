@@ -1,10 +1,10 @@
-import { Effect, Option } from "effect";
+import { Console, Effect, Option } from "effect";
 import * as Model from "../../../Model.ts";
 import * as Message from "@camocado/clikit/Message";
 import * as RepoError from "../../../RepoError.ts";
 import * as Repo from "../../../Repo.ts";
 import * as Interaction from "@camocado/clikit/Interaction";
-import * as Output from "@camocado/clikit/Output";
+import * as Style from "@camocado/clikit/Style";
 import * as Settings from "../../../Settings.ts";
 
 /**
@@ -22,10 +22,14 @@ export const packageName: Interaction.Text = {
     ),
 };
 
-const SCOPE_EXPLAINER = Message.msg`Public packages publish to npm under a scope, such as ${Message.code("@your-org")}.
+/** Said on stderr before asking for a scope: what the answer will change. */
+const explainScope = Effect.gen(function* () {
+  const style = yield* Style.Style;
+  yield* Console.error(`Public packages publish to npm under a scope, such as ${style.code("@your-org")}.
 This repo has none set yet, so the CLI will add
-  ${Settings.asWrittenInRoot("publicScope", "<your answer>")}
-and name every public package ${Message.code("<scope>/<name>")}.`;
+  ${style.code(Message.plain(Settings.asWritten("publicScope", "<your answer>")))} in the root ${style.code("package.json")}
+and name every public package ${style.code("<scope>/<name>")}.`);
+});
 
 /**
  * The public scope to record for a repo that has none: `--public-scope`, or a question
@@ -46,7 +50,7 @@ export const resolvePublicScope = Effect.fnUntraced(function* (provided: Option.
     flag: "--public-scope",
     validate: (value) =>
       Model.decodeScope(value).pipe(Effect.mapError((error) => Message.plain(error.text))),
-    intro: Output.note(SCOPE_EXPLAINER),
+    intro: explainScope,
   });
   return yield* Model.decodeScope(answer);
 });

@@ -10,3 +10,4 @@ export * as Interaction from "./Interaction.ts";
 export * as Message from "./Message.ts";
 export * as Output from "./Output.ts";
 export * as RunMode from "./RunMode.ts";
+export * as Style from "./Style.ts";

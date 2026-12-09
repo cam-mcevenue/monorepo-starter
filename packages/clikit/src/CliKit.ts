@@ -8,6 +8,7 @@ import * as Help from "./internal/help.ts";
 import * as Interaction from "./Interaction.ts";
 import * as RunMode from "./RunMode.ts";
 import * as Report from "./internal/report.ts";
+import * as Style from "./Style.ts";
 
 /**
  * Running a CLI: `run` takes the root command and turns every outcome into
@@ -65,7 +66,7 @@ const defectOf = (cause: Cause.Cause<unknown>): unknown => {
 /**
  * Run `command` on `args`, with `layer` for the services its commands need.
  * Installs the run mode (`--json`, `--no-input`), the presenter, the built-in
- * flags and the interaction service, and reports every outcome:
+ * flags, `Style` and the interaction service, and reports every outcome:
  *
  * - a result, printed by the command through `Output.command`;
  * - a typed failure, with the first code that applies: its kind in
@@ -149,6 +150,7 @@ export const run = <Name extends string, Input, ContextInput, E, R, ROut, LE, RI
       Help.presenter({ json, heldHelp, root: options.command.name, invocation }),
       Layer.succeed(Invocation, invocation),
       Help.builtIns,
+      Style.layer,
       Interaction.layer({
         noInput: mode.noInput,
         commandToRun: (asked) =>

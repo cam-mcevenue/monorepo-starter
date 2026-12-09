@@ -178,6 +178,34 @@ describe("pkg rm", () => {
   );
 
   it.effect(
+    "--no-install --json prints the Result on stdout and what is left to do on stderr",
+    () =>
+      Effect.gen(function* () {
+        const { repo } = stub();
+        expect(yield* run(repo, ["pkg", "rm", "foo", "--yes", "--no-install", "--json"])).toBe(0);
+        expect(yield* Testing.json).toMatchObject({ _tag: "Removed", installed: false });
+        expect(yield* Testing.stderr).toEqual([
+          "[Next] run vp install to relink the repo's packages",
+        ]);
+      }),
+  );
+
+  it.effect(
+    "a public package's removal notes on stderr that npm is untouched, also under --json",
+    () =>
+      Effect.gen(function* () {
+        const { repo } = stub({
+          overrides: { planRemove: () => Effect.succeed({ ...removePlan, wasPublic: true }) },
+        });
+        expect(yield* run(repo, ["pkg", "rm", "foo", "--yes", "--json"])).toBe(0);
+        expect(yield* Testing.json).toMatchObject({ _tag: "Removed", wasPublic: true });
+        expect(yield* Testing.stderr).toEqual([
+          "[Note] any release already on npm is untouched; deprecate it there if needed",
+        ]);
+      }),
+  );
+
+  it.effect(
     "Ctrl-C at the confirmation (input ends) prints Cancelled., exits 130, deletes nothing",
     () =>
       Effect.gen(function* () {
@@ -680,6 +708,27 @@ describe("--no-input, read from the raw arguments", () => {
 });
 
 describe("colour", () => {
+  it.effect("styles a Result's text by meaning on a colour terminal", () =>
+    Effect.gen(function* () {
+      const { repo } = stub();
+      expect(yield* run(repo, ["pkg", "rm", "foo", "--yes"], { colors: true })).toBe(0);
+      expect(yield* Testing.stdout).toEqual([
+        "[\x1b[1m\x1b[32mRemoved\x1b[39m\x1b[22m] \x1b[36m@repo/foo\x1b[39m at \x1b[36mpackages/foo\x1b[39m",
+      ]);
+    }),
+  );
+
+  it.effect("with colour off, puts no escape code in a Result or its advice", () =>
+    Effect.gen(function* () {
+      const { repo } = stub();
+      expect(yield* run(repo, ["pkg", "rm", "foo", "--yes", "--no-install"])).toBe(0);
+      const output = [...(yield* Testing.stdout), ...(yield* Testing.stderr)].join("\n");
+      expect(output).toContain("[Removed]");
+      expect(output).toContain("[Next]");
+      expect(output).not.toContain("\x1b[");
+    }),
+  );
+
   it.effect("reaches stderr when stderr is a terminal, even with stdout piped", () =>
     Effect.gen(function* () {
       const { repo } = stub();
@@ -882,13 +931,16 @@ describe("an error that can't be encoded", () => {
 });
 
 describe("paths", () => {
-  it.effect("in text, render relative to the current directory", () =>
+  it.effect("in text, render relative to the Repo root, wherever the run started", () =>
     Effect.gen(function* () {
       const { repo } = stub();
       expect(yield* run(repo, ["pkg", "rm", "foo", "--dry-run"], { cwd: "/repo/packages" })).toBe(
         0,
       );
-      expect(yield* Testing.stdout).toEqual(["[Dry run] nothing written. Would:", "  remove foo"]);
+      expect(yield* Testing.stdout).toEqual([
+        "[Dry run] nothing written. Would:",
+        "  remove packages/foo",
+      ]);
     }),
   );
 
