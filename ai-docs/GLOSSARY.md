@@ -12,13 +12,13 @@ _Avoid_: dev CLI, repo CLI
 The base a command-line tool is built on: how a run starts, prints, prompts and fails, whatever its commands do.
 _Avoid_: CLI core, framework, CLI base
 
-**Exit kind**:
-Which of four reasons a run ended without success, each with one exit code: `usage` (2, the command line alone is wrong), `refused` (1, a complete command the tool declined), `failed` (3, something underneath failed: the tool tried and couldn't, where `refused` could and wouldn't) and `cancelled` (130, the person stopped it).
-_Avoid_: error category, error level
-
 **Invocation**:
 The words a person types to start the tool, such as `vpr rk`, which every suggested command begins with.
 _Avoid_: binary name, prefix
+
+**Result**:
+What a command gives back when it succeeds: printed as text for people, or as one JSON value under `--json`. A failure is never a result.
+_Avoid_: output, response
 
 **Repo**:
 The repository repokit works in: one root, its packages, and how they depend on each other.
