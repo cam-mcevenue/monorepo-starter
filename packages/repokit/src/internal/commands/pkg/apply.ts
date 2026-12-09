@@ -22,8 +22,9 @@ export const changesOf = (steps: ReadonlyArray<Plan.Step>): ReadonlyArray<Change
   );
 
 /**
- * Commit the plan, or under `--dry-run` only report it. When `--no-install`
- * left the install and format undone, says on stderr what is left to do.
+ * Commit the plan, or under `--dry-run` only report it, with the tools it
+ * would run. When the install was not allowed, says on stderr what is left to
+ * do.
  *
  * @internal
  */
@@ -33,18 +34,18 @@ export const applyPlan = Effect.fnUntraced(function* (
 ) {
   const changes = changesOf(plan.steps);
   if (options.dryRun) {
-    return { dryRun: true, changes, installed: false } satisfies PlanOutput.PlanOutcome;
+    return {
+      dryRun: true,
+      changes,
+      ...Plan.toolRuns(plan, { install: options.install }),
+    } satisfies PlanOutput.PlanOutcome;
   }
   const repo = yield* Repo.Repo;
-  const committed = yield* repo.commit(plan, { install: options.install });
-  if (!committed.formatted) {
-    yield* PlanOutput.adviseInstall;
+  const { runs, left } = yield* repo.commit(plan, { install: options.install });
+  if (left.length > 0) {
+    yield* PlanOutput.adviseLeft(left);
   }
-  return {
-    dryRun: false,
-    changes,
-    installed: committed.installed,
-  } satisfies PlanOutput.PlanOutcome;
+  return { dryRun: false, changes, runs, left } satisfies PlanOutput.PlanOutcome;
 });
 
 /**

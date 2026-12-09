@@ -5,6 +5,7 @@
 import { Console, Effect, Path, Schema } from "effect";
 import * as Style from "@camocado/clikit/Style";
 import * as Change from "../../../Change.ts";
+import * as Plan from "../../../Plan.ts";
 import * as Repo from "../../../Repo.ts";
 
 /**
@@ -15,8 +16,10 @@ import * as Repo from "../../../Repo.ts";
 export const PlanOutcome = Schema.Struct({
   dryRun: Schema.Boolean,
   changes: Schema.Array(Change.Change),
-  /** Whether `vp install` ran afterwards. */
-  installed: Schema.Boolean,
+  /** The tools run after the changes, in order; under `dryRun`, the ones that would run. */
+  runs: Schema.Array(Plan.ToolRun),
+  /** The tools left to the operator, in order, because `--no-install` skipped the install. */
+  left: Schema.Array(Plan.ToolRun),
 });
 /** @internal */
 export interface PlanOutcome extends Schema.Schema.Type<typeof PlanOutcome> {}
@@ -49,20 +52,27 @@ export const show: Effect.Effect<Show, never, Style.Style | Repo.Repo | Path.Pat
   },
 );
 
+/** The tools in order, as one phrase: `vp install, then vp fmt`. */
+const inOrder = (show: Show, tools: ReadonlyArray<Plan.ToolRun>) =>
+  tools.map((tool) => show.style.code(tool)).join(", then ");
+
 /**
- * The text for a plan's dry run: what would change, one line per change.
+ * The text for a plan's dry run: what would change, one line per change, then
+ * one line per tool that would run, or one line naming the tools it would leave.
  *
  * @internal
  */
-export const dryRunLines = (show: Show, changes: ReadonlyArray<Change.Change>) => [
+export const dryRunLines = (show: Show, result: Pick<PlanOutcome, "changes" | "runs" | "left">) => [
   `${show.tag("Dry run", "caution")} nothing written. Would:`,
-  ...changes.map(
+  ...result.changes.map(
     Change.Change.match({
       Copy: ({ from, to }) => `  copy   ${show.path(from)} -> ${show.path(to)}`,
       Remove: ({ path }) => `  ${show.style.danger("remove")} ${show.path(path)}`,
       Write: ({ path }) => `  write  ${show.path(path)}`,
     }),
   ),
+  ...result.runs.map((tool) => `  run    ${show.style.code(tool)}`),
+  ...(result.left.length > 0 ? [`  leave  ${inOrder(show, result.left)}, for you to run`] : []),
 ];
 
 /**
@@ -80,10 +90,8 @@ export const wroteLines = (show: Show, changes: ReadonlyArray<Change.Change>) =>
  *
  * @internal
  */
-export const planText = (
-  result: { readonly dryRun: boolean; readonly changes: ReadonlyArray<Change.Change> },
-  done: (show: Show) => ReadonlyArray<string>,
-) => Effect.map(show, (s) => (result.dryRun ? dryRunLines(s, result.changes) : done(s)));
+export const planText = (result: PlanOutcome, done: (show: Show) => ReadonlyArray<string>) =>
+  Effect.map(show, (s) => (result.dryRun ? dryRunLines(s, result) : done(s)));
 
 /**
  * Advice on stderr, styled by meaning: never part of the Result, in either mode.
@@ -94,13 +102,20 @@ export const advise = Effect.fnUntraced(function* (line: (show: Show) => string)
   yield* Console.error(line(yield* show));
 });
 
+/** Why the operator runs each tool. */
+const purpose: Record<Plan.ToolRun, string> = {
+  "vp install": "to relink the repo's packages",
+  "vp fmt": "to format what it wrote",
+};
+
 /**
- * What is left to do when `--no-install` skipped relinking, and with it the
- * format, which needs the relinked Repo.
+ * What is left to do when `--no-install` skipped the install, and the tools
+ * that need it: the `left` of the Result, in order.
  *
  * @internal
  */
-export const adviseInstall = advise(
-  (s) =>
-    `${s.tag("Next", "info")} run ${s.style.code("vp install")} to relink the repo's packages, then ${s.style.code("vp fmt")} to format what it wrote`,
-);
+export const adviseLeft = (left: ReadonlyArray<Plan.ToolRun>) =>
+  advise(
+    (s) =>
+      `${s.tag("Next", "info")} run ${left.map((tool) => `${s.style.code(tool)} ${purpose[tool]}`).join(", then ")}`,
+  );

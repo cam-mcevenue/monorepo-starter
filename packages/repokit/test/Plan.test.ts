@@ -805,3 +805,48 @@ layer(Path.layer)("the private scope", (it) => {
     }),
   );
 });
+
+describe("Plan.toolRuns", () => {
+  const write = Plan.Step.Write({ path: at("packages/foo/package.json"), contents: "{}" });
+  const remove = Plan.Step.Remove({ path: at("packages/foo") });
+  const plan = (steps: ReadonlyArray<Plan.Step>, relinks: boolean): Plan.Plan => ({
+    steps,
+    findings: [],
+    relinks,
+  });
+
+  it("a plan that relinks, with the install allowed, installs and then formats", () => {
+    expect(Plan.toolRuns(plan([write], true), { install: true })).toEqual({
+      runs: ["vp install", "vp fmt"],
+      left: [],
+    });
+  });
+
+  it("a plan that relinks, without the install, leaves both, in order", () => {
+    expect(Plan.toolRuns(plan([write], true), { install: false })).toEqual({
+      runs: [],
+      left: ["vp install", "vp fmt"],
+    });
+  });
+
+  it("a plan that doesn't relink only formats, whether or not an install is allowed", () => {
+    for (const install of [true, false]) {
+      expect(Plan.toolRuns(plan([write], false), { install })).toEqual({
+        runs: ["vp fmt"],
+        left: [],
+      });
+    }
+  });
+
+  it("a plan that writes nothing never formats", () => {
+    expect(Plan.toolRuns(plan([remove], true), { install: true })).toEqual({
+      runs: ["vp install"],
+      left: [],
+    });
+    expect(Plan.toolRuns(plan([remove], true), { install: false })).toEqual({
+      runs: [],
+      left: ["vp install"],
+    });
+    expect(Plan.toolRuns(plan([], false), { install: true })).toEqual({ runs: [], left: [] });
+  });
+});
