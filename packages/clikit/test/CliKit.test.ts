@@ -329,28 +329,31 @@ const json = Effect.map(stdoutLines, (lines): unknown => {
 });
 
 /**
- * Type-level: a command that asks needs `CliKit.withRunMode` on its root,
- * which provides the command tree. This one only asks, so the tree is all it
- * lacks without it. If asking stops requiring the tree, the suppression
- * becomes unused and `vpr check` fails. Never run.
+ * Type-level: a command that asks requires the command tree, and
+ * `CliKit.withRunMode` on its root provides it, so a CLI that leaves it out
+ * doesn't compile. Checked on the commands' types alone, so no Effect value
+ * is built with a service missing. If either fact stops holding, its line
+ * fails `vpr check`. Never run.
  */
 const asks = Command.make("asks", {}, () =>
   Interaction.orAsk(Option.none(), { message: "Name?", flag: "<name>" }),
 );
-/** `effect`, accepted only when it needs no services. */
-const needsNothing = <A, E>(effect: Effect.Effect<A, E>) => effect;
-export const runModeTypes = () => {
-  const services = Layer.provideMerge(CliKit.layer({ invocation: "asks" }), platform([], {}));
-  const run = <R>(command: Command.Command<"asks", {}, {}, CliKitError.MissingInput, R>) =>
-    Command.run(command, { version: "1.2.3" }).pipe(Effect.provide(services));
-  return [
-    needsNothing(run(asks.pipe(CliKit.withRunMode))),
-    /* oxlint-disable effecttsgo/missing-effect-context -- the missing service is what this checks */
-    // @ts-expect-error the root command lacks CliKit.withRunMode, so the command tree is missing
-    needsNothing(run(asks)),
-    /* oxlint-enable effecttsgo/missing-effect-context */
-  ];
-};
+/** The services a command's handler needs. */
+type Needs<C> =
+  C extends Command.Command<infer _Name, infer _Input, infer _Context, infer _E, infer R>
+    ? R
+    : never;
+/** Whether a command needs `S`. */
+type NeedsService<C, S> = [S] extends [Needs<C>] ? true : false;
+export const runModeTypes: [
+  asking: NeedsService<typeof asks, Interaction.CommandTree>,
+  withRunMode: NeedsService<
+    ReturnType<
+      typeof CliKit.withRunMode<"asks", {}, {}, CliKitError.MissingInput, Needs<typeof asks>>
+    >,
+    Interaction.CommandTree
+  >,
+] = [true, false];
 
 describe("a result", () => {
   it.effect("prints as text on stdout, exiting 0", () =>
