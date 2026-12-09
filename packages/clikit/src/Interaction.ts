@@ -1,5 +1,5 @@
 import { Context, Effect, FileSystem, Layer, Option, Path, Terminal } from "effect";
-import { Prompt, TerminalCapabilities } from "effect/cli";
+import { type Command, Prompt, TerminalCapabilities } from "effect/cli";
 import * as CliKitError from "./CliKitError.ts";
 
 /**
@@ -10,11 +10,23 @@ import * as CliKitError from "./CliKitError.ts";
  * question with `MissingInput`, naming the flag that answers it and the whole
  * command to run instead.
  *
+ * Asking needs the CLI's `CommandTree`, which `CliKit.withRunMode` provides:
+ * a command that asks doesn't compile until the root command has it.
+ *
  * Every question names the one flag or argument that answers it, as `--tag`
  * or `<name>`. Mark the parameters a command may ask for with
  * `CliKit.prompted`, so a refusal names every one still missing. A quit at a
  * prompt (Ctrl-C, or the end of input) interrupts the run, which exits 130.
  */
+
+/**
+ * The root command, with the run mode's flags, as `CliKit.withRunMode` gives
+ * it to every handler. Effect hands a handler only its own input; the command
+ * to run instead is read from the whole tree.
+ */
+export class CommandTree extends Context.Service<CommandTree, Command.Command.Any>()(
+  "@camocado/clikit/Interaction/CommandTree",
+) {}
 
 /** How a question is asked, whatever its prompt. */
 export interface Asking<R = never> {
@@ -31,7 +43,7 @@ export interface Service {
   readonly ask: <A, R = never>(
     prompt: Prompt.Prompt<A>,
     asking: Asking<R>,
-  ) => Effect.Effect<A, CliKitError.MissingInput, R>;
+  ) => Effect.Effect<A, CliKitError.MissingInput, R | CommandTree>;
 }
 
 export class Interaction extends Context.Service<Interaction, Service>()(
@@ -62,10 +74,11 @@ const interactive = Layer.effect(
 
 /**
  * Every question fails with `MissingInput`, with `commandToRun` building the
- * command to run instead from the flag the question names. `undefined` from
- * it means the command asked for a parameter it doesn't have: a bug.
+ * command to run instead from the tree and the flag the question names.
+ * `undefined` from it means the command asked for a parameter it doesn't
+ * have: a bug.
  */
-const nonInteractive = (commandToRun: (flag: string) => Effect.Effect<string | undefined>) =>
+const nonInteractive = (commandToRun: CommandToRun) =>
   Layer.succeed(
     Interaction,
     Interaction.of({
@@ -73,7 +86,7 @@ const nonInteractive = (commandToRun: (flag: string) => Effect.Effect<string | u
         _prompt: Prompt.Prompt<A>,
         asking: Asking<R>,
       ) {
-        const usage = yield* commandToRun(asking.flag);
+        const usage = commandToRun(yield* CommandTree, asking.flag);
         if (usage === undefined) {
           return yield* Effect.die(new Error(`asked for ${asking.flag}, which the command lacks`));
         }
@@ -92,9 +105,12 @@ const nonInteractive = (commandToRun: (flag: string) => Effect.Effect<string | u
  * only chooses the output: a program reading stdout means stdout isn't a
  * terminal, so it never sees a prompt.
  */
+/** The command to run instead of answering the question `flag` names, built from `root`. */
+export type CommandToRun = (root: Command.Command.Any, flag: string) => string | undefined;
+
 export const layer = (options: {
   readonly noInput: boolean;
-  readonly commandToRun: (flag: string) => Effect.Effect<string | undefined>;
+  readonly commandToRun: CommandToRun;
 }) =>
   Layer.unwrap(
     Effect.gen(function* () {

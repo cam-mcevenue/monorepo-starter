@@ -140,7 +140,7 @@ const pathsFrom = (cwd: string) =>
  * repo reads nothing else from it.
  */
 const repoOnDisk = FileSystem.layerNoop({
-  exists: (file) => Effect.succeed(file === `${root}/${RepoError.ROOT_MARKER}`),
+  exists: (file) => Effect.succeed(file === `${root}/${Repo.ROOT_MARKER}`),
   realPath: (file) => Effect.succeed(file),
 });
 
@@ -174,10 +174,10 @@ const runIn = <E, RIn extends FileSystem.FileSystem | Path.Path | CliKit.Root = 
   args: ReadonlyArray<string>,
   machine: Machine = {},
 ) =>
-  Command.run(rk.pipe(Command.provide(layer), CliKit.withGlobalFlags), { version: "0.0.0" }).pipe(
+  Command.run(rk.pipe(Command.provide(layer), CliKit.withRunMode), { version: "0.0.0" }).pipe(
     Effect.provide(
       Layer.provideMerge(
-        CliKit.layer({ invocation: "vpr rk", rootMarker: RepoError.ROOT_MARKER }),
+        CliKit.layer({ invocation: "vpr rk", rootMarker: Repo.ROOT_MARKER }),
         platform(args, machine),
       ),
     ),
@@ -807,7 +807,7 @@ describe("a repo that can't be loaded", () => {
     Effect.gen(function* () {
       const failing = Layer.effect(
         Repo.Repo,
-        Effect.fail(new RepoError.NoRepoRoot({ start: "/nowhere" })),
+        Effect.fail(new RepoError.NoRepoRoot({ marker: Repo.ROOT_MARKER, start: "/nowhere" })),
       );
       expect(yield* runIn(failing, ["pkg", "sync", "--json"])).toBe(1);
       expect(yield* stdoutLines).toEqual([]);

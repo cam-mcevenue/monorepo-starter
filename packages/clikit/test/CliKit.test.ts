@@ -28,13 +28,14 @@ import {
 } from "effect/cli";
 import { TestConsole } from "effect/testing";
 import * as CliKit from "@camocado/clikit/CliKit";
+import * as CliKitError from "@camocado/clikit/CliKitError";
 import * as Interaction from "@camocado/clikit/Interaction";
 import * as Output from "@camocado/clikit/Output";
 import * as Style from "@camocado/clikit/Style";
 
 /**
  * Seam A: CliKit's contract, through Effect's own `Command.run` with
- * `CliKit.withGlobalFlags` and `CliKit.layer`, over a toy command tree that
+ * `CliKit.withRunMode` and `CliKit.layer`, over a toy command tree that
  * exists only here. Each leaf returns a result or fails one way.
  */
 
@@ -296,7 +297,7 @@ const runCli = <Name extends string, Input, ContextInput, E, R>(options: {
   readonly rootMarker?: string;
   readonly machine?: Machine;
 }) =>
-  Command.run(CliKit.withGlobalFlags(options.command), { version: "1.2.3" }).pipe(
+  Command.run(CliKit.withRunMode(options.command), { version: "1.2.3" }).pipe(
     Effect.provide(
       Layer.provideMerge(
         options.rootMarker === undefined
@@ -326,6 +327,30 @@ const json = Effect.map(stdoutLines, (lines): unknown => {
   expect(lines).toHaveLength(1);
   return JSON.parse(lines[0] ?? "");
 });
+
+/**
+ * Type-level: a command that asks needs `CliKit.withRunMode` on its root,
+ * which provides the command tree. This one only asks, so the tree is all it
+ * lacks without it. If asking stops requiring the tree, the suppression
+ * becomes unused and `vpr check` fails. Never run.
+ */
+const asks = Command.make("asks", {}, () =>
+  Interaction.orAsk(Option.none(), { message: "Name?", flag: "<name>" }),
+);
+/** `effect`, accepted only when it needs no services. */
+const needsNothing = <A, E>(effect: Effect.Effect<A, E>) => effect;
+export const runModeTypes = () => {
+  const services = Layer.provideMerge(CliKit.layer({ invocation: "asks" }), platform([], {}));
+  const run = <R>(command: Command.Command<"asks", {}, {}, CliKitError.MissingInput, R>) =>
+    Command.run(command, { version: "1.2.3" }).pipe(Effect.provide(services));
+  return [
+    needsNothing(run(asks.pipe(CliKit.withRunMode))),
+    /* oxlint-disable effecttsgo/missing-effect-context -- the missing service is what this checks */
+    // @ts-expect-error the root command lacks CliKit.withRunMode, so the command tree is missing
+    needsNothing(run(asks)),
+    /* oxlint-enable effecttsgo/missing-effect-context */
+  ];
+};
 
 describe("a result", () => {
   it.effect("prints as text on stdout, exiting 0", () =>
@@ -644,8 +669,15 @@ describe("--version", () => {
 });
 
 describe("the invocation", () => {
-  /** A tool with a command that names the invocation. */
+  /**
+   * A tool whose examples are written from the command path, and a command
+   * that names the invocation.
+   */
   const tool = Command.make("tool").pipe(
+    Command.withExamples(({ commandPath }) => [
+      { command: `${commandPath.join(" ")} where`, description: "Where to run it from" },
+      { command: "toolish where", description: "Starts with another word" },
+    ]),
     Command.withSubcommands([
       Command.make("where", {}, () =>
         Effect.gen(function* () {
@@ -663,6 +695,16 @@ describe("the invocation", () => {
     Effect.gen(function* () {
       expect(yield* runCli({ command: tool, args: ["where"], invocation: "npx tool" })).toBe(0);
       expect(yield* stdoutLines).toEqual(["npx tool"]);
+    }),
+  );
+
+  it.effect("starts each help example written from the command path", () =>
+    Effect.gen(function* () {
+      expect(yield* runCli({ command: tool, args: ["--help"], invocation: "npx tool" })).toBe(0);
+      const help = yield* stdout;
+      expect(help).toContain("npx tool where");
+      expect(help).toContain("toolish where");
+      expect(help).not.toContain("npx toolish");
     }),
   );
 });

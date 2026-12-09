@@ -309,6 +309,13 @@ export const make = Effect.fnUntraced(function* (given: string) {
 export const layerAt = (root: string) => Layer.effect(Repo, make(root));
 
 /**
+ * The file that marks a repo root, and so what a Repo is: a pnpm workspace,
+ * which `pnpm ls` reads its members from. repokit is for monorepos only.
+ * CliKit's `Root` is found from it, and `layer` checks the root holds it.
+ */
+export const ROOT_MARKER = "pnpm-workspace.yaml";
+
+/**
  * The repo containing the current directory, at CliKit's `Root`: the nearest
  * directory above holding the root marker, so a command works from any
  * directory in the repo. Outside a repo, `Root` falls back to the current
@@ -320,9 +327,9 @@ export const layer = Layer.unwrap(
     const path = yield* Path.Path;
     const start = path.resolve();
     const root = yield* CliKit.Root;
-    const marker = path.join(root, RepoError.ROOT_MARKER);
+    const marker = path.join(root, ROOT_MARKER);
     if (!(yield* fs.exists(marker).pipe(RepoError.fileSystemFailed("stat", marker)))) {
-      return yield* new RepoError.NoRepoRoot({ start });
+      return yield* new RepoError.NoRepoRoot({ marker: ROOT_MARKER, start });
     }
     return layerAt(root);
   }),

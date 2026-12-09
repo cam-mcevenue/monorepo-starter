@@ -10,9 +10,6 @@ import * as Settings from "./Settings.ts";
  * under its `ERROR` heading. All exit 1, Effect's default.
  */
 
-/** The file that marks the repo root: CliKit's `Root` is found from it, and `NoRepoRoot` names it. */
-export const ROOT_MARKER = "pnpm-workspace.yaml";
-
 /** Shown wherever a name is rejected, at the prompt as well as after it. */
 export const nameHint = "use lowercase kebab-case, e.g. my-package";
 
@@ -47,11 +44,13 @@ export class InvalidScope extends Schema.TaggedError<
 export class NoRepoRoot extends Schema.TaggedError<NoRepoRoot, { readonly brand: unique symbol }>()(
   "NoRepoRoot",
   {
+    /** The file that marks a repo root. */
+    marker: Schema.String,
     start: Schema.String,
   },
 ) {
   override get message() {
-    return `Could not find ${ROOT_MARKER} in ${this.start} or any parent directory`;
+    return `Could not find ${this.marker} in ${this.start} or any parent directory`;
   }
   override get [CliError.userMessage]() {
     return this.message;

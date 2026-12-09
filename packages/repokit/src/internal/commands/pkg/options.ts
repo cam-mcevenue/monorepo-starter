@@ -1,6 +1,5 @@
 import { Argument, Command, Flag } from "effect/cli";
 import * as CliKit from "@camocado/clikit/CliKit";
-import { INVOCATION } from "../../invocation.ts";
 
 /** The arguments and flags the `pkg` commands share, and their examples. */
 
@@ -31,13 +30,13 @@ export const publicScopeFlag = Flag.String("public-scope").pipe(
   Flag.optional,
 );
 
-/** Examples from the command path, starting with the invocation in place of the root's name. */
+/** Examples from the command path; CliKit prints them starting with the invocation. */
 export const examples = (
   list: ReadonlyArray<{ readonly args: string; readonly description: string }>,
 ) =>
   Command.withExamples(({ commandPath }) =>
     list.map(({ args, description }) => ({
-      command: [INVOCATION, ...commandPath.slice(1), args].filter((part) => part !== "").join(" "),
+      command: [...commandPath, args].filter((part) => part !== "").join(" "),
       description,
     })),
   );

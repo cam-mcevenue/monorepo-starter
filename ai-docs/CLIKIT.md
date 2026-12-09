@@ -23,15 +23,15 @@ repokit reads a Repo's settings from the `"repokit"` block of the root `package.
 A CLI starts with Effect's own `Command.run`, run by `NodeRuntime.runMain`. CliKit adds a step on the root command and a layer:
 
 ```ts
-Command.run(cli.pipe(Command.provide(appLayer), CliKit.withGlobalFlags), { version }).pipe(
+Command.run(cli.pipe(Command.provide(appLayer), CliKit.withRunMode), { version }).pipe(
   Effect.provide(CliKit.layer({ invocation: "vpr rk", rootMarker: "pnpm-workspace.yaml" })),
   NodeRuntime.runMain,
 );
 ```
 
-- **`CliKit.withGlobalFlags`** goes last on the root command. It adds `--json` and `--no-input`, so Effect's parser accepts them and its help lists them, and it hands the root command to every handler: Effect gives a handler only its own input, and `Interaction` needs the whole tree to build a command to run.
+- **`CliKit.withRunMode`** goes last on the root command. It adds the run mode's flags, `--json` and `--no-input`, so Effect's parser accepts them and its help lists them. It also provides the root command to every handler as `Interaction.CommandTree`: Effect gives a handler only its own input, and a question needs the whole tree to build a command to run. `Interaction.ask` requires `CommandTree` in its type, so a CLI whose commands ask doesn't compile without `withRunMode`.
 - **The CLI's own services** go on the root command with Effect's `Command.provide`, once: it reaches every subcommand. A failure building them then happens inside the handler, where Effect prints it like any other. Provided around `Command.run` instead, a failure such as repokit's `NoRepoRoot` would be reported as an unexpected failure.
-- **`CliKit.layer`** provides `Interaction`, `Style`, the `Invocation`, and Effect's built-in flags limited to `--help`, `--version` and `--completions`. Not `--wizard`, which asks for every flag before the handler runs, a second way to prompt (ADR-0001), and not `--log-level`. It reads the arguments from `Stdio`, as `Command.run` does, to see `--no-input`. With a `rootMarker` it also provides `Root` and Effect's `Formatter` (see [Paths](#paths)).
+- **`CliKit.layer`** provides `Interaction`, `Style`, the `Invocation`, Effect's `Formatter` (see [Output](#output)), and Effect's built-in flags limited to `--help`, `--version` and `--completions`. Not `--wizard`, which asks for every flag before the handler runs, a second way to prompt (ADR-0001), and not `--log-level`. It reads the arguments from `Stdio`, as `Command.run` does, to see `--no-input`. With a `rootMarker` it also provides `Root` (see [Paths](#paths)).
 
 ## Errors
 
@@ -62,7 +62,7 @@ class AlreadyExists extends Schema.TaggedError<AlreadyExists, { readonly brand: 
 - stdout carries only the Result. Advice, such as "run `vp install`", is the command's own, printed with `Console.error` in both modes.
 - Result text is styled by meaning through the `Style` service: `code`, `label`, `success`, `caution`, `info`, `danger`. CliKit builds it once from Effect's `TerminalCapabilities.canColor`; with colour off each function returns its input, so no escape code reaches a pipe, a file or JSON. Errors don't use it: their messages are plain text, which Effect's formatter escapes.
 - Every command CliKit suggests starts with the **invocation**, given once to `CliKit.layer` (`vpr rk` here): the command to run in `MissingInput`. A command that suggests a command of its own reads it from the `CliKit.Invocation` service, as `pkg sync` does for the command that repairs what it found. A message built in an error's `message` getter can't read a service, so the command reads it when it raises the error and stores the suggested command as one of the error's fields.
-- Help is Effect's, so its examples print as the CLI writes them. repokit writes its examples starting with its invocation, so each runs as printed.
+- **Help examples**: a CLI writes them from the command path (`${commandPath.join(" ")} …`), and CliKit's `Formatter`, Effect's default with `formatHelpDoc` changed, prints each one starting with the invocation in place of the root command's name, so it runs as printed. An example that starts with anything else prints as written. The invocation is given once, at the CLI's entry point.
 
 ## Paths
 
@@ -70,9 +70,9 @@ A CLI that works on files shows paths relative to a root it knows, as its toolch
 
 - **`rootMarker`** names the file that marks the root. Its type suggests `package.json`, `pnpm-workspace.yaml`, `tsconfig.json`, `vite.config.ts` and `.git`, and accepts any string. There is no default.
 - **`CliKit.Root`**, provided only with a `rootMarker`, is the nearest directory at or above the current one holding it, as a real path; when none holds it, the directory the CLI was run in.
-- **Errors**: CliKit's `Formatter`, Effect's default with only `formatError` changed, strips the root from the messages Effect prints. Errors keep absolute paths in their fields, since a message getter can't read a service. A path outside the root stays absolute, and CliKit's own errors print as given: their message is a command to run.
+- **Errors**: CliKit's `Formatter`, with `formatError` changed, strips the root from the messages Effect prints. Errors keep absolute paths in their fields, since a message getter can't read a service. A path outside the root stays absolute, and CliKit's own errors print as given: their message is a command to run.
 - **Results**: text is the command's own, and reads `Root` to show paths relative to it; repokit's reads the Repo root, the same directory. JSON keeps every path absolute.
-- **repokit** gives `rootMarker: "pnpm-workspace.yaml"`. repokit is for monorepos only: `Repo.layer` loads from `Root` and fails with `NoRepoRoot` when it holds no `pnpm-workspace.yaml`, so outside a Repo every command fails, a bare group included.
+- **repokit** gives `rootMarker: Repo.ROOT_MARKER`, `pnpm-workspace.yaml`. repokit is for monorepos only: `Repo.layer` loads from `Root` and fails with `NoRepoRoot` when it holds no `pnpm-workspace.yaml`, so outside a Repo every command fails, a bare group included.
 
 ## Prompting
 
@@ -90,4 +90,4 @@ Groups are plain `Command.withSubcommands`, and help is Effect's, unchanged. A g
 
 ## Tests for a CLI
 
-Tests run the CLI in-process the way it starts: `Command.run` with `CliKit.withGlobalFlags` and `CliKit.layer`, the arguments given through `Stdio.layerTest`, the terminal described with a `TerminalCapabilities` layer, and output read from Effect's `TestConsole`, which `@effect/vitest`'s `it.effect` provides. The exit code is the one `Runtime.defaultTeardown` gives for the run's `Exit`. See `packages/clikit/test/CliKit.test.ts` and `packages/repokit/test/commands.test.ts`.
+Tests run the CLI in-process the way it starts: `Command.run` with `CliKit.withRunMode` and `CliKit.layer`, the arguments given through `Stdio.layerTest`, the terminal described with a `TerminalCapabilities` layer, and output read from Effect's `TestConsole`, which `@effect/vitest`'s `it.effect` provides. The exit code is the one `Runtime.defaultTeardown` gives for the run's `Exit`. See `packages/clikit/test/CliKit.test.ts` and `packages/repokit/test/commands.test.ts`.

@@ -1,4 +1,4 @@
-import { Context, Effect, Layer, Option, Stdio } from "effect";
+import { Context, Effect, Layer, Stdio } from "effect";
 import { Command, Param } from "effect/cli";
 import * as BuiltIns from "./internal/built-ins.ts";
 import * as CommandToRun from "./internal/command-to-run.ts";
@@ -13,7 +13,7 @@ import * as Style from "./Style.ts";
  * starts like this:
  *
  * ```ts
- * Command.run(cli.pipe(Command.provide(appLayer), CliKit.withGlobalFlags), { version }).pipe(
+ * Command.run(cli.pipe(Command.provide(appLayer), CliKit.withRunMode), { version }).pipe(
  *   Effect.provide(CliKit.layer({ invocation: "vpr rk", rootMarker: "pnpm-workspace.yaml" })),
  * )
  * ```
@@ -64,15 +64,17 @@ export const prompted = <Kind extends Param.ParamKind, A>(
 ): Param.Param<Kind, A> => Param.annotate(self, CommandToRun.Prompted, true);
 
 /**
- * The root command with `--json` and `--no-input`, which Effect's help then
- * lists, and itself handed to every handler, so `Interaction` can build the
- * command to run from it. Apply it last, on the root command.
+ * The run mode on the root command: `--json` and `--no-input`, which Effect's
+ * parser then accepts and its help lists, and the root command itself as
+ * `Interaction.CommandTree`, which a question needs to build the command to
+ * run instead. Apply it last, on the root command: a command that asks
+ * doesn't compile without it.
  */
-export const withGlobalFlags = <Name extends string, Input, ContextInput, E, R>(
+export const withRunMode = <Name extends string, Input, ContextInput, E, R>(
   self: Command.Command<Name, Input, ContextInput, E, R>,
 ) => {
   const root = self.pipe(Command.withGlobalFlags(RunMode.settings));
-  return root.pipe(Command.provideSync(CommandToRun.Tree, root));
+  return root.pipe(Command.provideSync(Interaction.CommandTree, root));
 };
 
 /** The services every CliKit CLI has, whatever its root. */
@@ -86,40 +88,42 @@ const base = (options: { readonly invocation: string }) =>
         Style.layer,
         Interaction.layer({
           noInput: RunMode.noInput(args),
-          commandToRun: (asked) =>
-            Effect.flatMap(Effect.serviceOption(CommandToRun.Tree), (root) =>
-              Option.isNone(root)
-                ? Effect.die(
-                    new Error(
-                      "the root command lacks CliKit.withGlobalFlags, which hands Interaction the command tree",
-                    ),
-                  )
-                : Effect.succeed(
-                    CommandToRun.toRun({
-                      invocation: options.invocation,
-                      root: root.value,
-                      builtIns: BuiltIns.flags,
-                      args,
-                      asked,
-                    }),
-                  ),
-            ),
+          commandToRun: (root, asked) =>
+            CommandToRun.toRun({
+              invocation: options.invocation,
+              root,
+              builtIns: BuiltIns.flags,
+              args,
+              asked,
+            }),
         }),
       );
     }),
   );
 
 /** `Root` from `marker`, and Effect's formatter showing error paths relative to it. */
-const rooted = (marker: RootMarker) =>
+const rooted = (options: { readonly invocation: string; readonly rootMarker: RootMarker }) =>
   Layer.unwrap(
-    Effect.map(RootSearch.find(marker), (root) =>
-      Layer.merge(Layer.succeed(Root, root), Formatter.layer(root)),
+    Effect.map(RootSearch.find(options.rootMarker), (root) =>
+      Layer.merge(
+        Layer.succeed(Root, root),
+        Formatter.layer({ invocation: options.invocation, root }),
+      ),
     ),
   );
 
+/** A CLI that leaves paths alone. */
+const withoutRoot = (options: { readonly invocation: string }) =>
+  Layer.merge(base(options), Formatter.layer(options));
+
+/** A CLI that shows paths relative to the root `rootMarker` finds. */
+const withRoot = (options: { readonly invocation: string; readonly rootMarker: RootMarker }) =>
+  Layer.merge(base(options), rooted(options));
+
 /**
- * CliKit's services, for a root command with `withGlobalFlags`:
- * `Interaction`, `Style`, the `Invocation`, and Effect's
+ * CliKit's services, for a root command with `withRunMode`:
+ * `Interaction`, `Style`, the `Invocation`, Effect's formatter starting help
+ * examples with the invocation, and Effect's
  * built-in flags limited to `--help`, `--version` and `--completions`. It
  * reads the arguments from `Stdio`, as `Command.run` does, to see
  * `--no-input`.
@@ -129,17 +133,13 @@ const rooted = (marker: RootMarker) =>
  * and Effect's formatter showing error paths relative to it. Without one,
  * CliKit leaves paths alone: many CLIs don't work on files.
  */
-export function layer(options: { readonly invocation: string }): ReturnType<typeof base>;
+export function layer(options: { readonly invocation: string }): ReturnType<typeof withoutRoot>;
 export function layer(options: {
   readonly invocation: string;
   readonly rootMarker: RootMarker;
-}): Layer.Layer<
-  Layer.Success<ReturnType<typeof base>> | Root,
-  Layer.Error<ReturnType<typeof base>>,
-  Layer.Services<ReturnType<typeof base>> | Layer.Services<ReturnType<typeof rooted>>
->;
+}): ReturnType<typeof withRoot>;
 export function layer(options: { readonly invocation: string; readonly rootMarker?: RootMarker }) {
   return options.rootMarker === undefined
-    ? base(options)
-    : Layer.merge(base(options), rooted(options.rootMarker));
+    ? withoutRoot(options)
+    : withRoot({ ...options, rootMarker: options.rootMarker });
 }

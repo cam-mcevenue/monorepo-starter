@@ -15,13 +15,6 @@ import * as Arguments from "./arguments.ts";
 export const Prompted = Context.Service<never, true>("@camocado/clikit/CliKit/Prompted");
 
 /**
- * The root command, with its global flags, as `CliKit.withGlobalFlags` gives
- * it to every handler: Effect hands a handler its own input, never the tree,
- * which the command to run is read from.
- */
-export const Tree = Context.Service<never, Command.Command.Any>("@camocado/clikit/CliKit/Tree");
-
-/**
  * The invocation in place of the root command's name, the rest of the command
  * path, then the arguments as
  * given without the path's words, so `--json` and `--no-input` carry over

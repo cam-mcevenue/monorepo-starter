@@ -16,7 +16,7 @@ const errorClasses = Object.entries(RepoError).flatMap(([name, value]) =>
 const samples: Record<string, Error> = {
   InvalidName: new RepoError.InvalidName({ input: "Bad_Name" }),
   InvalidScope: new RepoError.InvalidScope({ input: "Bad" }),
-  NoRepoRoot: new RepoError.NoRepoRoot({ start: "/tmp" }),
+  NoRepoRoot: new RepoError.NoRepoRoot({ marker: "pnpm-workspace.yaml", start: "/tmp" }),
   UnknownTemplate: new RepoError.UnknownTemplate({
     template: "nope",
     available: ["pkg-effect"],
