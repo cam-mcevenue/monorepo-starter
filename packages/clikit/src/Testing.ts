@@ -97,6 +97,7 @@ export const exitCode = <E>(
     Effect.provide(platform(machine)),
     Effect.exit,
     Effect.map((exit) => {
+      // `defaultTeardown` hands the code to its callback synchronously.
       let code = 0;
       Runtime.defaultTeardown(exit, (exitCode) => (code = exitCode));
       return code;
