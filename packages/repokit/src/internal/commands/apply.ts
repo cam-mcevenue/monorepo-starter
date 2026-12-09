@@ -1,11 +1,11 @@
 import { Effect, Path, Schema } from "effect";
-import * as Plan from "../../../Plan.ts";
-import * as RepoError from "../../../RepoError.ts";
-import * as Repo from "../../../Repo.ts";
-import type * as Change from "../../../Change.ts";
+import * as Plan from "../../Plan.ts";
+import * as RepoError from "../../RepoError.ts";
+import * as Repo from "../../Repo.ts";
+import type * as Change from "../../Change.ts";
 import * as PlanOutput from "./plan-output.ts";
 import type * as Options from "./options.ts";
-import * as Packages from "../../packages.ts";
+import * as Packages from "../packages.ts";
 
 /**
  * A plan's steps as a result reports them: file contents left out.

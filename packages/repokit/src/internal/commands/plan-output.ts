@@ -1,12 +1,12 @@
 /**
- * How the `pkg` commands show what they did: the Result's shape, its text,
+ * How the commands that apply a plan show what they did: the Result's shape, its text,
  * and the advice `Output.command` prints after it.
  */
 import { Effect, Function, Path, Schema } from "effect";
 import * as Style from "@camocado/clikit/Style";
-import * as Change from "../../../Change.ts";
-import * as Plan from "../../../Plan.ts";
-import * as Repo from "../../../Repo.ts";
+import * as Change from "../../Change.ts";
+import * as Plan from "../../Plan.ts";
+import * as Repo from "../../Repo.ts";
 
 /**
  * What every command that applies a plan reports.

@@ -406,6 +406,52 @@ layer(NodeServices.layer)("Repo", (it) => {
     );
   });
 
+  describe("planAddDependency, planRemoveDependency and commit", () => {
+    it.effect("writes the entry and the reference, then takes both out again", () =>
+      inRepo(
+        {
+          "pnpm-workspace.yaml": "packages:\n  - apps/*\n  - packages/*\n",
+          "packages/a/package.json": { name: "@acme/a" },
+          "packages/b/package.json": { name: "@acme/b" },
+          "apps/web/package.json": { name: "@repo/web", private: true },
+        },
+        (repo, root) =>
+          Effect.gen(function* () {
+            expect(yield* repo.dependencyTargets).toEqual(["@acme/a", "@acme/b", "@repo/web"]);
+            expect(
+              yield* repo.addableDependencies({ target: "@acme/a", field: "dependencies" }),
+            ).toEqual(["@acme/b"]);
+
+            const added = yield* repo.planAddDependency({
+              target: "@acme/a",
+              dependency: "@acme/b",
+              field: "dependencies",
+            });
+            yield* repo.commit(added, { install: false });
+            expect(JSON.parse(yield* read(root, "packages/a/package.json")).dependencies).toEqual({
+              "@acme/b": "workspace:*",
+            });
+            expect(yield* read(root, "packages/a/tsconfig.build.json")).toContain(
+              "../b/tsconfig.build.json",
+            );
+            expect(yield* repo.repoDependenciesOf("@acme/a")).toEqual(["@acme/b"]);
+
+            const removed = yield* repo.planRemoveDependency({
+              target: "@acme/a",
+              dependency: "@acme/b",
+            });
+            yield* repo.commit(removed, { install: false });
+            expect(JSON.parse(yield* read(root, "packages/a/package.json"))).not.toHaveProperty(
+              "dependencies",
+            );
+            expect(yield* read(root, "packages/a/tsconfig.build.json")).not.toContain(
+              "../b/tsconfig.build.json",
+            );
+          }),
+      ),
+    );
+  });
+
   describe("removablePackages and privatePackages", () => {
     it.effect("offer packages/<name> members; rm never offers a protected one", () =>
       Effect.gen(function* () {

@@ -5,9 +5,9 @@ import * as Repo from "../../../Repo.ts";
 import * as Output from "@camocado/clikit/Output";
 import * as Interaction from "@camocado/clikit/Interaction";
 import * as Prompt from "./prompt.ts";
-import * as PlanOutput from "./plan-output.ts";
-import * as Apply from "./apply.ts";
-import * as Options from "./options.ts";
+import * as PlanOutput from "../plan-output.ts";
+import * as Apply from "../apply.ts";
+import * as Options from "../options.ts";
 
 /** @internal */
 export const MakePublicResult = Schema.Union([

@@ -72,6 +72,33 @@ const createPlan: Plan.CreatePlan = {
   packagePath: "/repo/packages/widget",
 };
 
+/** What `dep add` plans by default: `@acme/b` added to `@acme/a`, both public. */
+const addDependencyPlan = (
+  input: Omit<Plan.AddDependencyInput, "snapshot">,
+): Plan.AddDependencyPlan => ({
+  steps: [Plan.Step.Update({ path: "/repo/packages/a/package.json", contents: "{}" })],
+  findings: [],
+  relinks: true,
+  target: { packageName: input.target, packagePath: "/repo/packages/a" },
+  targetVisibility: "public",
+  dependency: input.dependency,
+  dependencyVisibility: "public",
+  change: Plan.DependencyChange.cases.Added.make({ field: input.field }),
+});
+
+/** What `dep rm` plans by default: `@acme/b` removed from `@acme/a`'s dependencies. */
+const removeDependencyPlan = (
+  input: Omit<Plan.RemoveDependencyInput, "snapshot">,
+): Plan.DependencyPlan => ({
+  steps: [Plan.Step.Update({ path: "/repo/packages/a/package.json", contents: "{}" })],
+  findings: [],
+  relinks: true,
+  target: { packageName: input.target, packagePath: "/repo/packages/a" },
+  targetVisibility: "public",
+  dependency: input.dependency,
+  change: Plan.DependencyChange.cases.Removed.make({ fields: ["dependencies"] }),
+});
+
 /** A plan the stub Repo committed, and whether it was allowed to install. */
 interface Commit {
   readonly plan: Plan.Plan;
@@ -92,6 +119,10 @@ const stub = Effect.fnUntraced(function* (
   const commits = yield* Ref.make<ReadonlyArray<Commit>>([]);
   /** The scope each `planCreate` call was given. */
   const scopes = yield* Ref.make<ReadonlyArray<string | undefined>>([]);
+  /** The input each `planAddDependency` call was given. */
+  const dependencyInputs = yield* Ref.make<
+    ReadonlyArray<Omit<Plan.AddDependencyInput, "snapshot">>
+  >([]);
   const unused = Effect.die("not used by this test");
   const repo = Repo.Repo.of({
     root,
@@ -107,13 +138,26 @@ const stub = Effect.fnUntraced(function* (
       Ref.update(scopes, (all) => [...all, scope]).pipe(Effect.as(createPlan)),
     planMakePublic: () => unused,
     planRemove: () => Effect.succeed(removePlan),
+    dependencyTargets: Effect.succeed(["@acme/a", "@acme/b"]),
+    addableDependencies: () => Effect.succeed(["@acme/b"]),
+    repoDependenciesOf: () => Effect.succeed(["@acme/b"]),
+    planAddDependency: (input) =>
+      Ref.update(dependencyInputs, (all) => [...all, input]).pipe(
+        Effect.as(addDependencyPlan(input)),
+      ),
+    planRemoveDependency: (input) => Effect.succeed(removeDependencyPlan(input)),
     commit: (plan, { install }) =>
       Ref.update(commits, (all) => [...all, { plan, install }]).pipe(
         Effect.as({ written: [], ...Plan.toolRuns(plan, { install }) }),
       ),
     ...options.overrides,
   });
-  return { commits: Ref.get(commits), scopes: Ref.get(scopes), repo };
+  return {
+    commits: Ref.get(commits),
+    scopes: Ref.get(scopes),
+    dependencyInputs: Ref.get(dependencyInputs),
+    repo,
+  };
 });
 
 /** What a run sees of the machine. stdin is not a terminal unless a test says so. */
@@ -968,6 +1012,240 @@ describe("pkg sync", () => {
       });
       expect(yield* run(repo, ["pkg", "sync", "--check", "--json"])).toBe(0);
       expect(yield* json).toEqual({ dryRun: true, changes: [], runs: [], userRuns: [] });
+    }),
+  );
+});
+
+describe("dep add", () => {
+  it.effect("lists it in dependencies, commits with the install, and says what it added", () =>
+    Effect.gen(function* () {
+      const { commits, dependencyInputs, repo } = yield* stub();
+      expect(yield* run(repo, ["dep", "add", "@acme/a", "@acme/b"])).toBe(0);
+      expect(yield* dependencyInputs).toEqual([
+        { target: "@acme/a", dependency: "@acme/b", field: "dependencies" },
+      ]);
+      expect((yield* commits).map((commit) => commit.install)).toEqual([true]);
+      expect(yield* stdoutLines).toEqual(["[Added] @acme/b to dependencies of @acme/a"]);
+    }),
+  );
+
+  it.effect("--dev and --peer choose the field; both together are refused before planning", () =>
+    Effect.gen(function* () {
+      const { dependencyInputs, repo } = yield* stub();
+      expect(yield* run(repo, ["dep", "add", "@acme/a", "@acme/b", "--dev"])).toBe(0);
+      expect(yield* run(repo, ["dep", "add", "@acme/a", "@acme/b", "--peer"])).toBe(0);
+      expect((yield* dependencyInputs).map((input) => input.field)).toEqual([
+        "devDependencies",
+        "peerDependencies",
+      ]);
+
+      expect(yield* run(repo, ["dep", "add", "@acme/a", "@acme/b", "--dev", "--peer"])).toBe(1);
+      expect(yield* stderr).toContain("--dev and --peer can't be given together; pick one");
+      expect(yield* dependencyInputs).toHaveLength(2);
+    }),
+  );
+
+  it.effect("says where it moved it from", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub({
+        overrides: {
+          planAddDependency: (input) =>
+            Effect.succeed({
+              ...addDependencyPlan(input),
+              change: Plan.DependencyChange.cases.Moved.make({
+                from: ["devDependencies"],
+                to: "dependencies",
+              }),
+            }),
+        },
+      });
+      expect(yield* run(repo, ["dep", "add", "@acme/a", "@acme/b"])).toBe(0);
+      expect(yield* stdoutLines).toEqual([
+        "[Moved] @acme/b to dependencies of @acme/a, from devDependencies",
+      ]);
+    }),
+  );
+
+  it.effect("already listed there: succeeds, commits nothing and says so", () =>
+    Effect.gen(function* () {
+      const { commits, repo } = yield* stub({
+        overrides: {
+          planAddDependency: (input) =>
+            Effect.succeed({
+              ...addDependencyPlan(input),
+              steps: [],
+              relinks: false,
+              change: Plan.DependencyChange.cases.Unchanged.make({}),
+            }),
+        },
+      });
+      expect(yield* run(repo, ["dep", "add", "@acme/a", "@acme/b"])).toBe(0);
+      expect(yield* commits).toEqual([]);
+      expect(yield* stdoutLines).toEqual([
+        "[Unchanged] @acme/a already has @acme/b in dependencies",
+      ]);
+      expect(yield* stderrLines).toEqual([]);
+    }),
+  );
+
+  it.effect("a private dev dependency of a public package notes where it may be imported", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub({
+        overrides: {
+          planAddDependency: (input) =>
+            Effect.succeed({ ...addDependencyPlan(input), dependencyVisibility: "private" }),
+        },
+      });
+      const note =
+        "[Note] @repo/b is private: import it only from tests; public code that imports it fails once installed from npm";
+      expect(yield* run(repo, ["dep", "add", "@acme/a", "@repo/b", "--dev"])).toBe(0);
+      expect(yield* stderrLines).toEqual([note]);
+    }),
+  );
+
+  it.effect("the note is not given under --dry-run, where nothing was added", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub({
+        overrides: {
+          planAddDependency: (input) =>
+            Effect.succeed({ ...addDependencyPlan(input), dependencyVisibility: "private" }),
+        },
+      });
+      expect(yield* run(repo, ["dep", "add", "@acme/a", "@repo/b", "--dev", "--dry-run"])).toBe(0);
+      expect(yield* stderrLines).toEqual([]);
+    }),
+  );
+
+  it.effect("--dry-run lists what it would write and run, and commits nothing", () =>
+    Effect.gen(function* () {
+      const { commits, repo } = yield* stub();
+      expect(yield* run(repo, ["dep", "add", "@acme/a", "@acme/b", "--dry-run"])).toBe(0);
+      expect(yield* stdoutLines).toEqual([
+        "[Dry run] nothing written. Would:",
+        "  update packages/a/package.json",
+        "  run    vp install",
+        "  run    vp fmt",
+      ]);
+      expect(yield* commits).toEqual([]);
+    }),
+  );
+
+  it.effect("--json gives the Result", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub();
+      expect(yield* run(repo, ["dep", "add", "@acme/a", "@acme/b", "--json"])).toBe(0);
+      expect(yield* json).toEqual({
+        dryRun: false,
+        changes: [{ _tag: "Update", path: "/repo/packages/a/package.json" }],
+        runs: ["vp install", "vp fmt"],
+        userRuns: [],
+        target: { packageName: "@acme/a", packagePath: "/repo/packages/a" },
+        targetVisibility: "public",
+        dependency: "@acme/b",
+        dependencyVisibility: "public",
+        field: "dependencies",
+        change: { _tag: "Added", field: "dependencies" },
+      });
+    }),
+  );
+
+  it.effect("with nobody to ask, names the arguments to pass, listing the choices", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub();
+      expect(yield* run(repo, ["dep", "add"])).toBe(1);
+      expect(yield* stderr).toContain(
+        "so pass <target>. Available: @acme/a, @acme/b\n  vpr rk dep add <target> <dependency>",
+      );
+    }),
+  );
+
+  it.effect("with the target given, names the dependency to pass, listing what it can add", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub();
+      expect(yield* run(repo, ["dep", "add", "@acme/a", "--dev"])).toBe(1);
+      expect(yield* stderr).toContain(
+        "so pass <dependency>. Available: @acme/b\n  vpr rk dep add @acme/a --dev <dependency>",
+      );
+    }),
+  );
+
+  it.effect("a refusal from the planner fails with its message, writing nothing", () =>
+    Effect.gen(function* () {
+      const { commits, repo } = yield* stub({
+        overrides: {
+          planAddDependency: () =>
+            Effect.fail(new RepoError.SelfDependency({ packageName: "@acme/a" })),
+        },
+      });
+      expect(yield* run(repo, ["dep", "add", "@acme/a", "@acme/a"])).toBe(1);
+      expect(yield* stderr).toContain("@acme/a can't depend on itself");
+      expect(yield* commits).toEqual([]);
+    }),
+  );
+});
+
+describe("dep rm", () => {
+  it.effect("removes it, then says to check for imports left behind", () =>
+    Effect.gen(function* () {
+      const { commits, repo } = yield* stub();
+      const { value, written } = yield* interleaved(run(repo, ["dep", "rm", "@acme/a", "@acme/b"]));
+      expect(value).toBe(0);
+      expect(yield* commits).toHaveLength(1);
+      expect(written).toEqual([
+        "stdout [Removed] @acme/b from dependencies of @acme/a",
+        "stderr [Next] run vpr check: @acme/a may still import @acme/b",
+      ]);
+    }),
+  );
+
+  it.effect("under --no-install, the install and format come before the check", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub();
+      expect(yield* run(repo, ["dep", "rm", "@acme/a", "@acme/b", "--no-install"])).toBe(0);
+      expect(yield* stderrLines).toEqual([
+        "[Next] run vp install to relink the repo's packages, then vp fmt to format what it wrote",
+        "[Next] run vpr check: @acme/a may still import @acme/b",
+      ]);
+    }),
+  );
+
+  it.effect("--dry-run lists what would change, with no advice to check", () =>
+    Effect.gen(function* () {
+      const { commits, repo } = yield* stub();
+      expect(yield* run(repo, ["dep", "rm", "@acme/a", "@acme/b", "--dry-run"])).toBe(0);
+      expect(yield* stdoutLines).toContain("  update packages/a/package.json");
+      expect(yield* stderrLines).toEqual([]);
+      expect(yield* commits).toEqual([]);
+    }),
+  );
+
+  it.effect("not listed: succeeds, commits nothing and says so", () =>
+    Effect.gen(function* () {
+      const { commits, repo } = yield* stub({
+        overrides: {
+          planRemoveDependency: (input) =>
+            Effect.succeed({
+              ...removeDependencyPlan(input),
+              steps: [],
+              relinks: false,
+              change: Plan.DependencyChange.cases.Unchanged.make({}),
+            }),
+        },
+      });
+      expect(yield* run(repo, ["dep", "rm", "@acme/a", "@acme/b"])).toBe(0);
+      expect(yield* commits).toEqual([]);
+      expect(yield* stdoutLines).toEqual(["[Unchanged] @acme/a doesn't list @acme/b"]);
+      expect(yield* stderrLines).toEqual([]);
+    }),
+  );
+
+  it.effect("with nobody to ask, lists the target's Repo dependencies", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub();
+      expect(yield* run(repo, ["dep", "rm", "@acme/a"])).toBe(1);
+      expect(yield* stderr).toContain(
+        "so pass <dependency>. Available: @acme/b\n  vpr rk dep rm @acme/a <dependency>",
+      );
     }),
   );
 });

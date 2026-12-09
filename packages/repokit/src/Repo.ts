@@ -21,6 +21,7 @@ import * as Toolchain from "./Toolchain.ts";
 import * as Settings from "./Settings.ts";
 import { fileSystemFailed } from "./internal/file-system.ts";
 import * as Packages from "./internal/packages.ts";
+import * as RepoDependencies from "./internal/repo-dependencies.ts";
 import * as SettingsBlock from "./internal/settings-block.ts";
 
 /**
@@ -56,6 +57,31 @@ export interface Service {
   readonly privatePackages: Effect.Effect<ReadonlyArray<string>, LoadError>;
   /** `packages/<name>` members `pkg rm` may delete. */
   readonly removablePackages: Effect.Effect<ReadonlyArray<string>, LoadError>;
+  /** The packages `dep add` and `dep rm` may change: those in `apps/` and `packages/`, by name. */
+  readonly dependencyTargets: Effect.Effect<ReadonlyArray<string>, LoadError>;
+  /** What `dep add` offers as a dependency of `target` in `field`, by name. */
+  readonly addableDependencies: (input: {
+    readonly target: string;
+    readonly field: Plan.AddableField;
+  }) => Effect.Effect<ReadonlyArray<string>, LoadError | RepoError.UnknownPackage>;
+  /** The Repo dependencies `dep rm` offers to remove from `target`, by name. */
+  readonly repoDependenciesOf: (
+    target: string,
+  ) => Effect.Effect<ReadonlyArray<string>, LoadError | RepoError.UnknownPackage>;
+  /** `Plan.addDependency` over the Repo as it is now. */
+  readonly planAddDependency: (
+    input: Omit<Plan.AddDependencyInput, "snapshot">,
+  ) => Effect.Effect<
+    Plan.AddDependencyPlan,
+    LoadError | Effect.Error<ReturnType<typeof Plan.addDependency>>
+  >;
+  /** `Plan.removeDependency` over the Repo as it is now. */
+  readonly planRemoveDependency: (
+    input: Omit<Plan.RemoveDependencyInput, "snapshot">,
+  ) => Effect.Effect<
+    Plan.DependencyPlan,
+    LoadError | Effect.Error<ReturnType<typeof Plan.removeDependency>>
+  >;
   /** `Plan.sync` over the Repo as it is now. */
   readonly planSync: Effect.Effect<Plan.Plan, LoadError>;
   /** `Plan.create` over the Repo as it is now, refusing a directory already on disk. */
@@ -367,6 +393,21 @@ export const make = Effect.fnUntraced(function* (given: string) {
     ),
     privatePackages: load.pipe(Effect.flatMap(Packages.privatePackages), withPath),
     removablePackages: load.pipe(Effect.flatMap(Packages.removablePackages), withPath),
+    dependencyTargets: Effect.map(load, (snapshot) =>
+      RepoDependencies.namedOn({ snapshot, path, side: "target" }).map(({ name }) => name),
+    ),
+    addableDependencies: (input) =>
+      Effect.flatMap(load, (snapshot) => RepoDependencies.addChoices({ ...input, snapshot, path })),
+    repoDependenciesOf: (target) =>
+      Effect.flatMap(load, (snapshot) =>
+        RepoDependencies.removeChoices({ snapshot, path, target }),
+      ),
+    planAddDependency: (input) =>
+      Effect.flatMap(load, (snapshot) => Plan.addDependency({ ...input, snapshot })).pipe(withPath),
+    planRemoveDependency: (input) =>
+      Effect.flatMap(load, (snapshot) => Plan.removeDependency({ ...input, snapshot })).pipe(
+        withPath,
+      ),
     planSync: load.pipe(Effect.flatMap(Plan.sync), withPath),
     planCreate: planCreateIn,
     planMakePublic: planMakePublicIn,
