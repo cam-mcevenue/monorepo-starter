@@ -96,7 +96,7 @@ export const advise = Effect.fnUntraced(function* (line: (show: Show) => string)
 
 /**
  * What is left to do when `--no-install` skipped relinking, and with it the
- * format that has to follow it.
+ * format, which needs the relinked Repo.
  *
  * @internal
  */

@@ -196,7 +196,7 @@ describe("Plan.sync", () => {
     ]);
 
     const synced = snapshot(publicPackage("packages/foo", editedManifest(stale, "packages/foo")));
-    expect(run(Plan.sync(synced))).toEqual({ steps: [], findings: [] });
+    expect(run(Plan.sync(synced))).toEqual({ steps: [], findings: [], relinks: false });
   });
 
   it("ignores key order, since the formatter sorts package.json", () => {
@@ -215,7 +215,7 @@ describe("Plan.sync", () => {
     const shuffled = snapshot(
       publicPackage("packages/foo", reversed(synced) as Manifest.JsonObject),
     );
-    expect(run(Plan.sync(shuffled))).toEqual({ steps: [], findings: [] });
+    expect(run(Plan.sync(shuffled))).toEqual({ steps: [], findings: [], relinks: false });
   });
 
   it("references the build config of each repo dep and peer dep, sorted, never dev deps", () => {
@@ -315,6 +315,7 @@ describe("Plan.sync", () => {
     expect(run(Plan.sync(snapshot(publicPackage("packages/foo", first))))).toEqual({
       steps: [],
       findings: [],
+      relinks: false,
     });
   });
 
@@ -495,7 +496,7 @@ layer(Path.layer)("Plan.makePublic", (it) => {
           written(plan, "packages/foo/tsconfig.build.json"),
         ),
       );
-      expect(run(Plan.sync(after))).toEqual({ steps: [], findings: [] });
+      expect(run(Plan.sync(after))).toEqual({ steps: [], findings: [], relinks: false });
     }),
   );
 

@@ -22,11 +22,8 @@ export const changesOf = (steps: ReadonlyArray<Plan.Step>): ReadonlyArray<Change
   );
 
 /**
- * Apply the plan, relink, then format what it wrote, or under `--dry-run` only
- * report it. The format comes after the install: the formatter loads the
- * Repo's config, which can import a package by the name this plan gave it.
- * Under `--no-install` the format can't load that config either, so it is
- * skipped too, and stderr says what is left to do.
+ * Commit the plan, or under `--dry-run` only report it. When `--no-install`
+ * left the install and format undone, says on stderr what is left to do.
  *
  * @internal
  */
@@ -39,14 +36,15 @@ export const applyPlan = Effect.fnUntraced(function* (
     return { dryRun: true, changes, installed: false } satisfies PlanOutput.PlanOutcome;
   }
   const repo = yield* Repo.Repo;
-  const written = yield* repo.apply(plan);
-  if (options.install) {
-    yield* repo.install;
-    yield* repo.format(written);
-  } else {
+  const committed = yield* repo.commit(plan, { install: options.install });
+  if (!committed.formatted) {
     yield* PlanOutput.adviseInstall;
   }
-  return { dryRun: false, changes, installed: options.install } satisfies PlanOutput.PlanOutcome;
+  return {
+    dryRun: false,
+    changes,
+    installed: committed.installed,
+  } satisfies PlanOutput.PlanOutcome;
 });
 
 /**

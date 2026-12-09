@@ -40,7 +40,7 @@ layer(NodeServices.layer)("Toolchain", (it) => {
       yield* Effect.gen(function* () {
         const service = yield* Repo.Repo;
         expect(yield* service.removablePackages).toEqual(["foo"]);
-        const written = yield* service.apply(yield* service.planSync);
+        const { written } = yield* service.commit(yield* service.planSync, { install: false });
         // Absolute under the real root, though the repo was opened through the link.
         expect(written).toEqual([
           path.join(yield* fs.realPath(real), "packages/foo/package.json"),

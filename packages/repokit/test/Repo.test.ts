@@ -12,7 +12,7 @@ import * as Repo from "@camocado/repokit/Repo";
 /**
  * The service against a real directory, with the toolchain faked: members are
  * every directory the fixture gives a `package.json`, as pnpm would list them
- * for a `packages/*` glob, and formatting records what it was asked to format.
+ * for a `packages/*` glob, and installing and formatting record that they ran.
  */
 
 const fixture = Effect.fnUntraced(function* (files: Record<string, JsonObject | string>) {
@@ -38,15 +38,20 @@ const fixture = Effect.fnUntraced(function* (files: Record<string, JsonObject | 
   return { root, memberDirs };
 });
 
-/** What the fake toolchain saw: the files it formatted, and how often members were listed. */
+/** One run of the Repo's tools, as the fake toolchain saw it. */
+type ToolRun =
+  | { readonly tool: "install" }
+  | { readonly tool: "format"; readonly files: ReadonlyArray<string> };
+
+/** What the fake toolchain saw: its installs and formats in order, and how often members were listed. */
 interface Observed {
-  readonly formatted: Ref.Ref<ReadonlyArray<string>>;
+  readonly ran: Ref.Ref<ReadonlyArray<ToolRun>>;
   readonly listed: Ref.Ref<number>;
 }
 
 const makeObserved = Effect.gen(function* () {
   return {
-    formatted: yield* Ref.make<ReadonlyArray<string>>([]),
+    ran: yield* Ref.make<ReadonlyArray<ToolRun>>([]),
     listed: yield* Ref.make(0),
   } satisfies Observed;
 });
@@ -54,6 +59,7 @@ const makeObserved = Effect.gen(function* () {
 const fakeToolchain = (options: {
   readonly memberDirs: ReadonlyArray<string>;
   readonly observed: Observed;
+  readonly formatFails?: boolean;
 }) =>
   Layer.succeed(
     Toolchain.Toolchain,
@@ -63,8 +69,21 @@ const fakeToolchain = (options: {
           Effect.as(options.memberDirs.map((dir) => (dir === "." ? root : `${root}/${dir}`))),
         ),
       format: (_root, files) =>
-        Ref.update(options.observed.formatted, (formatted) => [...formatted, ...files]),
-      install: () => Effect.void,
+        Ref.update(options.observed.ran, (ran): ReadonlyArray<ToolRun> => [
+          ...ran,
+          { tool: "format", files },
+        ]).pipe(
+          Effect.andThen(
+            options.formatFails === true
+              ? Effect.fail(new RepoError.ProcessExited({ command: "vp fmt", exitCode: 1 }))
+              : Effect.void,
+          ),
+        ),
+      install: () =>
+        Ref.update(options.observed.ran, (ran): ReadonlyArray<ToolRun> => [
+          ...ran,
+          { tool: "install" },
+        ]),
     }),
   );
 
@@ -72,14 +91,17 @@ const fakeToolchain = (options: {
 const inRepo = Effect.fnUntraced(function* <A, E, R>(
   files: Record<string, JsonObject | string>,
   use: (repo: Repo.Service, root: string) => Effect.Effect<A, E, R>,
-  options: { readonly observed?: Observed } = {},
+  options: { readonly observed?: Observed; readonly formatFails?: boolean } = {},
 ) {
   const { root, memberDirs } = yield* fixture(files);
   const observed = options.observed ?? (yield* makeObserved);
+  const formatFails = options.formatFails ?? false;
   return yield* Effect.gen(function* () {
     return yield* use(yield* Repo.Repo, root);
   }).pipe(
-    Effect.provide(Repo.layerAt(root).pipe(Layer.provide(fakeToolchain({ memberDirs, observed })))),
+    Effect.provide(
+      Repo.layerAt(root).pipe(Layer.provide(fakeToolchain({ memberDirs, observed, formatFails }))),
+    ),
   );
 });
 
@@ -94,8 +116,8 @@ const exists = Effect.fnUntraced(function* (root: string, file: string) {
 });
 
 layer(NodeServices.layer)("Repo", (it) => {
-  describe("planSync and apply", () => {
-    it.effect("applies the plan without formatting it, and a second plan is empty", () =>
+  describe("planSync and commit", () => {
+    it.effect("writes the plan and formats it without an install, and a second plan is empty", () =>
       Effect.gen(function* () {
         const observed = yield* makeObserved;
         yield* inRepo(
@@ -110,9 +132,13 @@ layer(NodeServices.layer)("Repo", (it) => {
           },
           (repo, root) =>
             Effect.gen(function* () {
-              const written = yield* repo.apply(yield* repo.planSync);
-              expect(written).toContain(`${repo.root}/packages/foo/tsconfig.build.json`);
-              expect(yield* Ref.get(observed.formatted)).toEqual([]);
+              // Sync renames nothing, so it formats even when an install is allowed.
+              const committed = yield* repo.commit(yield* repo.planSync, { install: true });
+              expect(committed.written).toContain(`${repo.root}/packages/foo/tsconfig.build.json`);
+              expect(committed).toMatchObject({ installed: false, formatted: true });
+              expect(yield* Ref.get(observed.ran)).toEqual([
+                { tool: "format", files: committed.written },
+              ]);
               expect(yield* read(root, "packages/foo/tsconfig.build.json")).toContain(
                 '{ "path": "../bar/tsconfig.build.json" }',
               );
@@ -164,7 +190,7 @@ layer(NodeServices.layer)("Repo", (it) => {
               yield* repo.privatePackages;
               const plan = yield* repo.planSync;
               expect(yield* Ref.get(observed.listed)).toBe(1);
-              yield* repo.apply(plan);
+              yield* repo.commit(plan, { install: false });
               yield* repo.planSync;
               expect(yield* Ref.get(observed.listed)).toBe(2);
             }),
@@ -213,7 +239,7 @@ layer(NodeServices.layer)("Repo", (it) => {
     );
   });
 
-  describe("planCreate and apply", () => {
+  describe("planCreate and commit", () => {
     it.effect("copies the real template, prunes its install, and writes the renamed copy", () =>
       inRepo({}, (repo, root) =>
         Effect.gen(function* () {
@@ -223,7 +249,7 @@ layer(NodeServices.layer)("Repo", (it) => {
             name: Model.PackageName.make("widget"),
             visibility: "public",
           });
-          yield* repo.apply(plan);
+          yield* repo.commit(plan, { install: false });
 
           expect(plan.packageName).toBe("@acme/widget");
           const manifest = JSON.parse(yield* read(root, "packages/widget/package.json"));
@@ -272,26 +298,72 @@ layer(NodeServices.layer)("Repo", (it) => {
     );
   });
 
-  describe("format", () => {
-    it.effect("formats the files it is given", () =>
+  describe("commit", () => {
+    /** A plan that relinks: a new package, as `pkg add` plans it. */
+    const planWidget = Effect.fnUntraced(function* (repo: Repo.Service) {
+      const template = yield* repo.template("pkg-effect");
+      return yield* repo.planCreate({
+        template,
+        name: Model.PackageName.make("widget"),
+        visibility: "private",
+      });
+    });
+
+    it.effect("of a plan that relinks, installs before it formats what it wrote", () =>
       Effect.gen(function* () {
         const observed = yield* makeObserved;
         yield* inRepo(
           {},
           (repo) =>
             Effect.gen(function* () {
-              yield* repo.format([`${repo.root}/packages/foo/package.json`]);
-              expect(yield* Ref.get(observed.formatted)).toEqual([
-                `${repo.root}/packages/foo/package.json`,
+              const committed = yield* repo.commit(yield* planWidget(repo), { install: true });
+              expect(committed).toMatchObject({ installed: true, formatted: true });
+              expect(committed.written.length).toBeGreaterThan(0);
+              expect(yield* Ref.get(observed.ran)).toEqual([
+                { tool: "install" },
+                { tool: "format", files: committed.written },
               ]);
             }),
           { observed },
         );
       }),
     );
-  });
 
-  describe("apply", () => {
+    it.effect(
+      "of a plan that relinks, without the install, writes and neither installs nor formats",
+      () =>
+        Effect.gen(function* () {
+          const observed = yield* makeObserved;
+          yield* inRepo(
+            {},
+            (repo, root) =>
+              Effect.gen(function* () {
+                const committed = yield* repo.commit(yield* planWidget(repo), { install: false });
+                expect(committed).toMatchObject({ installed: false, formatted: false });
+                expect(yield* exists(root, "packages/widget/package.json")).toBe(true);
+                expect(yield* Ref.get(observed.ran)).toEqual([]);
+              }),
+            { observed },
+          );
+        }),
+    );
+
+    it.effect("a format failure after the install fails, and leaves what it copied and wrote", () =>
+      inRepo(
+        {},
+        (repo, root) =>
+          Effect.gen(function* () {
+            const failure = yield* Effect.flip(
+              repo.commit(yield* planWidget(repo), { install: true }),
+            );
+            expect(failure._tag).toBe("ProcessExited");
+            expect(yield* exists(root, "packages/widget/src/index.ts")).toBe(true);
+            expect(yield* read(root, "packages/widget/package.json")).toContain("@repo/widget");
+          }),
+        { formatFails: true },
+      ),
+    );
+
     it.effect("removes a copied directory again when a later step fails", () =>
       Effect.gen(function* () {
         const observed = yield* makeObserved;
@@ -300,18 +372,22 @@ layer(NodeServices.layer)("Repo", (it) => {
           (repo, root) =>
             Effect.gen(function* () {
               const failure = yield* Effect.flip(
-                repo.apply({
-                  steps: [
-                    Plan.Step.Copy({ from: `${root}/seed`, to: `${root}/packages/copy` }),
-                    // A file where a directory is needed, so the write cannot succeed.
-                    Plan.Step.Write({ path: `${root}/seed/package.json/x`, contents: "" }),
-                  ],
-                  findings: [],
-                }),
+                repo.commit(
+                  {
+                    relinks: true,
+                    steps: [
+                      Plan.Step.Copy({ from: `${root}/seed`, to: `${root}/packages/copy` }),
+                      // A file where a directory is needed, so the write cannot succeed.
+                      Plan.Step.Write({ path: `${root}/seed/package.json/x`, contents: "" }),
+                    ],
+                    findings: [],
+                  },
+                  { install: true },
+                ),
               );
               expect(failure._tag).toBe("FileSystemFailed");
               expect(yield* exists(root, "packages/copy")).toBe(false);
-              expect(yield* Ref.get(observed.formatted)).toEqual([]);
+              expect(yield* Ref.get(observed.ran)).toEqual([]);
             }),
           { observed },
         );
@@ -319,11 +395,13 @@ layer(NodeServices.layer)("Repo", (it) => {
     );
   });
 
-  describe("planRemove and apply", () => {
+  describe("planRemove and commit", () => {
     it.effect("deletes a package nothing depends on", () =>
       inRepo({ "packages/app/package.json": { name: "@repo/app", private: true } }, (repo, root) =>
         Effect.gen(function* () {
-          yield* repo.apply(yield* repo.planRemove(Model.PackageName.make("app")));
+          yield* repo.commit(yield* repo.planRemove(Model.PackageName.make("app")), {
+            install: false,
+          });
           expect(yield* exists(root, "packages/app")).toBe(false);
         }),
       ),
