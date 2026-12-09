@@ -22,8 +22,8 @@ export const changesOf = (steps: ReadonlyArray<Plan.Step>): ReadonlyArray<Change
 
 /**
  * Commit the plan, or under `--dry-run` only report it, with the tools it
- * would run. A plan that changes nothing is never committed. The Result's `userRuns` is what `PlanOutput.advice` tells the
- * operator to run.
+ * would run. A plan that changes nothing is never committed. The Result's
+ * `userRuns` is what `PlanOutput.advice` tells the operator to run.
  *
  * @internal
  */

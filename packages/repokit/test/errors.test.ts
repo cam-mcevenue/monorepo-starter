@@ -71,10 +71,6 @@ const samples: Record<string, Error> = {
     operation: "add",
   }),
   ConflictingFlags: new RepoError.ConflictingFlags({ flags: ["--dev", "--peer"] }),
-  AmbiguousPackage: new RepoError.AmbiguousPackage({
-    input: "web",
-    matches: ["apps/web (@repo/web)", "packages/web (@repo/web-kit)"],
-  }),
   OutsideScope: new RepoError.OutsideScope({
     given: "@repo",
     scope: "@acme",

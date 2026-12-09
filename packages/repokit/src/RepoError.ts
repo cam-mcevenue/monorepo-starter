@@ -20,7 +20,7 @@ import * as SettingsBlock from "./internal/settings-block.ts";
  * @category constants
  * @since 1.0.0
  */
-export const nameHint = "use lowercase kebab-case, e.g. my-package, or @scope/my-package";
+export const nameHint = "use a scope and lowercase kebab-case, e.g. @repo/my-package";
 
 /**
  * A package name that isn't lowercase kebab-case.
@@ -525,8 +525,8 @@ export class OutOfSync extends Schema.TaggedError<OutOfSync, { readonly brand: u
 }
 
 /**
- * A name that no package in the places a command looks has, as its folder
- * or its `package.json` name.
+ * A name that no package in the places a command looks has as its
+ * `package.json` name.
  *
  * @category errors
  * @since 1.0.0
@@ -543,7 +543,7 @@ export class UnknownPackage extends Schema.TaggedError<
   available: Schema.Array(Schema.String),
 }) {
   override get message() {
-    const missing = `no package in ${this.where} has the folder or name ${this.packageName}`;
+    const missing = `no package in ${this.where} is named ${this.packageName}`;
     return this.available.length === 0
       ? `${missing}, and there are none to choose from`
       : `${missing}. Available: ${this.available.join(", ")}`;
@@ -694,30 +694,6 @@ export class ConflictingFlags extends Schema.TaggedError<
 }
 
 /**
- * A folder name more than one package has, so only its `package.json` name
- * says which.
- *
- * @category errors
- * @since 1.0.0
- */
-export class AmbiguousPackage extends Schema.TaggedError<
-  AmbiguousPackage,
-  { readonly brand: unique symbol }
->()("AmbiguousPackage", {
-  /** The name given. */
-  input: Schema.String,
-  /** Each package it matches, as `<name> (<path from the root>)`. */
-  matches: Schema.Array(Schema.String),
-}) {
-  override get message() {
-    return `${this.input} is the folder of more than one package; pass its package.json name instead: ${this.matches.join(", ")}`;
-  }
-  override get [CliError.userMessage]() {
-    return this.message;
-  }
-}
-
-/**
  * A new package's name given in a scope other than the one its visibility
  * names it into.
  *
@@ -738,7 +714,7 @@ export class OutsideScope extends Schema.TaggedError<
   visibility: Schema.Literals(["public", "private"]),
 }) {
   override get message() {
-    return `${this.given}/${this.unscoped} is outside the ${this.visibility} scope ${this.scope}; name it ${this.scope}/${this.unscoped}, or just ${this.unscoped}`;
+    return `${this.given}/${this.unscoped} is outside the ${this.visibility} scope ${this.scope}; name it ${this.scope}/${this.unscoped}`;
   }
   override get [CliError.userMessage]() {
     return this.message;

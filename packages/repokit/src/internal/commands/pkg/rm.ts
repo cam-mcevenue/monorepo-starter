@@ -1,6 +1,5 @@
 import { Effect, Path, Schema } from "effect";
-import { Command, Prompt } from "effect/cli";
-import * as Interaction from "@camocado/clikit/Interaction";
+import { Command } from "effect/cli";
 import * as Plan from "../../../Plan.ts";
 import * as Repo from "../../../Repo.ts";
 import * as Output from "@camocado/clikit/Output";
@@ -60,31 +59,22 @@ export const rm = Command.make(
     Effect.gen(function* () {
       const repo = yield* Repo.Repo;
       const path = yield* Path.Path;
-      const name = yield* Interaction.orChoose({
+      const name = yield* Choices.choosePackage({
         provided: options.name,
         flag: "<name>",
         message: "Which package?",
-        choices: Choices.asChoices(repo.removablePackages),
+        choices: repo.removablePackages,
         what: "removable packages in packages/",
       });
 
       // Planned before asking, so a "yes" is never followed by a refusal.
       const plan = yield* repo
-        .planRemove(name.trim())
+        .planRemove(name)
         .pipe(Choices.listingAvailable(repo.removablePackages));
       const target = { packageName: plan.packageName, packagePath: plan.packagePath };
-      if (!options.yes && !options.dryRun) {
-        const interaction = yield* Interaction.Interaction;
-        const confirmed = yield* interaction.ask(
-          Prompt.Confirm({
-            message: `Delete ${plan.packageName} (${path.relative(repo.root, plan.packagePath)})?`,
-            initial: false,
-          }),
-          { flag: "--yes" },
-        );
-        if (!confirmed) {
-          return RmResult.cases.Aborted.make(target);
-        }
+      const message = `Delete ${plan.packageName} (${path.relative(repo.root, plan.packagePath)})?`;
+      if (!(yield* Options.confirmed({ ...options, message }))) {
+        return RmResult.cases.Aborted.make(target);
       }
       const outcome = yield* Apply.applyPlan(plan, options);
       return RmResult.cases.Removed.make({ ...outcome, ...target, wasPublic: plan.wasPublic });
@@ -92,7 +82,10 @@ export const rm = Command.make(
 ).pipe(
   Command.withDescription("Delete a package in packages/ that nothing depends on"),
   Options.examples([
-    { args: "widget --yes", description: "Delete without the confirmation prompt" },
-    { args: "widget --dry-run", description: "Show what would be removed, and remove nothing" },
+    { args: "@repo/widget --yes", description: "Delete without the confirmation prompt" },
+    {
+      args: "@repo/widget --dry-run",
+      description: "Show what would be removed, and remove nothing",
+    },
   ]),
 );

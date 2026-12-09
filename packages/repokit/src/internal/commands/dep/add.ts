@@ -1,8 +1,8 @@
 import { Effect, Schema } from "effect";
 import { Command } from "effect/cli";
-import * as Interaction from "@camocado/clikit/Interaction";
 import * as Output from "@camocado/clikit/Output";
 import * as Model from "../../../Model.ts";
+import * as Manifest from "../../../Manifest.ts";
 import * as Plan from "../../../Plan.ts";
 import * as Repo from "../../../Repo.ts";
 import * as RepoError from "../../../RepoError.ts";
@@ -18,12 +18,14 @@ export const DepAddResult = Schema.Struct({
   ...PlanOutput.PlanOutcome.fields,
   /** The package whose manifest changes. */
   target: Plan.PackageTarget,
+  /** Whether the target is published to npm. */
   targetVisibility: Model.Visibility,
   /** The dependency's name. */
   dependency: Schema.String,
+  /** Whether the dependency is published to npm. */
   dependencyVisibility: Model.Visibility,
   /** The field asked for. */
-  field: Plan.DependencyField,
+  field: Manifest.DependencyField,
   /** What changed in the target's manifest. */
   change: Plan.AddChange,
 });
@@ -95,18 +97,15 @@ export const add = Command.make(
     Effect.gen(function* () {
       const field = yield* fieldOf(options);
       const repo = yield* Repo.Repo;
-      const target = yield* Interaction.orChoose({
+      const target = yield* Arguments.chooseTarget({
         provided: options.target,
-        flag: "<target>",
         message: "Which package gains the dependency?",
-        choices: Choices.asChoices(repo.dependencyTargets),
-        what: `packages in ${RepoDependencies.SIDES.target.where}`,
       });
-      const dependency = yield* Interaction.orChoose({
+      const dependency = yield* Choices.choosePackage({
         provided: options.dependency,
         flag: "<dependency>",
         message: `Which package does ${target} depend on?`,
-        choices: Choices.asChoices(repo.addableDependencies({ target, field })),
+        choices: repo.addableDependencies({ target, field }),
         what: `packages in ${RepoDependencies.SIDES.dependency.where} that ${target} doesn't list in ${field}`,
       });
       const plan = yield* repo.planAddDependency({ target, dependency, field });

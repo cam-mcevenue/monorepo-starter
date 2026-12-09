@@ -43,10 +43,13 @@ and name every public package ${style.code("<scope>/<name>")}.`);
  *
  * @internal
  */
-export const resolvePublicScope = Effect.fnUntraced(function* (
-  provided: Option.Option<string>,
-  fromName?: Settings.Scope,
-) {
+export const resolvePublicScope = Effect.fnUntraced(function* (options: {
+  /** `--public-scope`, as given. */
+  readonly provided: Option.Option<string>;
+  /** The scope the new package was named in, if the command names one. */
+  readonly fromName?: Settings.Scope | undefined;
+}) {
+  const { provided, fromName } = options;
   if (Option.isSome(provided)) {
     return yield* Model.decodeScope(provided.value);
   }

@@ -5,7 +5,8 @@
  * can't follow.
  */
 import { Effect, type Path, Schema } from "effect";
-import type * as Manifest from "../Manifest.ts";
+import * as Manifest from "../Manifest.ts";
+import type * as Model from "../Model.ts";
 import * as RepoError from "../RepoError.ts";
 import type * as Snapshot from "../Snapshot.ts";
 import * as Dependencies from "./dependencies.ts";
@@ -65,27 +66,18 @@ export const candidates = (options: {
   readonly snapshot: Snapshot.Snapshot;
   readonly path: Path.Path;
   readonly side: Side;
-}): ReadonlyArray<Candidate> => {
-  const { snapshot, path, side } = options;
-  const parents: ReadonlyArray<string> = SIDES[side].dirs.map((dir) =>
-    path.join(snapshot.root, dir),
-  );
-  return snapshot.members
+}): ReadonlyArray<Candidate> =>
+  Packages.inDirs({ ...options, dirs: SIDES[options.side].dirs })
     .flatMap((member) => {
       const name = member.manifest.name;
-      return member.kind === "package" &&
-        name !== undefined &&
-        parents.includes(path.dirname(member.dir))
-        ? [{ member, name }]
-        : [];
+      return name === undefined ? [] : [{ member, name }];
     })
     .sort((a, b) => a.name.localeCompare(b.name));
-};
 
 /**
- * The package on `side` whose folder or `package.json` name is `name`. Fails
- * with `AppAsDependency` for an app named as a dependency, with `MissingName`
- * for one without a `package.json` name, and otherwise as `Packages.find` does.
+ * The package on `side` whose `package.json` name is `name`. Fails
+ * with `AppAsDependency` for an app named as a dependency, and otherwise as
+ * `Packages.find` does.
  *
  * @internal
  */
@@ -113,13 +105,7 @@ export const find = Effect.fnUntraced(function* (options: {
         : Effect.fail(unknown),
     ),
   );
-  const packageName = found.member.manifest.name;
-  if (packageName === undefined) {
-    return yield* new RepoError.MissingName({
-      path: Packages.manifestPath({ path, member: found.member }),
-    });
-  }
-  return { member: found.member, name: packageName } satisfies Candidate;
+  return { member: found.member, name } satisfies Candidate;
 });
 
 /**
@@ -136,7 +122,7 @@ export const entriesFor = (options: {
     return specifier === undefined ? [] : [{ field, specifier }];
   });
 
-const isDependencyField = Schema.is(Dependencies.DependencyField);
+const isDependencyField = Schema.is(Manifest.DependencyField);
 
 /**
  * `json` without `name` in any dependency field. A field left empty is
@@ -250,7 +236,10 @@ export const addChoices = Effect.fnUntraced(function* (options: {
   const listed = target.member.manifest[field] ?? {};
   return candidates({ snapshot, path, side: "dependency" })
     .filter(({ name }) => name !== target.name && !(name in listed))
-    .map(({ member }) => Packages.listed({ path, member }));
+    .map(({ member, name }): Model.ListedPackage => ({
+      packageName: name,
+      packagePath: member.dir,
+    }));
 });
 
 /**
@@ -268,7 +257,7 @@ export const removeChoices = Effect.fnUntraced(function* (options: {
   const target = yield* find({ ...options, side: "target", name: options.target });
   const names = Dependencies.workspaceEntries(target.member.manifest).map(({ name }) => name);
   const packages = candidates({ snapshot, path, side: "dependency" });
-  return [...new Set(names)].sort().map((name): Packages.Listed => ({
+  return [...new Set(names)].sort().map((name): Model.ListedPackage => ({
     packageName: name,
     packagePath: packages.find((candidate) => candidate.name === name)?.member.dir,
   }));

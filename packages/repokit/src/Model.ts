@@ -60,29 +60,79 @@ export const decodePackageName = (
   );
 
 /**
- * A new package's name as a person may give it: its folder name, or its full
- * name in a scope.
+ * An existing package as a person names it: its `package.json` name, scope
+ * included. Trimmed and never empty; which package has it is for a lookup in
+ * the Repo to say.
+ *
+ * **When to use**
+ *
+ * Decode what was typed with `decodePackageRef`, which trims it first and
+ * fails with `RepoError.InvalidName`.
+ *
+ * @category schemas
+ * @since 1.0.0
+ */
+export const PackageRef = Schema.String.pipe(
+  Schema.check(Schema.isTrimmed(), Schema.isNonEmpty()),
+  Schema.brand("PackageRef"),
+);
+/**
+ * An existing package as a person names it: its `package.json` name.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export type PackageRef = typeof PackageRef.Type;
+
+/**
+ * Decodes an existing package's name as a person typed it.
+ *
+ * **Details**
+ *
+ * The input is trimmed first. Fails with `RepoError.InvalidName`, which names
+ * the input as given, when nothing is left.
+ *
+ * **Example** (Naming a package by its package.json name)
+ *
+ * ```ts
+ * import * as Model from "@camocado/repokit/Model"
+ *
+ * const ref = Model.decodePackageRef(" @acme/widget ") // succeeds with "@acme/widget"
+ * ```
+ *
+ * @category decoding
+ * @since 1.0.0
+ */
+export const decodePackageRef = (input: string): Effect.Effect<PackageRef, RepoError.InvalidName> =>
+  Schema.decodeEffect(PackageRef)(input.trim()).pipe(
+    Effect.mapError(() => new RepoError.InvalidName({ input })),
+  );
+
+/**
+ * A new package's `package.json` name, split into its scope and the rest,
+ * which is its directory under `packages/`.
  *
  * @category models
  * @since 1.0.0
  */
 export interface NewPackageName {
-  /** The scope it was given in, if any. */
-  readonly scope: Settings.Scope | undefined;
+  /** The scope, which must be the one the package's visibility names it into. */
+  readonly scope: Settings.Scope;
   /** The name without its scope, which is its directory under `packages/`. */
   readonly name: PackageName;
 }
 
 /**
- * Decodes a new package's name as a person typed it: `widget`, or
- * `@acme/widget`, split into its scope and its directory name.
+ * Decodes a new package's `package.json` name as a person typed it, such as
+ * `@acme/widget`, into its scope and its directory name.
  *
  * **Details**
  *
  * The input is trimmed first. Fails with `RepoError.InvalidName`, which names
- * the input as given, when the scope or the name isn't valid.
+ * the input as given, when it has no scope, or the scope or the name isn't
+ * valid.
  *
- * **Example** (A name in a scope)
+ * **Example** (A new package's name)
  *
  * ```ts
  * import * as Model from "@camocado/repokit/Model"
@@ -98,15 +148,11 @@ export const decodeNewPackageName = (
   input: string,
 ): Effect.Effect<NewPackageName, RepoError.InvalidName> => {
   const trimmed = input.trim();
-  const invalid = () => new RepoError.InvalidName({ input });
-  if (!trimmed.startsWith("@")) {
-    return Effect.map(decodePackageName(trimmed), (name) => ({ scope: undefined, name }));
-  }
   const slash = trimmed.indexOf("/");
   return Effect.all({
-    scope: Schema.decodeEffect(Settings.Scope)(slash === -1 ? trimmed : trimmed.slice(0, slash)),
-    name: Schema.decodeEffect(PackageName)(slash === -1 ? "" : trimmed.slice(slash + 1)),
-  }).pipe(Effect.mapError(invalid));
+    scope: Schema.decodeEffect(Settings.Scope)(slash === -1 ? "" : trimmed.slice(0, slash)),
+    name: Schema.decodeEffect(PackageName)(trimmed.slice(slash + 1)),
+  }).pipe(Effect.mapError(() => new RepoError.InvalidName({ input })));
 };
 
 /**
@@ -153,3 +199,17 @@ export const Visibility = Schema.Literals(["public", "private"]);
  * @since 1.0.0
  */
 export type Visibility = typeof Visibility.Type;
+
+/**
+ * A package as a command offers it to pick: by the name naming it gives back,
+ * with where it is beside it.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface ListedPackage {
+  /** What naming it gives back: its `package.json` name, or its folder without one. */
+  readonly packageName: string;
+  /** Its directory, absolute; none for a dependency on a name no package has. */
+  readonly packagePath: string | undefined;
+}

@@ -1,5 +1,4 @@
-import { Schema } from "effect";
-import type * as Manifest from "../Manifest.ts";
+import * as Manifest from "../Manifest.ts";
 
 /**
  * The fields whose `workspace:` entries the build needs: devDependencies only
@@ -13,25 +12,14 @@ export const BUILD_DEPENDENCY_FIELDS: ReadonlyArray<DependencyField> = [
 ];
 
 /**
- * Every field that lists dependencies.
+ * Every field that lists dependencies, in the order manifests list them.
  *
  * @internal
  */
-export const ALL_DEPENDENCY_FIELDS = [
-  "dependencies",
-  "peerDependencies",
-  "devDependencies",
-  "optionalDependencies",
-] as const;
+export const ALL_DEPENDENCY_FIELDS = Manifest.DependencyField.literals;
 
-/**
- * A manifest field that lists dependencies.
- *
- * @internal
- */
-export const DependencyField = Schema.Literals(ALL_DEPENDENCY_FIELDS);
 /** @internal */
-export type DependencyField = typeof DependencyField.Type;
+export type DependencyField = Manifest.DependencyField;
 
 /**
  * The names of the dependencies a manifest lists in `fields`.

@@ -59,17 +59,20 @@ export const add = Command.make(
       });
       // Load it now, so an unknown template is refused before the other prompts.
       const template = yield* repo.template(templateName);
-      const { scope: nameScope, name } = yield* Model.decodeNewPackageName(
+      const name = yield* Model.decodeNewPackageName(
         yield* Interaction.orAsk(options.name, Prompt.packageName),
       );
       const { visibility } = options;
       // A public name's scope sets the Repo's public scope when it has none, as --public-scope would.
       const scope =
         visibility === "public"
-          ? yield* Prompt.resolvePublicScope(options.publicScope, nameScope)
+          ? yield* Prompt.resolvePublicScope({
+              provided: options.publicScope,
+              fromName: name.scope,
+            })
           : undefined;
 
-      const plan = yield* repo.planCreate({ template, name, visibility, scope, nameScope });
+      const plan = yield* repo.planCreate({ template, name, visibility, scope });
       const outcome = yield* applyPlan(plan, options);
       return {
         ...outcome,
@@ -83,7 +86,7 @@ export const add = Command.make(
   Command.withDescription("Stub a new package in packages/ from a template"),
   Options.examples([
     {
-      args: "widget --template pkg-effect",
+      args: "@repo/widget --template pkg-effect",
       description: "Add a private package",
     },
     {
@@ -91,7 +94,7 @@ export const add = Command.make(
       description: "Add a package published to npm, setting the repo's scope if it has none",
     },
     {
-      args: "widget --template pkg-effect --dry-run",
+      args: "@repo/widget --template pkg-effect --dry-run",
       description: "Show what would be written, and write nothing",
     },
   ]),

@@ -2,8 +2,9 @@
  * How commands offer packages to pick: each by the name naming it gives back,
  * shown as `<name> (<path>)`, so two packages in folders of one name stay apart.
  */
-import { Effect, Path, Schema } from "effect";
-import type * as Interaction from "@camocado/clikit/Interaction";
+import { Effect, Option, Path, Schema } from "effect";
+import * as Interaction from "@camocado/clikit/Interaction";
+import * as Model from "../../Model.ts";
 import * as Repo from "../../Repo.ts";
 import * as RepoError from "../../RepoError.ts";
 import * as Packages from "../packages.ts";
@@ -14,7 +15,7 @@ import * as Packages from "../packages.ts";
  * @internal
  */
 export const asChoices = Effect.fnUntraced(function* <E, R>(
-  listed: Effect.Effect<ReadonlyArray<Repo.Listed>, E, R>,
+  listed: Effect.Effect<ReadonlyArray<Model.ListedPackage>, E, R>,
 ) {
   const path = yield* Path.Path;
   const { root } = yield* Repo.Repo;
@@ -32,7 +33,7 @@ export const asChoices = Effect.fnUntraced(function* <E, R>(
  * @internal
  */
 export const listingAvailable =
-  (choices: Effect.Effect<ReadonlyArray<Repo.Listed>, Repo.LoadError>) =>
+  (choices: Effect.Effect<ReadonlyArray<Model.ListedPackage>, Repo.LoadError>) =>
   <A, E, R>(effect: Effect.Effect<A, E | RepoError.UnknownPackage, R>) =>
     effect.pipe(
       Effect.catchIf(Schema.is(RepoError.UnknownPackage), (error) =>
@@ -45,3 +46,26 @@ export const listingAvailable =
         }),
       ),
     );
+
+/**
+ * The package a command acts on: the one given by its `package.json` name, or
+ * else one picked from `choices`, which show each as `<name> (<path>)`.
+ *
+ * @internal
+ */
+export const choosePackage = Effect.fnUntraced(function* <E, R>(options: {
+  /** The name given on the command line, if any. */
+  readonly provided: Option.Option<string>;
+  /** The argument that answers this, such as `<name>`. */
+  readonly flag: string;
+  /** The question shown at the prompt. */
+  readonly message: string;
+  /** The packages to pick from, read only when no name was given. */
+  readonly choices: Effect.Effect<ReadonlyArray<Model.ListedPackage>, E, R>;
+  /** What the choices are, for `EmptyChoices`. */
+  readonly what: string;
+}) {
+  return yield* Model.decodePackageRef(
+    yield* Interaction.orChoose({ ...options, choices: asChoices(options.choices) }),
+  );
+});

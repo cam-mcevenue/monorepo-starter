@@ -105,8 +105,13 @@ const inRepo = Effect.fnUntraced(function* <A, E, R>(
   );
 });
 
+/** An existing package as a person names it: its package.json name. */
+const ref = (value: string) => Model.PackageRef.make(value);
+/** A new package's package.json name, decoded as `pkg add` decodes it. */
+const newName = (value: string) => Effect.runSync(Model.decodeNewPackageName(value));
+
 /** The names a list of packages gives back when picked. */
-const names = (listed: ReadonlyArray<Repo.Listed>) => listed.map((one) => one.packageName);
+const names = (listed: ReadonlyArray<Model.ListedPackage>) => listed.map((one) => one.packageName);
 
 const read = Effect.fnUntraced(function* (root: string, file: string) {
   const fs = yield* FileSystem.FileSystem;
@@ -218,7 +223,7 @@ layer(NodeServices.layer)("Repo", (it) => {
         },
         (repo, root) =>
           Effect.gen(function* () {
-            const plan = yield* repo.planMakePublic({ name: Model.PackageName.make("foo") });
+            const plan = yield* repo.planMakePublic({ name: ref("@repo/foo") });
             const written = Plan.written(plan.steps).map((path) => path.slice(root.length + 1));
             expect(written).toEqual(
               expect.arrayContaining([
@@ -247,7 +252,7 @@ layer(NodeServices.layer)("Repo", (it) => {
           const template = yield* repo.template("pkg-effect");
           const plan = yield* repo.planCreate({
             template,
-            name: Model.PackageName.make("widget"),
+            name: newName("@acme/widget"),
             visibility: "public",
           });
           yield* repo.commit(plan, { install: false });
@@ -278,7 +283,7 @@ layer(NodeServices.layer)("Repo", (it) => {
             return yield* Effect.flip(
               repo.planCreate({
                 template,
-                name: Model.PackageName.make("widget"),
+                name: newName("@repo/widget"),
                 visibility: "private",
               }),
             );
@@ -305,7 +310,7 @@ layer(NodeServices.layer)("Repo", (it) => {
       const template = yield* repo.template("pkg-effect");
       return yield* repo.planCreate({
         template,
-        name: Model.PackageName.make("widget"),
+        name: newName("@repo/widget"),
         visibility: "private",
       });
     });
@@ -400,7 +405,7 @@ layer(NodeServices.layer)("Repo", (it) => {
     it.effect("deletes a package nothing depends on", () =>
       inRepo({ "packages/app/package.json": { name: "@repo/app", private: true } }, (repo, root) =>
         Effect.gen(function* () {
-          yield* repo.commit(yield* repo.planRemove(Model.PackageName.make("app")), {
+          yield* repo.commit(yield* repo.planRemove(ref("@repo/app")), {
             install: false,
           });
           expect(yield* exists(root, "packages/app")).toBe(false);
@@ -426,12 +431,14 @@ layer(NodeServices.layer)("Repo", (it) => {
               "@repo/web",
             ]);
             expect(
-              names(yield* repo.addableDependencies({ target: "@acme/a", field: "dependencies" })),
+              names(
+                yield* repo.addableDependencies({ target: ref("@acme/a"), field: "dependencies" }),
+              ),
             ).toEqual(["@acme/b"]);
 
             const added = yield* repo.planAddDependency({
-              target: "@acme/a",
-              dependency: "@acme/b",
+              target: ref("@acme/a"),
+              dependency: ref("@acme/b"),
               field: "dependencies",
             });
             yield* repo.commit(added, { install: false });
@@ -441,13 +448,13 @@ layer(NodeServices.layer)("Repo", (it) => {
             expect(yield* read(root, "packages/a/tsconfig.build.json")).toContain(
               "../b/tsconfig.build.json",
             );
-            expect(names(yield* repo.removableDependencies({ target: "@acme/a" }))).toEqual([
+            expect(names(yield* repo.removableDependencies({ target: ref("@acme/a") }))).toEqual([
               "@acme/b",
             ]);
 
             const removed = yield* repo.planRemoveDependency({
-              target: "@acme/a",
-              dependency: "@acme/b",
+              target: ref("@acme/a"),
+              dependency: ref("@acme/b"),
             });
             yield* repo.commit(removed, { install: false });
             expect(JSON.parse(yield* read(root, "packages/a/package.json"))).not.toHaveProperty(
@@ -499,7 +506,7 @@ layer(NodeServices.layer)("Repo", (it) => {
       inRepo(files, (repo) =>
         Effect.gen(function* () {
           const offered = (target: string, field: Plan.AddableField) =>
-            repo.addableDependencies({ target, field });
+            repo.addableDependencies({ target: ref(target), field });
           expect(names(yield* offered("@repo/a", "devDependencies"))).toEqual([
             "@camocado/repokit",
             "@repo/c",
@@ -516,11 +523,11 @@ layer(NodeServices.layer)("Repo", (it) => {
     it.effect("dep rm offers the target's Repo dependencies, those no package has included", () =>
       inRepo(files, (repo, root) =>
         Effect.gen(function* () {
-          expect(yield* repo.removableDependencies({ target: "@repo/a" })).toEqual([
+          expect(yield* repo.removableDependencies({ target: ref("@repo/a") })).toEqual([
             { packageName: "@repo/b", packagePath: `${root}/packages/b` },
           ]);
           // No package has it, so there is nowhere to show beside it.
-          expect(yield* repo.removableDependencies({ target: "@repo/web" })).toEqual([
+          expect(yield* repo.removableDependencies({ target: ref("@repo/web") })).toEqual([
             { packageName: "@repo/gone", packagePath: undefined },
           ]);
         }),
@@ -531,7 +538,7 @@ layer(NodeServices.layer)("Repo", (it) => {
       inRepo(files, (repo) =>
         Effect.gen(function* () {
           const failed = yield* Effect.flip(
-            repo.removableDependencies({ target: "@repo/pkg-effect" }),
+            repo.removableDependencies({ target: ref("@repo/pkg-effect") }),
           );
           expect(failed).toMatchObject({ _tag: "UnknownPackage", packageName: "@repo/pkg-effect" });
         }),

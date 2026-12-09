@@ -1,4 +1,5 @@
 import { Effect, Path } from "effect";
+import type * as Model from "../Model.ts";
 import * as RepoError from "../RepoError.ts";
 import type * as Snapshot from "../Snapshot.ts";
 import * as Settings from "../Settings.ts";
@@ -17,6 +18,24 @@ export const PACKAGES_DIR = "packages";
  * @internal
  */
 export const APPS_DIR = "apps";
+
+/**
+ * The packages directly inside one of `dirs`, which are directories under the
+ * root: never the root itself, a template, or a package nested deeper.
+ *
+ * @internal
+ */
+export const inDirs = (options: {
+  readonly snapshot: Snapshot.Snapshot;
+  readonly path: Path.Path;
+  readonly dirs: ReadonlyArray<string>;
+}): ReadonlyArray<Snapshot.Member> => {
+  const { snapshot, path } = options;
+  const parents = options.dirs.map((dir) => path.join(snapshot.root, dir));
+  return snapshot.members.filter(
+    (member) => member.kind === "package" && parents.includes(path.dirname(member.dir)),
+  );
+};
 
 /**
  * A member's `package.json`, joined with the platform's `path` service.
@@ -51,10 +70,12 @@ const packagesWhere = Effect.fnUntraced(function* (
   keep: (member: Snapshot.Member) => boolean,
 ) {
   const path = yield* Path.Path;
-  const packagesDir = path.join(snapshot.root, PACKAGES_DIR);
-  return snapshot.members
-    .filter((m) => m.kind === "package" && path.dirname(m.dir) === packagesDir && keep(m))
-    .map((member): Listed => listed({ path, member }))
+  return inDirs({ snapshot, path, dirs: [PACKAGES_DIR] })
+    .filter(keep)
+    .flatMap((member) => {
+      const one = listed({ path, member });
+      return one === undefined ? [] : [one];
+    })
     .sort((a, b) => a.packageName.localeCompare(b.packageName));
 });
 
@@ -82,7 +103,7 @@ export const removablePackages = Effect.fnUntraced(function* (snapshot: Snapshot
 });
 
 /**
- * A package found by the name a person gave: its folder, or its `package.json` name.
+ * A package found by its `package.json` name, with its folder.
  *
  * @internal
  */
@@ -90,19 +111,6 @@ export interface Found {
   readonly member: Snapshot.Member;
   /** Its directory's name. */
   readonly folder: string;
-}
-
-/**
- * A package as a person picks it: by its `package.json` name, which is unique
- * in the Repo, or by its folder when it has none.
- *
- * @internal
- */
-export interface Listed {
-  /** What naming it gives back: its `package.json` name, or its folder without one. */
-  readonly packageName: string;
-  /** Its directory, absolute; none for a dependency on a name no package has. */
-  readonly packagePath: string | undefined;
 }
 
 /**
@@ -114,7 +122,7 @@ export interface Listed {
 export const shown = (options: {
   readonly path: Path.Path;
   readonly root: string;
-  readonly listed: Listed;
+  readonly listed: Model.ListedPackage;
 }) => {
   const { path, root, listed } = options;
   if (listed.packagePath === undefined) {
@@ -125,21 +133,24 @@ export const shown = (options: {
 };
 
 /**
- * A member as a person picks it.
+ * A member as a person picks it, by its `package.json` name; none for a
+ * member without one, which can't be named.
  *
  * @internal
  */
-export const listed = (options: { readonly path: Path.Path; readonly member: Snapshot.Member }) =>
-  ({
-    packageName: options.member.manifest.name ?? options.path.basename(options.member.dir),
-    packagePath: options.member.dir,
-  }) satisfies Listed;
+export const listed = (options: {
+  readonly path: Path.Path;
+  readonly member: Snapshot.Member;
+}): Model.ListedPackage | undefined =>
+  options.member.manifest.name === undefined
+    ? undefined
+    : { packageName: options.member.manifest.name, packagePath: options.member.dir };
 
 /**
- * The package directly inside one of `dirs` that a person named: by its
- * `package.json` name first, which is unique, else by its folder. Fails with
- * `UnknownPackage` when none matches, listing every package there, and with
- * `AmbiguousPackage` when the folder is more than one's.
+ * The package directly inside one of `dirs` whose `package.json` name is
+ * `input`. Fails with `UnknownPackage` when none is, listing every package
+ * there. Names, not folders: a name is unique in the Repo and stays put when
+ * a folder moves.
  *
  * @internal
  */
@@ -151,30 +162,22 @@ export const find = (options: {
   /** How errors name `dirs`, such as `packages/`. */
   readonly where: string;
   readonly input: string;
-}): Effect.Effect<Found, RepoError.UnknownPackage | RepoError.AmbiguousPackage> => {
+}): Effect.Effect<Found, RepoError.UnknownPackage> => {
   const { snapshot, path, input } = options;
-  const parents = options.dirs.map((dir) => path.join(snapshot.root, dir));
-  const there = snapshot.members
-    .filter((m) => m.kind === "package" && parents.includes(path.dirname(m.dir)))
-    .map((member) => ({ member, folder: path.basename(member.dir) }));
-  const show = (found: Found) =>
-    shown({ path, root: snapshot.root, listed: listed({ path, member: found.member }) });
-  const byName = there.find(({ member }) => member.manifest.name === input);
-  if (byName !== undefined) {
-    return Effect.succeed(byName);
-  }
-  const byFolder = there.filter(({ folder }) => folder === input);
-  const [only, ...others] = byFolder;
-  if (only !== undefined && others.length === 0) {
-    return Effect.succeed(only);
-  }
-  return Effect.fail(
-    only === undefined
-      ? new RepoError.UnknownPackage({
+  const there = inDirs(options).map((member) => ({ member, folder: path.basename(member.dir) }));
+  const found = there.find(({ member }) => member.manifest.name === input);
+  return found !== undefined
+    ? Effect.succeed(found)
+    : Effect.fail(
+        new RepoError.UnknownPackage({
           packageName: input,
           where: options.where,
-          available: there.map(show).sort(),
-        })
-      : new RepoError.AmbiguousPackage({ input, matches: byFolder.map(show).sort() }),
-  );
+          available: there
+            .flatMap(({ member }) => {
+              const one = listed({ path, member });
+              return one === undefined ? [] : [shown({ path, root: snapshot.root, listed: one })];
+            })
+            .sort(),
+        }),
+      );
 };

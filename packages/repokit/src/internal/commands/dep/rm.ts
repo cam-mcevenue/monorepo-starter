@@ -1,10 +1,9 @@
 import { Effect, Schema } from "effect";
-import { Command, Prompt } from "effect/cli";
-import * as Interaction from "@camocado/clikit/Interaction";
+import { Command } from "effect/cli";
 import * as Output from "@camocado/clikit/Output";
+import * as Manifest from "../../../Manifest.ts";
 import * as Plan from "../../../Plan.ts";
 import * as Repo from "../../../Repo.ts";
-import * as RepoDependencies from "../../repo-dependencies.ts";
 import { applyPlan } from "../apply.ts";
 import * as Choices from "../choices.ts";
 import * as Options from "../options.ts";
@@ -20,7 +19,7 @@ export const DepRmResult = Schema.Union([
     /** The dependency's name. */
     dependency: Schema.String,
     /** Every field it was removed from. */
-    fields: Schema.NonEmptyArray(Plan.DependencyField),
+    fields: Schema.NonEmptyArray(Manifest.DependencyField),
   }),
   /** The target doesn't list it: nothing to remove, so nothing was asked. */
   Schema.TaggedStruct("Unchanged", { target: Plan.PackageTarget, dependency: Schema.String }),
@@ -73,18 +72,15 @@ export const rm = Command.make(
   (options) =>
     Effect.gen(function* () {
       const repo = yield* Repo.Repo;
-      const target = yield* Interaction.orChoose({
+      const target = yield* Arguments.chooseTarget({
         provided: options.target,
-        flag: "<target>",
         message: "Which package loses the dependency?",
-        choices: Choices.asChoices(repo.dependencyTargets),
-        what: `packages in ${RepoDependencies.SIDES.target.where}`,
       });
-      const dependency = yield* Interaction.orChoose({
+      const dependency = yield* Choices.choosePackage({
         provided: options.dependency,
         flag: "<dependency>",
         message: `Which Repo dependency of ${target}?`,
-        choices: Choices.asChoices(repo.removableDependencies({ target })),
+        choices: repo.removableDependencies({ target }),
         what: `Repo dependencies of ${target}`,
       });
       // Planned before asking, so a "yes" is never followed by a refusal.
@@ -94,18 +90,9 @@ export const rm = Command.make(
         return DepRmResult.cases.Unchanged.make(named);
       }
       const { fields } = plan.change;
-      if (!options.yes && !options.dryRun) {
-        const interaction = yield* Interaction.Interaction;
-        const confirmed = yield* interaction.ask(
-          Prompt.Confirm({
-            message: `Remove ${plan.dependency} from ${fields.join(" and ")} of ${plan.target.packageName}?`,
-            initial: false,
-          }),
-          { flag: "--yes" },
-        );
-        if (!confirmed) {
-          return DepRmResult.cases.Aborted.make(named);
-        }
+      const message = `Remove ${plan.dependency} from ${fields.join(" and ")} of ${plan.target.packageName}?`;
+      if (!(yield* Options.confirmed({ ...options, message }))) {
+        return DepRmResult.cases.Aborted.make(named);
       }
       const outcome = yield* applyPlan(plan, options);
       return DepRmResult.cases.Removed.make({ ...outcome, ...named, fields });
