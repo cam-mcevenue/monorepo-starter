@@ -95,10 +95,12 @@ export const advise = Effect.fnUntraced(function* (line: (show: Show) => string)
 });
 
 /**
- * What is left to do when `--no-install` skipped relinking.
+ * What is left to do when `--no-install` skipped relinking, and with it the
+ * format that has to follow it.
  *
  * @internal
  */
 export const adviseInstall = advise(
-  (s) => `${s.tag("Next", "info")} run ${s.style.code("vp install")} to relink the repo's packages`,
+  (s) =>
+    `${s.tag("Next", "info")} run ${s.style.code("vp install")} to relink the repo's packages, then ${s.style.code("vp fmt")} to format what it wrote`,
 );

@@ -95,7 +95,7 @@ const exists = Effect.fnUntraced(function* (root: string, file: string) {
 
 layer(NodeServices.layer)("Repo", (it) => {
   describe("planSync and apply", () => {
-    it.effect("applies the plan, formats what it wrote, and a second plan is empty", () =>
+    it.effect("applies the plan without formatting it, and a second plan is empty", () =>
       Effect.gen(function* () {
         const observed = yield* makeObserved;
         yield* inRepo(
@@ -112,7 +112,7 @@ layer(NodeServices.layer)("Repo", (it) => {
             Effect.gen(function* () {
               const written = yield* repo.apply(yield* repo.planSync);
               expect(written).toContain(`${repo.root}/packages/foo/tsconfig.build.json`);
-              expect(yield* Ref.get(observed.formatted)).toEqual(written);
+              expect(yield* Ref.get(observed.formatted)).toEqual([]);
               expect(yield* read(root, "packages/foo/tsconfig.build.json")).toContain(
                 '{ "path": "../bar/tsconfig.build.json" }',
               );
@@ -268,6 +268,25 @@ layer(NodeServices.layer)("Repo", (it) => {
         if (error._tag === "UnknownTemplate") {
           expect(error.available).toContain("pkg-effect");
         }
+      }),
+    );
+  });
+
+  describe("format", () => {
+    it.effect("formats the files it is given", () =>
+      Effect.gen(function* () {
+        const observed = yield* makeObserved;
+        yield* inRepo(
+          {},
+          (repo) =>
+            Effect.gen(function* () {
+              yield* repo.format([`${repo.root}/packages/foo/package.json`]);
+              expect(yield* Ref.get(observed.formatted)).toEqual([
+                `${repo.root}/packages/foo/package.json`,
+              ]);
+            }),
+          { observed },
+        );
       }),
     );
   });

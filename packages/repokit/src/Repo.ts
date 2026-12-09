@@ -4,7 +4,9 @@
  * Every operation is a plan first: the `plan*` methods read the Repo and return
  * what they would do, refusing before anything is written, and `apply` carries
  * a plan out. Commands decide in between whether to confirm, print the plan
- * instead, or install after.
+ * instead, or install after. `format` comes last, after any install: the
+ * formatter loads the Repo's own config, which can import a package by a name
+ * only the install links.
  *
  * @since 1.0.0
  */
@@ -74,15 +76,21 @@ export interface Service {
     name: Model.PackageName,
   ) => Effect.Effect<Plan.RemovePlan, LoadError | Effect.Error<ReturnType<typeof Plan.remove>>>;
   /**
-   * Carry out a plan's steps in order, then format what it wrote, returning
-   * those paths. A directory a copy created is removed again if any later step
+   * Carry out a plan's steps in order, returning the paths it wrote, for
+   * `format`. A directory a copy created is removed again if any later step
    * fails, so a failed `pkg add` leaves nothing behind.
    */
   readonly apply: (
     plan: Plan.Plan,
-  ) => Effect.Effect<ReadonlyArray<string>, RepoError.FileSystemFailed | RepoError.ProcessFailed>;
+  ) => Effect.Effect<ReadonlyArray<string>, RepoError.FileSystemFailed>;
   /** Relink the repo's packages after members were added, renamed or removed. */
   readonly install: Effect.Effect<void, RepoError.ProcessFailed>;
+  /**
+   * Format files `apply` wrote. Run it after `install` when there is one: the
+   * formatter loads the Repo's config, which may import a package `apply` just
+   * added or renamed.
+   */
+  readonly format: (files: ReadonlyArray<string>) => Effect.Effect<void, RepoError.ProcessFailed>;
 }
 
 /**
@@ -100,8 +108,9 @@ export interface Service {
  *   const template = yield* repo.template("pkg-effect")
  *   const name = yield* Model.decodePackageName("widget")
  *   const plan = yield* repo.planCreate({ template, name, visibility: "private" })
- *   yield* repo.apply(plan)
+ *   const written = yield* repo.apply(plan)
  *   yield* repo.install
+ *   yield* repo.format(written)
  * })
  * ```
  *
@@ -324,7 +333,6 @@ export const make = Effect.fnUntraced(function* (given: string) {
     const written = plan.steps.flatMap((step) => (step._tag === "Write" ? [step.path] : []));
     // Whatever happened, the disk may have changed: the next read starts fresh.
     yield* run.pipe(
-      Effect.andThen(toolchain.format(root, written)),
       Effect.onError(() => rollback),
       Effect.ensuring(forget),
     );
@@ -346,6 +354,7 @@ export const make = Effect.fnUntraced(function* (given: string) {
     planRemove: planRemoveIn,
     apply,
     install: toolchain.install(root),
+    format: (files) => toolchain.format(root, files),
   });
 });
 

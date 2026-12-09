@@ -76,6 +76,8 @@ const stub = (
   /** The scope each `planCreate` call was given. */
   const scopes: Array<string | undefined> = [];
   let installs = 0;
+  /** Each apply, install and format in the order they ran, a format with the files it was given. */
+  const events: Array<string> = [];
   const unused = Effect.die("not used by this test");
   const repo = Repo.Repo.of({
     root,
@@ -90,11 +92,20 @@ const stub = (
     planCreate: ({ scope }) => Effect.sync(() => (scopes.push(scope), createPlan)),
     planMakePublic: () => unused,
     planRemove: () => Effect.succeed(removePlan),
-    apply: (plan) => Effect.sync(() => (applied.push(plan), [])),
-    install: Effect.sync(() => void installs++),
+    apply: (plan) =>
+      Effect.sync(() => {
+        applied.push(plan);
+        events.push("apply");
+        return plan.steps.flatMap((step) => (step._tag === "Write" ? [step.path] : []));
+      }),
+    install: Effect.sync(() => {
+      installs++;
+      events.push("install");
+    }),
+    format: (files) => Effect.sync(() => void events.push(`format ${files.join(" ")}`)),
     ...options.overrides,
   });
-  return { applied, scopes, installs: () => installs, repo };
+  return { applied, scopes, installs: () => installs, events, repo };
 };
 
 /** What a run sees of the machine. stdin is not a terminal unless a test says so. */
@@ -268,7 +279,9 @@ describe("pkg rm", () => {
       expect(applied).toEqual([removePlan]);
       expect(installs()).toBe(0);
       expect(yield* stdoutLines).toEqual(["[Removed] @repo/foo at packages/foo"]);
-      expect(yield* stderrLines).toEqual(["[Next] run vp install to relink the repo's packages"]);
+      expect(yield* stderrLines).toEqual([
+        "[Next] run vp install to relink the repo's packages, then vp fmt to format what it wrote",
+      ]);
     }),
   );
 
@@ -279,7 +292,9 @@ describe("pkg rm", () => {
         const { repo } = stub();
         expect(yield* run(repo, ["pkg", "rm", "foo", "--yes", "--no-install", "--json"])).toBe(0);
         expect(yield* json).toMatchObject({ _tag: "Removed", installed: false });
-        expect(yield* stderrLines).toEqual(["[Next] run vp install to relink the repo's packages"]);
+        expect(yield* stderrLines).toEqual([
+          "[Next] run vp install to relink the repo's packages, then vp fmt to format what it wrote",
+        ]);
       }),
   );
 
@@ -419,7 +434,9 @@ describe("pkg add", () => {
       expect(yield* stdoutLines).toEqual([
         "[Created] private package @acme/widget at packages/widget from the template -> packages/repokit/templates/pkg-effect",
       ]);
-      expect(yield* stderrLines).toEqual(["[Next] run vp install to relink the repo's packages"]);
+      expect(yield* stderrLines).toEqual([
+        "[Next] run vp install to relink the repo's packages, then vp fmt to format what it wrote",
+      ]);
     }),
   );
 
@@ -498,6 +515,47 @@ describe("pkg make-public", () => {
       expect(yield* stdoutLines).toEqual(["[Made public] @repo/foo is now @acme/foo"]);
       expect(applied).toEqual([madePublic]);
       expect(installs()).toBe(1);
+    }),
+  );
+
+  it.effect("relinks the Repo before it formats what it wrote", () =>
+    Effect.gen(function* () {
+      const { events, repo } = stub({
+        publicScope: "@acme",
+        overrides: { planMakePublic: () => Effect.succeed(madePublic) },
+      });
+      expect(yield* run(repo, ["pkg", "make-public", "foo"])).toBe(0);
+      expect(events).toEqual(["apply", "install", "format /repo/packages/foo/package.json"]);
+    }),
+  );
+
+  it.effect("--no-install formats nothing, and says on stderr to install, then format", () =>
+    Effect.gen(function* () {
+      const { events, repo } = stub({
+        publicScope: "@acme",
+        overrides: { planMakePublic: () => Effect.succeed(madePublic) },
+      });
+      expect(yield* run(repo, ["pkg", "make-public", "foo", "--no-install"])).toBe(0);
+      expect(events).toEqual(["apply"]);
+      expect(yield* stderrLines).toEqual([
+        "[Next] run vp install to relink the repo's packages, then vp fmt to format what it wrote",
+      ]);
+    }),
+  );
+
+  it.effect("a format failure after the install fails the command", () =>
+    Effect.gen(function* () {
+      const { installs, repo } = stub({
+        publicScope: "@acme",
+        overrides: {
+          planMakePublic: () => Effect.succeed(madePublic),
+          format: () =>
+            Effect.fail(new RepoError.ProcessExited({ command: "vp fmt", exitCode: 1 })),
+        },
+      });
+      expect(yield* run(repo, ["pkg", "make-public", "foo"])).toBe(1);
+      expect(installs()).toBe(1);
+      expect(yield* stderr).toContain("vp fmt exited with 1");
     }),
   );
 
@@ -627,13 +685,14 @@ describe("pkg sync", () => {
     ],
   };
 
-  it.effect("writes what is out of sync, and lists each file on stdout", () =>
+  it.effect("writes what is out of sync, formats it, and lists each file on stdout", () =>
     Effect.gen(function* () {
-      const { applied, repo } = stub({
+      const { applied, events, repo } = stub({
         overrides: { planSync: Effect.succeed(outOfSync) },
       });
       expect(yield* run(repo, ["pkg", "sync"])).toBe(0);
       expect(applied).toEqual([outOfSync]);
+      expect(events).toEqual(["apply", `format ${manifest}`]);
       expect(yield* stdoutLines).toEqual(["[Wrote] packages/foo/package.json"]);
     }),
   );
