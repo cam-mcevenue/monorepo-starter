@@ -43,7 +43,7 @@ export const makePublic = Command.make(
     Effect.gen(function* () {
       const repo = yield* Repo.Repo;
       const name = yield* Model.decodePackageName(
-        yield* Interaction.resolveChoice({
+        yield* Interaction.orChoose({
           provided: options.name,
           flag: "<name>",
           message: "Which package?",

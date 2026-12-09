@@ -1,6 +1,6 @@
 import { Console, Effect, Option } from "effect";
+import { Prompt } from "effect/cli";
 import * as Model from "../../../Model.ts";
-import * as Message from "@camocado/clikit/Message";
 import * as RepoError from "../../../RepoError.ts";
 import * as Repo from "../../../Repo.ts";
 import * as Interaction from "@camocado/clikit/Interaction";
@@ -13,12 +13,12 @@ import * as Settings from "../../../Settings.ts";
  */
 
 /** The question for a new package's name, `<name>`. */
-export const packageName: Interaction.Text = {
+export const packageName: Interaction.Question = {
   message: "Package name?",
   flag: "<name>",
   validate: (value) =>
     Model.decodePackageName(value).pipe(
-      Effect.mapError(() => Message.plain(Message.msg`Invalid name — ${RepoError.nameHint}`)),
+      Effect.mapError(() => `Invalid name — ${RepoError.nameHint}`),
     ),
 };
 
@@ -27,7 +27,7 @@ const explainScope = Effect.gen(function* () {
   const style = yield* Style.Style;
   yield* Console.error(`Public packages publish to npm under a scope, such as ${style.code("@your-org")}.
 This repo has none set yet, so the CLI will add
-  ${style.code(Message.plain(Settings.asWritten("publicScope", "<your answer>")))} in the root ${style.code("package.json")}
+  ${style.code(Settings.asWritten("publicScope", "<your answer>"))} in the root ${style.code("package.json")}
 and name every public package ${style.code("<scope>/<name>")}.`);
 });
 
@@ -45,12 +45,12 @@ export const resolvePublicScope = Effect.fnUntraced(function* (provided: Option.
     return undefined;
   }
   const interaction = yield* Interaction.Interaction;
-  const answer = yield* interaction.text({
-    message: "Public scope?",
-    flag: "--public-scope",
-    validate: (value) =>
-      Model.decodeScope(value).pipe(Effect.mapError((error) => Message.plain(error.text))),
-    intro: explainScope,
-  });
+  const answer = yield* interaction.ask(
+    Prompt.String({
+      message: "Public scope?",
+      validate: (value) => Model.decodeScope(value).pipe(Effect.mapError((error) => error.message)),
+    }),
+    { flag: "--public-scope", intro: explainScope },
+  );
   return yield* Model.decodeScope(answer);
 });

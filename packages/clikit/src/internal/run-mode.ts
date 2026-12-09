@@ -1,23 +1,23 @@
 import { Flag, GlobalFlag } from "effect/cli";
-import { splitAtEnd } from "./internal/arguments.ts";
+import { splitAtEnd } from "./arguments.ts";
 
 /**
  * The run mode: how one run behaves whatever its command, whether it prints
  * JSON (`--json`) and whether it may prompt (`--no-input`). This module owns
  * both flags: their names, their registration with Effect's parser, so help
- * lists them and the parser accepts them, and their read from the raw
- * arguments. The read settles the format and whether to prompt before any
- * command runs, since Effect hands parsed flags only to the command it runs.
+ * lists them and the parser accepts them, and the read of `--no-input` from
+ * the raw arguments, which settles whether to prompt before any command runs,
+ * since Effect hands parsed flags only to the command it runs.
  */
 
 const JSON_FLAG = "json";
 const NO_INPUT_FLAG = "no-input";
 
-/** `--json`: print one JSON object on stdout, the result or the failure. */
+/** `--json`: print the Result as one JSON value on stdout; a failure is still text on stderr. */
 export const Json = GlobalFlag.Setting(JSON_FLAG)({
   flag: Flag.Boolean(JSON_FLAG).pipe(
     Flag.withDescription(
-      "Print one JSON object on stdout, the result or the failure (pair with --no-input to never prompt)",
+      "Print the result as one JSON value on stdout; a failure goes to stderr as text (pair with --no-input to never prompt)",
     ),
     Flag.withDefault(false),
   ),
@@ -51,14 +51,11 @@ const isGiven = (options: { readonly args: ReadonlyArray<string>; readonly name:
   );
 };
 
-/** How this run was asked to behave, whatever the command. */
-export interface RunMode {
-  readonly json: boolean;
-  readonly noInput: boolean;
-}
-
-/** The run mode, read from the raw arguments before the command line is parsed. */
-export const read = (args: ReadonlyArray<string>): RunMode => ({
-  json: isGiven({ args, name: JSON_FLAG }),
-  noInput: isGiven({ args, name: NO_INPUT_FLAG }),
-});
+/**
+ * Whether `--no-input` was given, read from the raw arguments before the
+ * command line is parsed: whether anyone may be asked is settled before any
+ * command runs. `--json` needs no early read: only a Result is printed as
+ * JSON, and Effect hands the flag to the command that prints it.
+ */
+export const noInput = (args: ReadonlyArray<string>): boolean =>
+  isGiven({ args, name: NO_INPUT_FLAG });

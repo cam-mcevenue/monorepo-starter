@@ -1,46 +1,56 @@
-import { Cause, Console, Context, Effect, Layer, Option, Ref, Runtime, Schema } from "effect";
-import { CliError, Command, CommandSpec, HelpDoc, Param } from "effect/cli";
-import * as CliKitError from "./CliKitError.ts";
-import * as Arguments from "./internal/arguments.ts";
+import { Context, Effect, Layer, Stdio } from "effect";
+import { Command, Param } from "effect/cli";
+import * as BuiltIns from "./internal/built-ins.ts";
 import * as CommandToRun from "./internal/command-to-run.ts";
-import { tagOf } from "./internal/unknown-error.ts";
-import * as Help from "./internal/help.ts";
+import * as Formatter from "./internal/formatter.ts";
 import * as Interaction from "./Interaction.ts";
-import * as RunMode from "./RunMode.ts";
-import * as Report from "./internal/report.ts";
+import * as RootSearch from "./internal/root.ts";
+import * as RunMode from "./internal/run-mode.ts";
 import * as Style from "./Style.ts";
 
 /**
- * Running a CLI: `run` takes the root command and turns every outcome into
- * one printed result and one exit code.
+ * CliKit on Effect's own `Command.run`: two global flags and a layer. A CLI
+ * starts like this:
+ *
+ * ```ts
+ * Command.run(cli.pipe(Command.provide(appLayer), CliKit.withRunMode), { version }).pipe(
+ *   Effect.provide(CliKit.layer({ invocation: "vpr rk", rootMarker: "pnpm-workspace.yaml" })),
+ * )
+ * ```
+ *
+ * The CLI's own services go on the root command with `Command.provide`, which
+ * reaches every subcommand: a failure building them then happens inside the
+ * handler, where Effect prints it like any other. Effect prints every error
+ * that sets `userMessage`, and owns help, parse errors, exit codes and
+ * interruption.
  */
 
 /**
- * The invocation the run was started with: the words a person types to start
- * the tool, such as `vpr rk`. A command reads it to suggest a command of its
- * own; CliKit already puts it at the start of every command it suggests, and
- * of every help example.
+ * The words a person types to start the tool, such as `vpr rk`. CliKit puts
+ * it at the start of every command to run it builds; a command reads it to
+ * suggest a command of its own.
  */
 export class Invocation extends Context.Service<Invocation, string>()(
   "@camocado/clikit/CliKit/Invocation",
 ) {}
 
-type TagOf<E> = E extends { readonly _tag: infer Tag extends string } ? Tag : never;
-
 /**
- * Exit kinds for some of a command's errors, by `_tag`. The keys are the tags
- * of the command's error type, which `withSubcommands` merges up from nested
- * groups, minus CliKit's own errors.
+ * The directory a CLI that works on files shows paths relative to, as a real
+ * path: provided only when `layer` is given a `rootMarker`. CliKit strips it
+ * from the error messages Effect prints; the CLI's commands read it to show
+ * their Results the same way, keeping paths absolute in JSON.
  */
-type ExitKindsFor<E> = {
-  readonly [Tag in TagOf<Exclude<E, CliKitError.CliKitError>>]?: CliKitError.ExitKind;
-};
+export class Root extends Context.Service<Root, string>()("@camocado/clikit/CliKit/Root") {}
 
-/** `run`'s `exitKinds` for a root command. */
-export type ExitKinds<C> =
-  C extends Command.Command<infer _Name, infer _Input, infer _Context, infer E, infer _R>
-    ? ExitKindsFor<E>
-    : never;
+/** A file that marks a root: the common ones, suggested, or any other. */
+export type RootMarker =
+  | "package.json"
+  | "pnpm-workspace.yaml"
+  | "tsconfig.json"
+  | "vite.config.ts"
+  | ".git"
+  // `& {}` keeps the names above as suggestions: a bare `string` would absorb them.
+  | (string & {});
 
 /**
  * Marks a flag or argument as a prompted parameter: one its command may ask
@@ -54,138 +64,82 @@ export const prompted = <Kind extends Param.ParamKind, A>(
 ): Param.Param<Kind, A> => Param.annotate(self, CommandToRun.Prompted, true);
 
 /**
- * The defect a failed run names. Effect turns every typed failure in a cause
- * that also has a defect into one more defect, unmarked, so the first defect
- * that isn't a tagged error is the one that broke; failing that, the first.
+ * The run mode on the root command: `--json` and `--no-input`, which Effect's
+ * parser then accepts and its help lists, and the root command itself as
+ * `Interaction.CommandTree`, which a question needs to build the command to
+ * run instead. Apply it last, on the root command: a command that asks
+ * doesn't compile without it.
  */
-const defectOf = (cause: Cause.Cause<unknown>): unknown => {
-  const defects = cause.reasons.filter(Cause.isDieReason).map((reason) => reason.defect);
-  return defects.find((defect) => tagOf(defect) === undefined) ?? defects[0] ?? Cause.squash(cause);
+export const withRunMode = <Name extends string, Input, ContextInput, E, R>(
+  self: Command.Command<Name, Input, ContextInput, E, R>,
+) => {
+  const root = self.pipe(Command.withGlobalFlags(RunMode.settings));
+  return root.pipe(Command.provideSync(Interaction.CommandTree, root));
 };
 
-/**
- * Run `command` on `args`, with `layer` for the services its commands need.
- * Installs the run mode (`--json`, `--no-input`), the presenter, the built-in
- * flags, `Style` and the interaction service, and reports every outcome:
- *
- * - a result, printed by the command through `Output.command`;
- * - a typed failure, with the first code that applies: its kind in
- *   `exitKinds`, then its own `Runtime.errorExitCode`, then 1;
- * - a command line that doesn't parse, as `InvalidUsage`;
- * - a group run without a subcommand, as `MissingSubcommand`;
- * - a defect, as `Unexpected`, with the stack on stderr;
- * - an interruption, as `Cancelled`.
- */
-export const run = <Name extends string, Input, ContextInput, E, R, ROut, LE, RIn>(options: {
-  readonly command: Command.Command<Name, Input, ContextInput, E, R>;
-  /**
-   * The words a person types to start the tool, such as `vpr rk`. Every
-   * command the CLI suggests begins with it. Defaults to the root command's name.
-   */
-  readonly invocation?: string;
-  readonly version: string;
-  readonly args: ReadonlyArray<string>;
-  readonly layer: Layer.Layer<ROut, LE, RIn>;
-  readonly exitKinds?: ExitKindsFor<E>;
-}) => {
-  const mode = RunMode.read(options.args);
-  const { json } = mode;
-  const invocation = options.invocation ?? options.command.name;
-  const exitKinds: Partial<Record<string, CliKitError.ExitKind>> = options.exitKinds ?? {};
-  const exitCode = (error: unknown) => {
-    const tag = tagOf(error);
-    // Own keys only: an error tagged `constructor` must not find `Object`'s.
-    const kind = tag !== undefined && Object.hasOwn(exitKinds, tag) ? exitKinds[tag] : undefined;
-    return kind === undefined ? Runtime.getErrorExitCode(error) : CliKitError.exitCodes[kind];
-  };
-  const report = (error: unknown) => Report.fail(error, { json, exitCode: exitCode(error) });
-  const root = options.command.pipe(Command.withGlobalFlags(RunMode.settings));
-  /**
-   * Effect's answer to a command chosen without a handler is help, reason
-   * `"Implicit"`, which goes unprinted. A group's is a missing subcommand; a
-   * leaf's is a bug in the CLI.
-   */
-  const withoutHandler = Effect.fnUntraced(function* (commandPath: ReadonlyArray<string>) {
-    const subcommands = Option.match(CommandSpec.resolve(options.command, commandPath), {
-      onNone: () => [],
-      onSome: (spec) => spec.subcommands,
-    });
-    if (subcommands.length === 0) {
-      return yield* Effect.die(
-        new Error(`${commandPath.join(" ")} has neither a handler nor subcommands`),
-      );
-    }
-    const reading = Arguments.read({ root, args: options.args, builtIns: Help.builtInFlags });
-    if (Option.isNone(reading)) {
-      return yield* Effect.die(new Error(`the arguments don't read as ${commandPath.join(" ")}`));
-    }
-    return yield* new CliKitError.MissingSubcommand({
-      usage: CommandToRun.make({
-        invocation,
-        reading: reading.value,
-        args: options.args,
-        next: ["<command>"],
-      }),
-      // As help lists them: an unlisted subcommand still runs, but isn't offered.
-      available: subcommands
-        .filter((subcommand) => !subcommand.unlisted)
-        .map((subcommand) => subcommand.name),
-    });
-  });
-  /** Effect's help shown unasked: a command line that doesn't parse, or a command without a handler. */
-  const showHelp = Effect.fnUntraced(function* (help: CliError.ShowHelp, heldHelp: Help.HeldHelp) {
-    if (help.errors.length === 0) {
-      return yield* withoutHandler(help.commandPath);
-    }
-    yield* Help.printHeldHelp(heldHelp);
-    return yield* new CliKitError.InvalidUsage({ errors: help.errors });
-  });
-  // Errors are CliKit's to print, so Effect renders none: a command line
-  // that doesn't parse arrives as `ShowHelp` with its errors, and a command
-  // chosen without a handler as `ShowHelp` with none.
-  return Effect.gen(function* () {
-    const heldHelp: Help.HeldHelp = yield* Ref.make(Option.none<HelpDoc.HelpDoc>());
-    const services = Layer.mergeAll(
-      options.layer,
-      Help.presenter({ json, heldHelp, root: options.command.name, invocation }),
-      Layer.succeed(Invocation, invocation),
-      Help.builtIns,
-      Style.layer,
-      Interaction.layer({
-        noInput: mode.noInput,
-        commandToRun: (asked) =>
-          CommandToRun.toRun({
-            invocation,
-            root,
-            builtIns: Help.builtInFlags,
-            args: options.args,
-            asked,
-          }),
-      }),
-    );
-    return yield* Command.runWith(root, { version: options.version, renderErrors: false })(
-      options.args,
-    ).pipe(
-      Effect.catchIf(Schema.is(CliError.ShowHelp), (help) => showHelp(help, heldHelp)),
-      Effect.provide(services),
-    );
-  }).pipe(
-    Effect.catchCause((cause) => {
-      if (Cause.hasInterruptsOnly(cause)) {
-        return report(new CliKitError.Cancelled());
-      }
-      if (Cause.hasFails(cause) && !Cause.hasDies(cause)) {
-        return report(Cause.squash(cause));
-      }
-      return Console.error(Cause.pretty(cause)).pipe(
-        Effect.andThen(
-          report(
-            new CliKitError.Unexpected({
-              cause: defectOf(cause),
+/** The services every CliKit CLI has, whatever its root. */
+const base = (options: { readonly invocation: string }) =>
+  Layer.unwrap(
+    Effect.gen(function* () {
+      const args = yield* (yield* Stdio.Stdio).args;
+      return Layer.mergeAll(
+        Layer.succeed(Invocation, options.invocation),
+        BuiltIns.layer,
+        Style.layer,
+        Interaction.layer({
+          noInput: RunMode.noInput(args),
+          commandToRun: (root, asked) =>
+            CommandToRun.toRun({
+              invocation: options.invocation,
+              root,
+              builtIns: BuiltIns.flags,
+              args,
+              asked,
             }),
-          ),
-        ),
+        }),
       );
     }),
   );
-};
+
+/** `Root` from `marker`, and Effect's formatter showing error paths relative to it. */
+const rooted = (options: { readonly invocation: string; readonly rootMarker: RootMarker }) =>
+  Layer.unwrap(
+    Effect.map(RootSearch.find(options.rootMarker), (root) =>
+      Layer.merge(
+        Layer.succeed(Root, root),
+        Formatter.layer({ invocation: options.invocation, root }),
+      ),
+    ),
+  );
+
+/** A CLI that leaves paths alone. */
+const withoutRoot = (options: { readonly invocation: string }) =>
+  Layer.merge(base(options), Formatter.layer(options));
+
+/** A CLI that shows paths relative to the root `rootMarker` finds. */
+const withRoot = (options: { readonly invocation: string; readonly rootMarker: RootMarker }) =>
+  Layer.merge(base(options), rooted(options));
+
+/**
+ * CliKit's services, for a root command with `withRunMode`:
+ * `Interaction`, `Style`, the `Invocation`, Effect's formatter starting help
+ * examples with the invocation, and Effect's
+ * built-in flags limited to `--help`, `--version` and `--completions`. It
+ * reads the arguments from `Stdio`, as `Command.run` does, to see
+ * `--no-input`.
+ *
+ * With a `rootMarker`, also `Root`, the nearest directory at or above the
+ * current one holding it, falling back to the directory the CLI was run in,
+ * and Effect's formatter showing error paths relative to it. Without one,
+ * CliKit leaves paths alone: many CLIs don't work on files.
+ */
+export function layer(options: { readonly invocation: string }): ReturnType<typeof withoutRoot>;
+export function layer(options: {
+  readonly invocation: string;
+  readonly rootMarker: RootMarker;
+}): ReturnType<typeof withRoot>;
+export function layer(options: { readonly invocation: string; readonly rootMarker?: RootMarker }) {
+  return options.rootMarker === undefined
+    ? withoutRoot(options)
+    : withRoot({ ...options, rootMarker: options.rootMarker });
+}

@@ -1,24 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Runtime, Schema } from "effect";
+import { Predicate, Runtime } from "effect";
 import { CliError } from "effect/cli";
 import * as CliKitError from "@camocado/clikit/CliKitError";
-import * as Testing from "@camocado/clikit/Testing";
 
-/**
- * CliKit's own errors are part of its contract: each takes its exit code from
- * a CliKit wrapper, and says its sentence.
- */
-
-/**
- * Type-level: a wrapped error must say its sentence. If a wrapper ever stops
- * requiring `text`, this suppression becomes unused and `vpr check` fails.
- */
-// @ts-expect-error a wrapped error must say its sentence, as `text`
-class WithoutText extends CliKitError.refused(
-  Schema.TaggedError<WithoutText, { readonly brand: unique symbol }>()("WithoutText", {}),
-) {}
-/** Exported only so the class above counts as used. */
-export type WrappedWithoutText = WithoutText;
+/** CliKit's own errors are part of its contract, shaped like Effect's `CliError`s. */
 
 /**
  * Guards the package boundary: CliKit's `internal` must stay unreachable from
@@ -26,64 +11,46 @@ export type WrappedWithoutText = WithoutText;
  * becomes unused and `vpr check` fails. Type-only, so nothing resolves at runtime.
  */
 // @ts-expect-error internals are not importable across the package boundary
-export type BoundaryGuard = typeof import("@camocado/clikit/internal/report");
+export type BoundaryGuard = typeof import("@camocado/clikit/internal/arguments");
 
-const ownErrors = Testing.errorClassesOf(CliKitError);
+const missingInput = new CliKitError.MissingInput({
+  flags: ["--template"],
+  usage: "tool add x --template <template>",
+  available: ["a", "b"],
+});
+const emptyChoices = new CliKitError.EmptyChoices({ what: "templates" });
 
 describe("CliKit's own errors", () => {
-  it("are exactly the ones whose kinds are CliKit's contract", () => {
-    expect(ownErrors.map(({ name }) => name).sort()).toEqual(
-      [
-        "InvalidUsage",
-        "MissingInput",
-        "MissingSubcommand",
-        "NothingToChoose",
-        "Cancelled",
-        "Unexpected",
-      ].sort(),
+  it("are exactly MissingInput and EmptyChoices", () => {
+    const errors = Object.entries(CliKitError).flatMap(([name, value]) =>
+      Predicate.isFunction(value) && value.prototype instanceof Error ? [name] : [],
+    );
+    expect(errors.sort()).toEqual(["EmptyChoices", "MissingInput"]);
+  });
+
+  it.each([missingInput, emptyChoices])("$_tag is recognised by isCliKitError", (error) => {
+    expect(CliKitError.isCliKitError(error)).toBe(true);
+  });
+
+  it("isCliKitError rejects any other error", () => {
+    expect(CliKitError.isCliKitError(new Error("no"))).toBe(false);
+  });
+
+  it.each([missingInput, emptyChoices])("$_tag exits 1", (error) => {
+    expect(Runtime.getErrorExitCode(error)).toBe(1);
+  });
+
+  it.each([missingInput, emptyChoices])("$_tag gives its message to Effect to print", (error) => {
+    expect(CliError.getUserMessage(error)).toBe(error.message);
+  });
+
+  it("MissingInput names the flag, the values to choose from and the command to run", () => {
+    expect(missingInput.message).toBe(
+      "no prompt can be answered here, so pass --template. Available: a, b\n  tool add x --template <template>",
     );
   });
 
-  it.each(ownErrors)("$name takes its exit code from a CliKit wrapper", ({ value }) => {
-    expect(CliKitError.isWrapped(value.prototype)).toBe(true);
+  it("EmptyChoices names what was looked for", () => {
+    expect(emptyChoices.message).toBe("No templates found");
   });
-
-  it.each([
-    { name: "MissingInput", code: 2 },
-    { name: "MissingSubcommand", code: 2 },
-    { name: "InvalidUsage", code: 2 },
-    { name: "NothingToChoose", code: 1 },
-    { name: "Unexpected", code: 3 },
-    { name: "Cancelled", code: 130 },
-  ])("$name exits with $code", ({ name, code }) => {
-    const found = ownErrors.find((error) => error.name === name);
-    expect(found && Runtime.getErrorExitCode(found.value.prototype)).toBe(code);
-  });
-
-  /** One instance of every error, so each one's sentence is rendered at least once. */
-  const samples: Record<string, CliKitError.Wrapped> = {
-    InvalidUsage: new CliKitError.InvalidUsage({
-      errors: [new CliError.UnrecognizedOption({ option: "--bogus", suggestions: [] })],
-    }),
-    MissingInput: new CliKitError.MissingInput({ flags: ["--yes"], usage: "tool rm x --yes" }),
-    MissingSubcommand: new CliKitError.MissingSubcommand({
-      usage: "tool <command>",
-      available: ["add"],
-    }),
-    NothingToChoose: new CliKitError.NothingToChoose({ what: "templates" }),
-    Cancelled: new CliKitError.Cancelled(),
-    Unexpected: new CliKitError.Unexpected({ cause: new Error("boom") }),
-  };
-
-  it("has a sample of every error class", () => {
-    expect(Object.keys(samples).sort()).toEqual(ownErrors.map(({ name }) => name).sort());
-  });
-
-  it.each(Object.entries(samples))(
-    "%s renders a sentence, and its message is that sentence",
-    (_name, error) => {
-      expect(error.message).not.toBe("");
-      expect(error.message).not.toMatch(/\bthis\./);
-    },
-  );
 });

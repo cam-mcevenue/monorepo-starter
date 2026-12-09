@@ -1,14 +1,14 @@
 import { Console, Effect, Schema } from "effect";
-import * as Print from "./internal/print.ts";
-import * as RunMode from "./RunMode.ts";
+import * as RunMode from "./internal/run-mode.ts";
 
 /**
  * How a command prints its Result. A command returns its Result; this prints
  * it, once, at the edge: under `--json` as one JSON value, the Result itself,
  * and otherwise as the command's text. Both go to stdout, which carries only
  * the Result: a command prints advice, such as what to run next, on stderr
- * itself with `Console.error`. Failures pass on to `CliKit.run`, which prints
- * them.
+ * itself with `Console.error`. Failures pass on untouched, for Effect to
+ * print: a failure is never a Result, so under `--json` it goes to stderr as
+ * text like any other.
  */
 
 /**
@@ -20,8 +20,8 @@ export type Text<A, R = never> = (result: A) => Effect.Effect<ReadonlyArray<stri
 /**
  * Run a command's handler and print what it returns: under `--json` the
  * Result alone, encoded with `result`, and otherwise its `text`. Its failures
- * pass on untouched, so the command's type keeps their tags, and
- * `CliKit.run` prints them.
+ * pass on untouched, so the command's type keeps their tags, and Effect
+ * prints them.
  */
 export const command =
   <S extends Schema.Top, RT = never>(options: {
@@ -33,9 +33,10 @@ export const command =
       const json = yield* RunMode.Json;
       const result = yield* handler;
       if (json) {
-        return yield* Print.json(
-          yield* Schema.encodeUnknownEffect(options.result)(result).pipe(Effect.orDie),
+        const encoded = yield* Schema.encodeUnknownEffect(options.result)(result).pipe(
+          Effect.orDie,
         );
+        return yield* Console.log(JSON.stringify(encoded, null, 2));
       }
       for (const line of yield* options.text(result)) {
         yield* Console.log(line);

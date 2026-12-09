@@ -16,7 +16,7 @@ export const Prompted = Context.Service<never, true>("@camocado/clikit/CliKit/Pr
 
 /**
  * The invocation in place of the root command's name, the rest of the command
- * path, `next` (such as a `<command>` placeholder), then the arguments as
+ * path, then the arguments as
  * given without the path's words, so `--json` and `--no-input` carry over
  * wherever they were typed, then `missing`, ahead of any bare `--` so flags
  * stay flags. The path's words are dropped where `reading` found them, so a
@@ -26,7 +26,6 @@ export const make = (options: {
   readonly invocation: string;
   readonly reading: Pick<Arguments.Reading, "commandPath" | "pathPositions">;
   readonly args: ReadonlyArray<string>;
-  readonly next?: ReadonlyArray<string>;
   readonly missing?: ReadonlyArray<string>;
 }): string => {
   const { before, after } = Arguments.splitAtEnd(options.args);
@@ -34,7 +33,6 @@ export const make = (options: {
   return [
     options.invocation,
     ...options.reading.commandPath.slice(1),
-    ...(options.next ?? []),
     ...before.filter((_, index) => !pathWords.has(index)),
     ...(options.missing ?? []),
     ...after,

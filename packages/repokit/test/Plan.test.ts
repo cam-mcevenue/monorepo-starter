@@ -3,7 +3,6 @@ import * as path from "node:path";
 import { NodePath } from "@effect/platform-node";
 import { Effect, Path, Schema } from "effect";
 import * as Manifest from "@camocado/repokit/Manifest";
-import * as Message from "@camocado/clikit/Message";
 import * as Model from "@camocado/repokit/Model";
 import * as Plan from "@camocado/repokit/Plan";
 import * as Settings from "@camocado/repokit/Settings";
@@ -74,19 +73,14 @@ const publicPackage = (dir: string, json: Manifest.JsonObject = {}): Snapshot.Me
     buildConfigFragment,
   );
 
-/** Findings as `--check` shows them without a terminal: Message.plain text, paths from the root. */
-const plainFindings = (
-  findings: ReadonlyArray<{ readonly path: string; readonly problem: Message.Message }>,
-) =>
-  findings.map((finding) => ({
-    ...finding,
-    path: fromRoot(finding.path),
-    problem: Message.plain(finding.problem),
-  }));
+/** Findings as `--check` shows them: paths from the root. */
+const findingsFromRoot = (
+  findings: ReadonlyArray<{ readonly path: string; readonly problem: string }>,
+) => findings.map((finding) => ({ ...finding, path: fromRoot(finding.path) }));
 
 const synced = (snap: Snapshot.Snapshot) => run(Plan.sync(snap));
 
-const findingsOf = (snap: Snapshot.Snapshot) => plainFindings(synced(snap).findings);
+const findingsOf = (snap: Snapshot.Snapshot) => findingsFromRoot(synced(snap).findings);
 
 const writes = (snap: Snapshot.Snapshot) =>
   synced(snap).steps.flatMap((step) =>
@@ -256,7 +250,7 @@ describe("Plan.sync", () => {
       path: "packages/foo/tsconfig.build.json",
       contents: buildConfigFragment,
     });
-    expect(plainFindings(plan.findings)).toContainEqual({
+    expect(findingsFromRoot(plan.findings)).toContainEqual({
       path: "packages/foo/tsconfig.build.json",
       problem: "tsconfig.build.json is missing",
       fixable: true,
@@ -281,7 +275,7 @@ describe("Plan.sync", () => {
       privatePackage("packages/secret"),
     );
     const plan = synced(snap);
-    expect(plainFindings(plan.findings)).toContainEqual({
+    expect(findingsFromRoot(plan.findings)).toContainEqual({
       path: "packages/foo/package.json",
       problem:
         "depends on private package @repo/secret; make @repo/secret public, or drop the dependency",

@@ -1,4 +1,5 @@
 import { Context, Duration, Effect, FileSystem, Layer, Path, PathFilter } from "effect";
+import * as CliKit from "@camocado/clikit/CliKit";
 import { decodeText } from "./Manifest.ts";
 import * as Rename from "./internal/rename.ts";
 import { BUILD_CONFIG } from "./TsConfig.ts";
@@ -308,30 +309,28 @@ export const make = Effect.fnUntraced(function* (given: string) {
 export const layerAt = (root: string) => Layer.effect(Repo, make(root));
 
 /**
- * Walk up from `start` until the repo root is found, so the command works
- * from any directory in the repo.
+ * The file that marks a repo root, and so what a Repo is: a pnpm workspace,
+ * which `pnpm ls` reads its members from. repokit is for monorepos only.
+ * CliKit's `Root` is found from it, and `layer` checks the root holds it.
  */
-const findRoot = Effect.fn("Repo.findRoot")(function* (start: string) {
-  const fs = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
-  let current = path.resolve(start);
-  for (;;) {
-    const marker = path.join(current, RepoError.ROOT_MARKER);
-    if (yield* fs.exists(marker).pipe(RepoError.fileSystemFailed("stat", marker))) {
-      return current;
-    }
-    const parent = path.dirname(current);
-    if (parent === current) {
-      return yield* new RepoError.NoRepoRoot({ start });
-    }
-    current = parent;
-  }
-});
+export const ROOT_MARKER = "pnpm-workspace.yaml";
 
-/** The repo containing the current directory. */
+/**
+ * The repo containing the current directory, at CliKit's `Root`: the nearest
+ * directory above holding the root marker, so a command works from any
+ * directory in the repo. Outside a repo, `Root` falls back to the current
+ * directory, which holds no marker: repokit is for monorepos only.
+ */
 export const layer = Layer.unwrap(
   Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    return layerAt(yield* findRoot(path.resolve()));
+    const start = path.resolve();
+    const root = yield* CliKit.Root;
+    const marker = path.join(root, ROOT_MARKER);
+    if (!(yield* fs.exists(marker).pipe(RepoError.fileSystemFailed("stat", marker)))) {
+      return yield* new RepoError.NoRepoRoot({ marker: ROOT_MARKER, start });
+    }
+    return layerAt(root);
   }),
 );

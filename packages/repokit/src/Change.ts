@@ -14,9 +14,9 @@ export const Change = Schema.Union([
 export type Change = typeof Change.Type;
 
 export const Finding = Schema.Struct({
-  /** The file the finding is about. */
+  /** The file the finding is about, absolute. */
   path: Schema.String,
-  /** Plain text. */
+  /** Plain text, saying what to do about it. */
   problem: Schema.String,
   /** `pkg sync` repairs it; otherwise it needs a decision made by hand. */
   fixable: Schema.Boolean,
