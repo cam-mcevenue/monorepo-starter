@@ -283,7 +283,8 @@ describe("Plan.sync", () => {
     const plan = synced(snap);
     expect(plainFindings(plan.findings)).toContainEqual({
       path: "packages/foo/package.json",
-      problem: "depends on private package @repo/secret",
+      problem:
+        "depends on private package @repo/secret; make @repo/secret public, or drop the dependency",
       fixable: false,
     });
     expect(writes(snap).map((e) => e.path)).not.toContain("packages/foo/tsconfig.build.json");
@@ -348,7 +349,8 @@ describe("Plan.sync", () => {
     expect(findingsOf(unscoped(synced))).toEqual([
       {
         path: "package.json",
-        problem: 'public packages exist but "repokit": { "publicScope" } is not set',
+        problem:
+          'public packages exist but "repokit": { "publicScope" } is not set; set it to your npm scope, as "repokit": { "publicScope": "@your-scope" }',
         fixable: false,
       },
     ]);
