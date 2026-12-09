@@ -38,20 +38,20 @@ const fixture = Effect.fnUntraced(function* (files: Record<string, JsonObject | 
   return { root, memberDirs };
 });
 
-/** One run of the Repo's tools, as the fake toolchain saw it. */
-type ToolRun =
+/** One call to the Repo's tools, as the fake toolchain saw it. */
+type ToolCall =
   | { readonly tool: "install" }
   | { readonly tool: "format"; readonly files: ReadonlyArray<string> };
 
 /** What the fake toolchain saw: its installs and formats in order, and how often members were listed. */
 interface Observed {
-  readonly ran: Ref.Ref<ReadonlyArray<ToolRun>>;
+  readonly ran: Ref.Ref<ReadonlyArray<ToolCall>>;
   readonly listed: Ref.Ref<number>;
 }
 
 const makeObserved = Effect.gen(function* () {
   return {
-    ran: yield* Ref.make<ReadonlyArray<ToolRun>>([]),
+    ran: yield* Ref.make<ReadonlyArray<ToolCall>>([]),
     listed: yield* Ref.make(0),
   } satisfies Observed;
 });
@@ -69,7 +69,7 @@ const fakeToolchain = (options: {
           Effect.as(options.memberDirs.map((dir) => (dir === "." ? root : `${root}/${dir}`))),
         ),
       format: (_root, files) =>
-        Ref.update(options.observed.ran, (ran): ReadonlyArray<ToolRun> => [
+        Ref.update(options.observed.ran, (ran): ReadonlyArray<ToolCall> => [
           ...ran,
           { tool: "format", files },
         ]).pipe(
@@ -80,7 +80,7 @@ const fakeToolchain = (options: {
           ),
         ),
       install: () =>
-        Ref.update(options.observed.ran, (ran): ReadonlyArray<ToolRun> => [
+        Ref.update(options.observed.ran, (ran): ReadonlyArray<ToolCall> => [
           ...ran,
           { tool: "install" },
         ]),

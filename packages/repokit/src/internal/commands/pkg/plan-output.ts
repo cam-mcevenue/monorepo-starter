@@ -16,10 +16,8 @@ import * as Repo from "../../../Repo.ts";
 export const PlanOutcome = Schema.Struct({
   dryRun: Schema.Boolean,
   changes: Schema.Array(Change.Change),
-  /** The tools run after the changes, in order; under `dryRun`, the ones that would run. */
-  runs: Schema.Array(Plan.ToolRun),
-  /** The tools left to the operator, in order, because `--no-install` skipped the install. */
-  left: Schema.Array(Plan.ToolRun),
+  /** `runs` is what ran after the changes, or under `dryRun` what would run. */
+  ...Plan.ToolRuns.fields,
 });
 /** @internal */
 export interface PlanOutcome extends Schema.Schema.Type<typeof PlanOutcome> {}
@@ -52,9 +50,8 @@ export const show: Effect.Effect<Show, never, Style.Style | Repo.Repo | Path.Pat
   },
 );
 
-/** The tools in order, as one phrase: `vp install, then vp fmt`. */
-const inOrder = (show: Show, tools: ReadonlyArray<Plan.ToolRun>) =>
-  tools.map((tool) => show.style.code(tool)).join(", then ");
+/** Steps in the order they run, as one phrase: `a, then b`. */
+const inOrder = (steps: ReadonlyArray<string>) => steps.join(", then ");
 
 /**
  * The text for a plan's dry run: what would change, one line per change, then
@@ -72,7 +69,9 @@ export const dryRunLines = (show: Show, result: Pick<PlanOutcome, "changes" | "r
     }),
   ),
   ...result.runs.map((tool) => `  run    ${show.style.code(tool)}`),
-  ...(result.left.length > 0 ? [`  leave  ${inOrder(show, result.left)}, for you to run`] : []),
+  ...(result.left.length > 0
+    ? [`  leave  ${inOrder(result.left.map((tool) => show.style.code(tool)))}, for you to run`]
+    : []),
 ];
 
 /**
@@ -103,7 +102,7 @@ export const advise = Effect.fnUntraced(function* (line: (show: Show) => string)
 });
 
 /** Why the operator runs each tool. */
-const purpose: Record<Plan.ToolRun, string> = {
+const purpose: Record<Plan.Tool, string> = {
   "vp install": "to relink the repo's packages",
   "vp fmt": "to format what it wrote",
 };
@@ -114,8 +113,8 @@ const purpose: Record<Plan.ToolRun, string> = {
  *
  * @internal
  */
-export const adviseLeft = (left: ReadonlyArray<Plan.ToolRun>) =>
+export const adviseLeft = (left: ReadonlyArray<Plan.Tool>) =>
   advise(
     (s) =>
-      `${s.tag("Next", "info")} run ${left.map((tool) => `${s.style.code(tool)} ${purpose[tool]}`).join(", then ")}`,
+      `${s.tag("Next", "info")} run ${inOrder(left.map((tool) => `${s.style.code(tool)} ${purpose[tool]}`))}`,
   );

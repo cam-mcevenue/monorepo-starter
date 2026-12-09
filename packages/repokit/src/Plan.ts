@@ -92,27 +92,35 @@ export interface Plan {
  * @category schemas
  * @since 1.0.0
  */
-export const ToolRun = Schema.Literals(["vp install", "vp fmt"]);
+export const Tool = Schema.Literals(["vp install", "vp fmt"]);
 /**
  * A tool repokit runs after a plan's steps, as the operator would type it.
  *
  * @category models
  * @since 1.0.0
  */
-export type ToolRun = typeof ToolRun.Type;
+export type Tool = typeof Tool.Type;
 
+/**
+ * The tools that follow a plan's steps, each list in the order they run, as
+ * Results report them too.
+ *
+ * @category schemas
+ * @since 1.0.0
+ */
+export const ToolRuns = Schema.Struct({
+  /** What repokit runs. */
+  runs: Schema.Array(Tool),
+  /** What it leaves to the operator, because the install it needs was not allowed. */
+  left: Schema.Array(Tool),
+});
 /**
  * The tools that follow a plan's steps, each list in the order they run.
  *
  * @category models
  * @since 1.0.0
  */
-export interface ToolRuns {
-  /** What repokit runs. */
-  readonly runs: ReadonlyArray<ToolRun>;
-  /** What it leaves to the operator, because the install it needs was not allowed. */
-  readonly left: ReadonlyArray<ToolRun>;
-}
+export interface ToolRuns extends Schema.Schema.Type<typeof ToolRuns> {}
 
 /**
  * The tools that follow a plan's steps: the one place that decides them, so
@@ -140,12 +148,12 @@ export interface ToolRuns {
  * // { runs: [], left: ["vp install", "vp fmt"] }
  * ```
  *
- * @category constructors
+ * @category utils
  * @since 1.0.0
  */
 export const toolRuns = (plan: Plan, options: { readonly install: boolean }): ToolRuns => {
-  const install: ReadonlyArray<ToolRun> = plan.relinks ? ["vp install"] : [];
-  const format: ReadonlyArray<ToolRun> = plan.steps.some((step) => step._tag === "Write")
+  const install: ReadonlyArray<Tool> = plan.relinks ? ["vp install"] : [];
+  const format: ReadonlyArray<Tool> = plan.steps.some((step) => step._tag === "Write")
     ? ["vp fmt"]
     : [];
   const tools = [...install, ...format];

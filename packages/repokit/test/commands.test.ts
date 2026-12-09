@@ -310,6 +310,18 @@ describe("pkg rm", () => {
     }),
   );
 
+  it.effect("--no-install on a plan that writes nothing advises only the install", () =>
+    Effect.gen(function* () {
+      const removeOnly: Plan.RemovePlan = {
+        ...removePlan,
+        steps: [Plan.Step.Remove({ path: "/repo/packages/foo" })],
+      };
+      const { repo } = yield* stub({ overrides: { planRemove: () => Effect.succeed(removeOnly) } });
+      expect(yield* run(repo, ["pkg", "rm", "foo", "--yes", "--no-install"])).toBe(0);
+      expect(yield* stderrLines).toEqual(["[Next] run vp install to relink the repo's packages"]);
+    }),
+  );
+
   it.effect(
     "--no-install --json prints the Result on stdout and what is left to do on stderr",
     () =>
@@ -467,6 +479,23 @@ describe("pkg add", () => {
     }),
   );
 
+  it.effect("--dry-run --json reports the tools it would run, and no installed", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub();
+      expect(yield* run(repo, [...args, "--dry-run", "--json"])).toBe(0);
+      expect(yield* json).toEqual({
+        dryRun: true,
+        changes: [{ _tag: "Write", path: "/repo/packages/widget/package.json" }],
+        runs: ["vp install", "vp fmt"],
+        left: [],
+        packageName: "@acme/widget",
+        packagePath: "/repo/packages/widget",
+        visibility: "private",
+        template: "/repo/packages/repokit/templates/pkg-effect",
+      });
+    }),
+  );
+
   it.effect("reports what it created, as JSON", () =>
     Effect.gen(function* () {
       const { repo } = yield* stub();
@@ -575,6 +604,30 @@ describe("pkg make-public", () => {
       expect(yield* run(repo, ["pkg", "make-public", "foo"])).toBe(1);
       expect(yield* stderr).toContain("vp fmt exited with 1");
     }),
+  );
+
+  it.effect(
+    "--dry-run --no-install --json reports the tools it would leave, and no installed",
+    () =>
+      Effect.gen(function* () {
+        const { commits, repo } = yield* stub({
+          publicScope: "@acme",
+          overrides: { planMakePublic: () => Effect.succeed(madePublic) },
+        });
+        expect(
+          yield* run(repo, ["pkg", "make-public", "foo", "--dry-run", "--no-install", "--json"]),
+        ).toBe(0);
+        expect(yield* json).toEqual({
+          _tag: "MadePublic",
+          dryRun: true,
+          changes: [{ _tag: "Write", path: "/repo/packages/foo/package.json" }],
+          runs: [],
+          left: ["vp install", "vp fmt"],
+          from: "@repo/foo",
+          to: "@acme/foo",
+        });
+        expect(yield* commits).toEqual([]);
+      }),
   );
 
   it.effect("reports the rename, as JSON", () =>

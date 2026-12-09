@@ -348,7 +348,7 @@ export const make = Effect.fnUntraced(function* (given: string) {
       Effect.ensuring(forget),
     );
     const tools = Plan.toolRuns(plan, options);
-    const runTool: Record<Plan.ToolRun, Effect.Effect<void, RepoError.ProcessFailed>> = {
+    const runTool: Record<Plan.Tool, Effect.Effect<void, RepoError.ProcessFailed>> = {
       "vp install": toolchain.install(root),
       "vp fmt": toolchain.format(root, written),
     };
