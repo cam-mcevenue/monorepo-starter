@@ -20,7 +20,7 @@ import * as SettingsBlock from "./internal/settings-block.ts";
  * @category constants
  * @since 1.0.0
  */
-export const nameHint = "use a scope and lowercase kebab-case, e.g. @repo/my-package";
+export const nameHint = "use lowercase kebab-case, e.g. my-package or @repo/my-package";
 
 /**
  * A package name that isn't lowercase kebab-case.

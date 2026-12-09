@@ -644,13 +644,27 @@ describe("pkg add --visibility public", () => {
     }),
   );
 
-  it.effect("a name without a scope is refused before anything is planned", () =>
+  it.effect(
+    "a bare name in a repo with no scope and no terminal refuses naming --public-scope",
+    () =>
+      Effect.gen(function* () {
+        const { scopes, repo } = yield* stub();
+        const bare = args.map((arg) => (arg === "@acme/widget" ? "widget" : arg));
+        expect(yield* run(repo, bare)).toBe(1);
+        expect(yield* stderr).toContain(
+          "so pass --public-scope\n  vpr rk pkg add widget --template pkg-effect --visibility public --no-install --public-scope <scope>",
+        );
+        expect(yield* scopes).toEqual([]);
+      }),
+  );
+
+  it.effect("a malformed scope is named as the problem, before anything is planned", () =>
     Effect.gen(function* () {
       const { scopes, repo } = yield* stub();
-      const bare = args.map((arg) => (arg === "@acme/widget" ? "widget" : arg));
-      expect(yield* run(repo, bare)).toBe(1);
+      const bad = args.map((arg) => (arg === "@acme/widget" ? "@Acme/widget" : arg));
+      expect(yield* run(repo, bad)).toBe(1);
       expect(yield* stderr).toContain(
-        "widget is not a valid package name — use a scope and lowercase kebab-case, e.g. @repo/my-package",
+        "@Acme is not a valid scope — use a lowercase name such as @your-org",
       );
       expect(yield* scopes).toEqual([]);
     }),

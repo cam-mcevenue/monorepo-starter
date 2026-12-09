@@ -754,6 +754,9 @@ layer(Path.layer)("Plan.create", (it) => {
         const { snapshot: snap } = repoOf({});
         const create = (full: string, visibility: Model.Visibility) =>
           Plan.create({ snapshot: snap, template, name: newName(full), visibility });
+        // A bare name is named into the scope its visibility gives.
+        expect((yield* create("pkg-a", "private")).packageName).toBe("@repo/pkg-a");
+        expect((yield* create("pkg-a", "public")).packageName).toBe("@acme/pkg-a");
         const repoPkg = yield* create("@repo/pkg-a", "private");
         expect(repoPkg).toMatchObject({
           packageName: "@repo/pkg-a",

@@ -23,7 +23,9 @@ export const packageName: Interaction.Question = {
   validate: (value) =>
     Model.decodeNewPackageName(value).pipe(
       Effect.as(value),
-      Effect.mapError(() => `Invalid name — ${RepoError.nameHint}`),
+      Effect.mapError((error) =>
+        error._tag === "InvalidScope" ? error.message : `Invalid name — ${RepoError.nameHint}`,
+      ),
     ),
 };
 
