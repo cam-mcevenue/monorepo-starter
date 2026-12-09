@@ -9,5 +9,5 @@ export * as CliKitError from "./CliKitError.ts";
 export * as Interaction from "./Interaction.ts";
 export * as Message from "./Message.ts";
 export * as Output from "./Output.ts";
-export * as Process from "./Process.ts";
 export * as RunMode from "./RunMode.ts";
+export * as Style from "./Style.ts";

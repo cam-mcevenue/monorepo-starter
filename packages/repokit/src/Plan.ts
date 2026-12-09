@@ -63,7 +63,7 @@ export interface RemovePlan extends Plan, PackageTarget {
   readonly wasPublic: boolean;
 }
 
-export const PUBLIC_SCOPE_UNSET = Message.msg`public packages exist but ${Settings.asWritten("publicScope")} is not set`;
+export const PUBLIC_SCOPE_UNSET = Message.msg`public packages exist but ${Settings.asWritten("publicScope")} is not set; set it to your npm scope, as ${Settings.asWritten("publicScope", "@your-scope")}`;
 
 /** Every `<member>/package.json (<field>)` that lists `name`, in any dependency field. */
 const dependentsOf = (
@@ -156,7 +156,7 @@ const syncWith = (snapshot: Snapshot.Snapshot, path: Path.Path): Plan => {
       if (Snapshot.isPrivate(dependency)) {
         findings.push({
           path: manifest,
-          problem: Message.msg`depends on private package ${Message.code(name)}`,
+          problem: Message.msg`depends on private package ${Message.code(name)}; make ${Message.code(name)} public, or drop the dependency`,
           fixable: false,
         });
       }

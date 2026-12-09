@@ -2,7 +2,6 @@ import { Effect, Option, Schema } from "effect";
 import { Command } from "effect/cli";
 import * as Model from "../../../Model.ts";
 import * as Repo from "../../../Repo.ts";
-import * as Message from "@camocado/clikit/Message";
 import * as Output from "@camocado/clikit/Output";
 import * as Interaction from "@camocado/clikit/Interaction";
 import * as Prompt from "./prompt.ts";
@@ -21,20 +20,15 @@ export const MakePublicResult = Schema.Union([
 ]).pipe(Schema.toTaggedUnion("_tag"));
 export type MakePublicResult = typeof MakePublicResult.Type;
 
-const text: Output.Text<MakePublicResult> = MakePublicResult.match({
-  AlreadyPublic: ({ path }) => ({
-    stdout: [
-      Message.msg`${Message.tag("Already public", "info")} ${Message.path(path)}; nothing to change`,
-    ],
-    stderr: [],
-  }),
+const text = MakePublicResult.match({
+  AlreadyPublic: ({ path }) =>
+    Effect.map(PlanOutput.show, (show) => [
+      `${show.tag("Already public", "info")} ${show.path(path)}; nothing to change`,
+    ]),
   MadePublic: (result) =>
-    PlanOutput.planText(result, () => ({
-      stdout: [
-        Message.msg`${Message.tag("Made public", "success")} ${Message.code(result.from)} is now ${Message.code(result.to)}`,
-      ],
-      stderr: PlanOutput.installHint(result),
-    })),
+    PlanOutput.planText(result, (show) => [
+      `${show.tag("Made public", "success")} ${show.style.code(result.from)} is now ${show.style.code(result.to)}`,
+    ]),
 });
 
 export const makePublic = Command.make(

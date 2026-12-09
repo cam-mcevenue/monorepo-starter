@@ -5,7 +5,6 @@ import * as Interaction from "@camocado/clikit/Interaction";
 import * as Model from "../../../Model.ts";
 import * as Plan from "../../../Plan.ts";
 import * as Repo from "../../../Repo.ts";
-import * as Message from "@camocado/clikit/Message";
 import * as Output from "@camocado/clikit/Output";
 import * as Prompt from "./prompt.ts";
 import * as PlanOutput from "./plan-output.ts";
@@ -21,13 +20,10 @@ export const AddResult = Schema.Struct({
 });
 export interface AddResult extends Schema.Schema.Type<typeof AddResult> {}
 
-const text: Output.Text<AddResult> = (result) =>
-  PlanOutput.planText(result, () => ({
-    stdout: [
-      Message.msg`${Message.tag("Created", "success")} ${result.visibility} package ${Message.code(result.packageName)} at ${Message.path(result.packagePath)} from the template -> ${Message.path(result.template)}`,
-    ],
-    stderr: PlanOutput.installHint(result),
-  }));
+const text = (result: AddResult) =>
+  PlanOutput.planText(result, (show) => [
+    `${show.tag("Created", "success")} ${result.visibility} package ${show.style.code(result.packageName)} at ${show.path(result.packagePath)} from the template -> ${show.path(result.template)}`,
+  ]);
 
 export const add = Command.make(
   "add",

@@ -4,7 +4,7 @@ import * as RepoError from "../../../RepoError.ts";
 import * as Snapshot from "../../../Snapshot.ts";
 import * as Repo from "../../../Repo.ts";
 import type * as Change from "../../../Change.ts";
-import type * as PlanOutput from "./plan-output.ts";
+import * as PlanOutput from "./plan-output.ts";
 import type * as Options from "./options.ts";
 
 /** Carrying out a plan, and reporting it as a result does. */
@@ -19,7 +19,10 @@ export const changesOf = (steps: ReadonlyArray<Plan.Step>): ReadonlyArray<Change
     }),
   );
 
-/** Apply the plan and relink, or under `--dry-run` only report it. */
+/**
+ * Apply the plan and relink, or under `--dry-run` only report it. Under
+ * `--no-install`, says on stderr what is left to do.
+ */
 export const applyPlan = Effect.fnUntraced(function* (
   plan: Plan.Plan,
   options: Options.ApplyOptions,
@@ -32,6 +35,8 @@ export const applyPlan = Effect.fnUntraced(function* (
   yield* repo.apply(plan);
   if (options.install) {
     yield* repo.install;
+  } else {
+    yield* PlanOutput.adviseInstall;
   }
   return { dryRun: false, changes, installed: options.install } satisfies PlanOutput.PlanOutcome;
 });

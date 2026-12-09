@@ -1,12 +1,12 @@
 import { Effect, Stdio, Stream, type PlatformError } from "effect";
 import { type ChildProcess, ChildProcessSpawner } from "effect/process";
-import * as CliKitError from "./CliKitError.ts";
+import * as RepoError from "./RepoError.ts";
 
 /**
- * Running a child process from a command: to completion, for its output, or
- * with its output shown on stderr as it runs, since stdout carries the
- * command's result. Failures are CliKit's: `ProcessNotStarted` when it can't
- * run or be read, `ProcessExited` when it exits non-zero.
+ * Running a child process, such as `pnpm` or `vp`: to completion, for its
+ * output, or with its output shown on stderr as it runs, since stdout carries
+ * the command's result. Failures are repokit's: `ProcessNotStarted` when it
+ * can't run or be read, `ProcessExited` when it exits non-zero.
  */
 
 /** A process to run, and how its failures name it, such as `vp fmt`. */
@@ -16,7 +16,7 @@ export interface Run {
 }
 
 /** A process that couldn't run, or exited non-zero. */
-export type Failed = CliKitError.ProcessNotStarted | CliKitError.ProcessExited;
+export type Failed = RepoError.ProcessNotStarted | RepoError.ProcessExited;
 
 /** Wait for a process's exit code, failing when it can't run or exits non-zero. */
 const completed = Effect.fnUntraced(function* <R>(
@@ -24,10 +24,10 @@ const completed = Effect.fnUntraced(function* <R>(
   label: string,
 ) {
   const code = yield* exitCode.pipe(
-    Effect.mapError((cause) => new CliKitError.ProcessNotStarted({ command: label, cause })),
+    Effect.mapError((cause) => new RepoError.ProcessNotStarted({ command: label, cause })),
   );
   if (code !== 0) {
-    return yield* new CliKitError.ProcessExited({ command: label, exitCode: code });
+    return yield* new RepoError.ProcessExited({ command: label, exitCode: code });
   }
 });
 
@@ -42,7 +42,7 @@ export const output = Effect.fn("Process.output")(function* ({ command, label }:
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   return yield* spawner
     .string(command)
-    .pipe(Effect.mapError((cause) => new CliKitError.ProcessNotStarted({ command: label, cause })));
+    .pipe(Effect.mapError((cause) => new RepoError.ProcessNotStarted({ command: label, cause })));
 });
 
 /**

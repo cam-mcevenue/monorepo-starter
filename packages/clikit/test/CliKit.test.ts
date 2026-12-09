@@ -6,6 +6,7 @@ import * as CliKitError from "@camocado/clikit/CliKitError";
 import * as Interaction from "@camocado/clikit/Interaction";
 import * as Message from "@camocado/clikit/Message";
 import * as Output from "@camocado/clikit/Output";
+import * as Style from "@camocado/clikit/Style";
 import * as Testing from "@camocado/clikit/Testing";
 
 /**
@@ -75,7 +76,18 @@ const greet = Command.make("greet", {}, () =>
   Effect.succeed({ greeting: "hello" }).pipe(
     Output.command({
       result: Schema.Struct({ greeting: Schema.String }),
-      text: (result) => ({ stdout: [Message.msg`${result.greeting}`], stderr: [] }),
+      text: (result) => Effect.succeed([result.greeting]),
+    }),
+  ),
+);
+
+/** A Result whose text is styled by meaning. */
+const shout = Command.make("shout", {}, () =>
+  Effect.succeed({ word: "hey" }).pipe(
+    Output.command({
+      result: Schema.Struct({ word: Schema.String }),
+      text: (result) =>
+        Effect.map(Style.Style, (style) => [`${style.success(result.word)} ${style.code("x")}`]),
     }),
   ),
 );
@@ -117,7 +129,7 @@ const deploy = Command.make(
     }).pipe(
       Output.command({
         result: Schema.Struct({ target: Schema.String, tag: Schema.String, region: Schema.String }),
-        text: (result) => ({ stdout: [Message.msg`${result.target}`], stderr: [] }),
+        text: (result) => Effect.succeed([result.target]),
       }),
     ),
 );
@@ -133,6 +145,7 @@ const Profile = GlobalFlag.Setting("profile")({
 const toy = Command.make("toy").pipe(
   Command.withSubcommands([
     greet,
+    shout,
     deploy,
     failing("misuse", new ToyUsage()),
     failing("refuse", new ToyRefused()),
@@ -160,7 +173,11 @@ const toy = Command.make("toy").pipe(
   Command.withGlobalFlags([Profile]),
 );
 
-const run = (args: ReadonlyArray<string>, exitKinds?: CliKit.ExitKinds<typeof toy>) =>
+const run = (
+  args: ReadonlyArray<string>,
+  exitKinds?: CliKit.ExitKinds<typeof toy>,
+  machine?: Testing.Machine,
+) =>
   Testing.exitCode(
     CliKit.run({
       command: toy,
@@ -169,11 +186,13 @@ const run = (args: ReadonlyArray<string>, exitKinds?: CliKit.ExitKinds<typeof to
       layer: Layer.empty,
       ...(exitKinds === undefined ? {} : { exitKinds }),
     }),
+    machine,
   );
 
 /** The root's subcommands, in the order it lists them. */
 const rootCommands = [
   "greet",
+  "shout",
   "deploy",
   "misuse",
   "refuse",
@@ -201,6 +220,31 @@ describe("a result", () => {
     Effect.gen(function* () {
       expect(yield* run(["greet", "--json"])).toBe(0);
       expect(yield* Testing.json).toEqual({ greeting: "hello" });
+    }),
+  );
+});
+
+describe("a Result's text, styled", () => {
+  it.effect("is plain when the terminal can't colour", () =>
+    Effect.gen(function* () {
+      expect(yield* run(["shout"])).toBe(0);
+      expect(yield* Testing.stdout).toEqual(["hey x"]);
+    }),
+  );
+
+  it.effect("is coloured by meaning when it can", () =>
+    Effect.gen(function* () {
+      expect(yield* run(["shout"], undefined, { colors: true })).toBe(0);
+      expect(yield* Testing.stdout).toEqual([
+        "\x1b[1m\x1b[32mhey\x1b[39m\x1b[22m \x1b[36mx\x1b[39m",
+      ]);
+    }),
+  );
+
+  it.effect("under --json is the Result, with no escape code", () =>
+    Effect.gen(function* () {
+      expect(yield* run(["shout", "--json"], undefined, { colors: true })).toBe(0);
+      expect(yield* Testing.json).toEqual({ word: "hey" });
     }),
   );
 });
@@ -567,7 +611,7 @@ describe("the invocation", () => {
         }).pipe(
           Output.command({
             result: Schema.Struct({ invocation: Schema.String }),
-            text: (result) => ({ stdout: [Message.msg`${result.invocation}`], stderr: [] }),
+            text: (result) => Effect.succeed([result.invocation]),
           }),
         ),
       ),
