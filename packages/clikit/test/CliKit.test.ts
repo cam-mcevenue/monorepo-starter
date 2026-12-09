@@ -434,7 +434,9 @@ describe("advice", () => {
   it.effect("never follows a failure", () =>
     Effect.gen(function* () {
       expect(yield* run(["advise-failing"])).toBe(1);
-      expect(yield* stderr).not.toContain("again");
+      expect(yield* stdoutLines).toEqual([]);
+      // The failure alone: Effect's error, and no advice after it.
+      expect((yield* stderr).trim()).toBe("ERROR\n  the toy won't speak");
     }),
   );
 });

@@ -3,9 +3,9 @@
  *
  * A command returns its Result, and this prints it once, at the edge: under
  * `--json` as one JSON value, the Result itself, and otherwise as the
- * command's text. Both go to stdout, which carries only the Result. A command
- * prints advice, such as what to run next, on stderr itself with
- * `Console.error`.
+ * command's text. Both go to stdout, which carries only the Result. Advice,
+ * such as what to run next, is a function of the Result too: this prints it
+ * on stderr after the Result, so a command never prints it out of order.
  *
  * Failures pass on untouched, for Effect to print. A failure is never a
  * Result, so under `--json` it goes to stderr as text like any other.
@@ -16,7 +16,8 @@ import { Console, Effect, Schema } from "effect";
 import * as RunMode from "./internal/run-mode.ts";
 
 /**
- * How text mode shows a command's Result: its lines for stdout.
+ * Lines a command shows for its Result: its text for stdout in text mode, or
+ * its advice for stderr in both modes.
  *
  * **Details**
  *

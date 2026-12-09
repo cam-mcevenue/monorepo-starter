@@ -35,7 +35,7 @@ const text = MakePublicResult.match({
 
 const advice = MakePublicResult.match({
   AlreadyPublic: () => Effect.succeed([]),
-  MadePublic: PlanOutput.planAdvice,
+  MadePublic: PlanOutput.advice,
 });
 
 /** @internal */

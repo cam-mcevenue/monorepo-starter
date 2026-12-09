@@ -1,6 +1,6 @@
 /**
  * How the `pkg` commands show what they did: the Result's shape, its text,
- * and the advice they print on stderr.
+ * and the advice `Output.command` prints after it.
  */
 import { Effect, Function, Path, Schema } from "effect";
 import * as Style from "@camocado/clikit/Style";
@@ -119,7 +119,7 @@ const purpose: Record<Plan.Tool, string> = {
  *
  * @internal
  */
-export const planAdvice = (result: Pick<PlanOutcome, "userRuns">) =>
+export const advice = (result: Pick<PlanOutcome, "userRuns">) =>
   Effect.map(show, (s): ReadonlyArray<string> =>
     result.userRuns.length === 0
       ? []

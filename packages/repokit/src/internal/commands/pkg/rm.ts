@@ -33,7 +33,7 @@ const text = RmResult.match({
     ]),
 });
 
-// After what is left to run, a removed public package's note that npm is untouched.
+/** What is left to run, then, for a removed public package, that npm is untouched. */
 const advice = RmResult.match({
   Aborted: () => Effect.succeed([]),
   Removed: Effect.fnUntraced(function* (result) {
@@ -44,7 +44,7 @@ const advice = RmResult.match({
             `${show.tag("Note", "caution")} any release already on npm is untouched; deprecate it there if needed`,
           ]
         : [];
-    return [...(yield* PlanOutput.planAdvice(result)), ...npm];
+    return [...(yield* PlanOutput.advice(result)), ...npm];
   }),
 });
 

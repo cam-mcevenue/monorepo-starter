@@ -1274,6 +1274,18 @@ describe("advice", () => {
     }),
   );
 
+  it.effect("under --json, gives [Next] on stderr after the Result on stdout", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub();
+      const { written } = yield* interleaved(
+        run(repo, ["pkg", "rm", "foo", "--yes", "--no-install", "--json"]),
+      );
+      expect(written).toHaveLength(2);
+      expect(written[0]).toMatch(/^stdout \{/);
+      expect(written[1]).toBe(next);
+    }),
+  );
+
   it.effect("a dry run under --no-install gives [Next] after its lines", () =>
     Effect.gen(function* () {
       const { repo } = yield* stub();
