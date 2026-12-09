@@ -27,7 +27,7 @@ The `exports` map enforces the split, not convention:
 }
 ```
 
-`@repo/pkg/internal/thing` and `@repo/pkg/index` fail to resolve. The `null` entries win over `./*` because a longer literal prefix beats a wildcard, so the block holds in any order. Tests get no way around it; see [`TSCONFIG.md`](./TSCONFIG.md).
+`@repo/pkg/internal/thing` and `@repo/pkg/index` fail to resolve. The `null` entries win over `./*` because a longer literal prefix beats a wildcard, so the block holds in any order. Other packages get no way around it. The package's own tests reach its internals through its `imports` field instead; see [`TSCONFIG.md`](./TSCONFIG.md).
 
 ### The boundary guard
 

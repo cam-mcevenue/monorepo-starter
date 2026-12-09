@@ -4,8 +4,15 @@
 
 A public module is the package's API: a file consumers import by name. In a `src/` and
 `src/internal/` layout, every top-level file in `src/` is one. An internal module is
-implementation shared by a few public modules, kept under `internal/` and out of the package's
-exports. A new file starts internal and becomes public when a consumer needs it.
+implementation shared by a few public modules, kept under `internal/` (or a `src/<dir>/internal/`)
+and out of the package's exports. A new file starts internal and becomes public when a consumer
+outside the package needs it. Testing is never the reason: a test reaches internal modules
+directly (see [`TSCONFIG.md`](./TSCONFIG.md)).
+
+An export that must stay in a public module without being API, such as one whose move to
+`internal/` would create an import cycle, carries `@internal`. A build config with
+`stripInternal` leaves it out of the published `.d.ts`. A public declaration whose type names an
+`@internal` one then breaks the published types, which means the named one is API after all.
 
 ## Imports
 
