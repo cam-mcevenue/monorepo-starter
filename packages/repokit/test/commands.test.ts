@@ -801,6 +801,14 @@ describe("pkg sync", () => {
     }),
   );
 
+  it.effect("--json reports a changed file as Update", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub({ overrides: { planSync: Effect.succeed(outOfSync) } });
+      expect(yield* run(repo, ["pkg", "sync", "--json"])).toBe(0);
+      expect(yield* json).toMatchObject({ changes: [{ _tag: "Update", path: manifest }] });
+    }),
+  );
+
   it.effect("--json reports a created file as Create", () =>
     Effect.gen(function* () {
       const buildConfig = "/repo/packages/foo/tsconfig.build.json";
@@ -960,6 +968,20 @@ describe("colour", () => {
       expect(yield* stdoutLines).toEqual([
         "[\x1b[1m\x1b[32mRemoved\x1b[39m\x1b[22m] \x1b[36m@repo/foo\x1b[39m at \x1b[36mpackages/foo\x1b[39m",
       ]);
+    }),
+  );
+
+  it.effect("pkg add --dry-run lists what it creates in the new package as create, in green", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub();
+      expect(
+        yield* run(repo, ["pkg", "add", "widget", "--template", "pkg-effect", "--dry-run"], {
+          colors: true,
+        }),
+      ).toBe(0);
+      expect(yield* stdoutLines).toContain(
+        "  \x1b[1m\x1b[32mcreate\x1b[39m\x1b[22m \x1b[36mpackages/widget/package.json\x1b[39m",
+      );
     }),
   );
 

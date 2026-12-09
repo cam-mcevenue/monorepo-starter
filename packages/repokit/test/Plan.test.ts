@@ -83,7 +83,8 @@ const synced = (snap: Snapshot.Snapshot) => run(Plan.sync(snap));
 const findingsOf = (snap: Snapshot.Snapshot) => findingsFromRoot(synced(snap).findings);
 
 /** A step that writes a file: a Create or an Update. */
-const isWrite = (step: Plan.Step) => step._tag === "Create" || step._tag === "Update";
+const isWrite = (step: Plan.Step): step is Extract<Plan.Step, { readonly contents: string }> =>
+  Plan.fileWritten(step) !== undefined;
 
 const writes = (snap: Snapshot.Snapshot) =>
   synced(snap).steps.flatMap((step) =>
@@ -246,12 +247,15 @@ describe("Plan.sync", () => {
 
   it("updates a manifest and a stale build config it changes", () => {
     const snap = snapshot(
-      publicPackage("packages/foo", { dependencies: { "@acme/bar": "workspace:*" } }),
+      publicPackage("packages/foo", {
+        exports: { "./Extra": "./src/Extra.ts" },
+        dependencies: { "@acme/bar": "workspace:*" },
+      }),
       publicPackage("packages/bar"),
     );
     const kinds = new Map(writes(snap).map((step) => [step.path, step._tag]));
+    expect(kinds.get("packages/foo/package.json")).toBe("Update");
     expect(kinds.get("packages/foo/tsconfig.build.json")).toBe("Update");
-    expect([...kinds.values()].every((kind) => kind === "Update")).toBe(true);
   });
 
   it("creates a missing build config from the fragment, even with nothing to reference", () => {

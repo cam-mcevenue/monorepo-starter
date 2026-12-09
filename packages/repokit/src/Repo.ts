@@ -343,7 +343,7 @@ export const make = Effect.fnUntraced(function* (given: string) {
       { discard: true },
     );
 
-    const written = Plan.written(plan);
+    const written = Plan.written(plan.steps);
     // Whatever happened, the disk may have changed: the next read starts fresh.
     yield* run.pipe(
       Effect.onError(() => rollback),

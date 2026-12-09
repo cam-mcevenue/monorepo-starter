@@ -216,7 +216,7 @@ layer(NodeServices.layer)("Repo", (it) => {
         (repo, root) =>
           Effect.gen(function* () {
             const plan = yield* repo.planMakePublic({ name: Model.PackageName.make("foo") });
-            const written = Plan.written(plan).map((path) => path.slice(root.length + 1));
+            const written = Plan.written(plan.steps).map((path) => path.slice(root.length + 1));
             expect(written).toEqual(
               expect.arrayContaining([
                 "packages/app/src/index.ts",

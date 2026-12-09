@@ -2,7 +2,7 @@
  * How the `pkg` commands show what they did: the Result's shape, its text,
  * and the advice they print on stderr.
  */
-import { Console, Effect, Path, Schema } from "effect";
+import { Console, Effect, Function, Path, Schema } from "effect";
 import * as Style from "@camocado/clikit/Style";
 import * as Change from "../../../Change.ts";
 import * as Plan from "../../../Plan.ts";
@@ -56,7 +56,6 @@ const inOrder = (steps: ReadonlyArray<string>) => steps.join(", then ");
 /** Every label is padded to the longest, so the paths line up. */
 const LABEL_WIDTH = "remove".length;
 
-/** A step's label, painted by what the step does to the Repo, then padded. */
 const label = (paint: (text: string) => string, word: string) =>
   `${paint(word)}${" ".repeat(LABEL_WIDTH - word.length)}`;
 
@@ -78,7 +77,7 @@ export const dryRunLines = (show: Show, result: Pick<PlanOutcome, "changes" | "r
       Remove: ({ path }) => `  ${label(show.style.danger, "remove")} ${show.path(path)}`,
     }),
   ),
-  ...result.runs.map((tool) => `  ${label((text) => text, "run")} ${show.style.code(tool)}`),
+  ...result.runs.map((tool) => `  ${label(Function.identity, "run")} ${show.style.code(tool)}`),
 ];
 
 /**

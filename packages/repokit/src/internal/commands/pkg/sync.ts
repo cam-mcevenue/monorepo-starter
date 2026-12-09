@@ -37,7 +37,9 @@ export const sync = Command.make(
       const plan = yield* repo.planSync;
       // Applied, what sync repaired is no longer a finding; what needs a decision still is.
       const findings = check ? plan.findings : plan.findings.filter((f) => !f.fixable);
-      const changes = check ? [] : changesOf(plan.steps);
+      // Under --check nothing is written, so nothing is reported as changed.
+      const applied = check ? [] : plan.steps;
+      const changes = changesOf(applied);
       // A sync plan never relinks, so this formats and never installs.
       const { runs, userRuns } = check
         ? { runs: [], userRuns: [] }
@@ -45,7 +47,7 @@ export const sync = Command.make(
       if (findings.length > 0) {
         return yield* new RepoError.OutOfSync({
           findings,
-          written: check ? [] : Plan.written(plan),
+          written: Plan.written(applied),
           repairCommand: `${yield* CliKit.Invocation} pkg sync`,
         });
       }

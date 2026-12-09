@@ -89,15 +89,33 @@ export interface Plan {
 }
 
 /**
- * The paths a plan writes, created or updated, in step order.
+ * The file a step writes, created or updated, or `undefined` for a step that
+ * writes none.
  *
  * @category utils
  * @since 1.0.0
  */
-export const written = (plan: Plan): ReadonlyArray<string> =>
-  plan.steps.flatMap((step) =>
-    step._tag === "Create" || step._tag === "Update" ? [step.path] : [],
-  );
+export const fileWritten = (
+  step: Step,
+): { readonly path: string; readonly contents: string } | undefined =>
+  Step.$match(step, {
+    Copy: () => undefined,
+    Remove: () => undefined,
+    Create: (write) => write,
+    Update: (write) => write,
+  });
+
+/**
+ * The paths that steps write, created or updated, in step order.
+ *
+ * @category utils
+ * @since 1.0.0
+ */
+export const written = (steps: ReadonlyArray<Step>): ReadonlyArray<string> =>
+  steps.flatMap((step) => {
+    const write = fileWritten(step);
+    return write === undefined ? [] : [write.path];
+  });
 
 /**
  * A tool repokit runs after a plan's steps, as the operator would type it.
@@ -166,7 +184,7 @@ export interface ToolRuns extends Schema.Schema.Type<typeof ToolRuns> {}
  */
 export const toolRuns = (plan: Plan, options: { readonly install: boolean }): ToolRuns => {
   const install: ReadonlyArray<Tool> = plan.relinks ? ["vp install"] : [];
-  const format: ReadonlyArray<Tool> = written(plan).length > 0 ? ["vp fmt"] : [];
+  const format: ReadonlyArray<Tool> = written(plan.steps).length > 0 ? ["vp fmt"] : [];
   const tools = [...install, ...format];
   return plan.relinks && !options.install
     ? { runs: [], userRuns: tools }
@@ -423,23 +441,29 @@ export const sync = Effect.fn("Plan.sync")(function* (snapshot: Snapshot.Snapsho
  * plan leaves it. Writes are keyed by path, so a later write to a file replaces
  * an earlier one rather than adding a second step.
  *
- * A write is an `Update` when the file existed before the command: a member's
- * manifest or build config in `initial`, or one of `read`, the files the
- * planner read from disk. Any other is a `Create`, which covers every file
- * inside a copy: `create` refuses a directory that exists, so nothing in it
- * was in `initial`.
+ * A write is a `Create` only when the draft knows the file is new: inside a
+ * directory the plan copies, or the build config a member of `initial` lacks.
+ * Any other write is an `Update`, so a file the draft wasn't told about is
+ * shown as changed, never as new.
  */
-const makeDraft = (initial: Snapshot.Snapshot, path: Path.Path, read: Iterable<string> = []) => {
+const makeDraft = (initial: Snapshot.Snapshot, path: Path.Path) => {
   let snapshot = initial;
   const structural: Array<Step> = [];
   const writes = new Map<string, string>();
-  const existed = new Set<string>(read);
-  for (const member of initial.members) {
-    existed.add(Packages.manifestPath({ path, member }));
-    if (member.buildConfig !== undefined) {
-      existed.add(path.join(member.dir, BuildConfig.BUILD_CONFIG));
-    }
-  }
+  const missingBuildConfigs = new Set(
+    initial.members.flatMap((member) =>
+      member.kind !== "root" && member.buildConfig === undefined
+        ? [path.join(member.dir, BuildConfig.BUILD_CONFIG)]
+        : [],
+    ),
+  );
+  const copiedTo: Array<string> = [];
+  const isNew = (file: string) =>
+    missingBuildConfigs.has(file) ||
+    copiedTo.some((dir) => {
+      const relative = path.relative(dir, file);
+      return !relative.startsWith("..") && !path.isAbsolute(relative);
+    });
 
   const updateMember = (dir: string, update: (member: Snapshot.Member) => Snapshot.Member) => {
     snapshot = {
@@ -467,6 +491,7 @@ const makeDraft = (initial: Snapshot.Snapshot, path: Path.Path, read: Iterable<s
     write,
     copy: (from: string, to: string) => {
       structural.push(Step.Copy({ from, to }));
+      copiedTo.push(to);
     },
     remove: (target: string) => {
       structural.push(Step.Remove({ path: target }));
@@ -479,17 +504,16 @@ const makeDraft = (initial: Snapshot.Snapshot, path: Path.Path, read: Iterable<s
     sync: Effect.fnUntraced(function* () {
       for (const step of syncWith(snapshot, path).steps) {
         // The draft decides Create or Update itself: sync sees only the snapshot.
-        if (step._tag === "Create" || step._tag === "Update") {
-          yield* write(step.path, step.contents);
+        const fileWrite = fileWritten(step);
+        if (fileWrite !== undefined) {
+          yield* write(fileWrite.path, fileWrite.contents);
         }
       }
     }),
     steps: (): ReadonlyArray<Step> => [
       ...structural,
       ...[...writes].map(([file, contents]) =>
-        existed.has(file)
-          ? Step.Update({ path: file, contents })
-          : Step.Create({ path: file, contents }),
+        isNew(file) ? Step.Create({ path: file, contents }) : Step.Update({ path: file, contents }),
       ),
     ],
   };
@@ -621,7 +645,7 @@ export const makePublic = Effect.fn("Plan.makePublic")(function* (input: MakePub
   if (!Packages.isPrivate(target)) {
     return yield* new RepoError.RefusedAlreadyPublic({ dir: dir });
   }
-  const draft = makeDraft(snapshot, path, sources.keys());
+  const draft = makeDraft(snapshot, path);
   const resolved = yield* resolvePublicScope(draft, path, scope);
   yield* ensurePublishable(snapshot, target);
   const from = target.manifest.name;
