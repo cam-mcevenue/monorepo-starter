@@ -43,7 +43,7 @@
     "effect": "catalog:effect"
   },
   "peerDependencies": {
-    "effect": "^4.2.1"
+    "effect": "~4.2.1"
   },
   "engines": {
     "node": ">=26"
