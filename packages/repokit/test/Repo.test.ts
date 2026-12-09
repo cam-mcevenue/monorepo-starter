@@ -216,9 +216,7 @@ layer(NodeServices.layer)("Repo", (it) => {
         (repo, root) =>
           Effect.gen(function* () {
             const plan = yield* repo.planMakePublic({ name: Model.PackageName.make("foo") });
-            const written = plan.steps.flatMap((step) =>
-              step._tag === "Write" ? [step.path.slice(root.length + 1)] : [],
-            );
+            const written = Plan.written(plan).map((path) => path.slice(root.length + 1));
             expect(written).toEqual(
               expect.arrayContaining([
                 "packages/app/src/index.ts",
@@ -378,7 +376,7 @@ layer(NodeServices.layer)("Repo", (it) => {
                     steps: [
                       Plan.Step.Copy({ from: `${root}/seed`, to: `${root}/packages/copy` }),
                       // A file where a directory is needed, so the write cannot succeed.
-                      Plan.Step.Write({ path: `${root}/seed/package.json/x`, contents: "" }),
+                      Plan.Step.Create({ path: `${root}/seed/package.json/x`, contents: "" }),
                     ],
                     findings: [],
                   },

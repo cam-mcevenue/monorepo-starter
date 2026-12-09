@@ -47,7 +47,7 @@ const root = "/repo";
 const removePlan: Plan.RemovePlan = {
   steps: [
     Plan.Step.Remove({ path: "/repo/packages/foo" }),
-    Plan.Step.Write({ path: "/repo/tsconfig.json", contents: "{}" }),
+    Plan.Step.Update({ path: "/repo/tsconfig.json", contents: "{}" }),
   ],
   findings: [],
   relinks: true,
@@ -64,7 +64,7 @@ const template: Snapshot.Template = {
 };
 
 const createPlan: Plan.CreatePlan = {
-  steps: [Plan.Step.Write({ path: "/repo/packages/widget/package.json", contents: "{}" })],
+  steps: [Plan.Step.Create({ path: "/repo/packages/widget/package.json", contents: "{}" })],
   findings: [],
   relinks: true,
   packageName: "@acme/widget",
@@ -246,7 +246,7 @@ describe("pkg rm", () => {
       expect(yield* stdoutLines).toEqual([
         "[Dry run] nothing written. Would:",
         "  remove packages/foo",
-        "  write  tsconfig.json",
+        "  update tsconfig.json",
         "  run    vp install",
         "  run    vp fmt",
       ]);
@@ -263,7 +263,7 @@ describe("pkg rm", () => {
         expect(yield* stdoutLines).toEqual([
           "[Dry run] nothing written. Would:",
           "  remove packages/foo",
-          "  write  tsconfig.json",
+          "  update tsconfig.json",
         ]);
         expect(yield* stderrLines).toEqual([
           "[Next] run vp install to relink the repo's packages, then vp fmt to format what it wrote",
@@ -280,7 +280,7 @@ describe("pkg rm", () => {
         dryRun: true,
         changes: [
           { _tag: "Remove", path: "/repo/packages/foo" },
-          { _tag: "Write", path: "/repo/tsconfig.json" },
+          { _tag: "Update", path: "/repo/tsconfig.json" },
         ],
         runs: ["vp install", "vp fmt"],
         userRuns: [],
@@ -492,7 +492,7 @@ describe("pkg add", () => {
       expect(yield* run(repo, [...args, "--dry-run", "--json"])).toBe(0);
       expect(yield* json).toEqual({
         dryRun: true,
-        changes: [{ _tag: "Write", path: "/repo/packages/widget/package.json" }],
+        changes: [{ _tag: "Create", path: "/repo/packages/widget/package.json" }],
         runs: ["vp install", "vp fmt"],
         userRuns: [],
         packageName: "@acme/widget",
@@ -509,7 +509,7 @@ describe("pkg add", () => {
       expect(yield* run(repo, [...args, "--visibility", "private", "--json"])).toBe(0);
       expect(yield* json).toEqual({
         dryRun: false,
-        changes: [{ _tag: "Write", path: "/repo/packages/widget/package.json" }],
+        changes: [{ _tag: "Create", path: "/repo/packages/widget/package.json" }],
         runs: ["vp install", "vp fmt"],
         userRuns: [],
         packageName: "@acme/widget",
@@ -563,7 +563,7 @@ describe("pkg add --visibility public", () => {
 
 describe("pkg make-public", () => {
   const madePublic: Plan.MakePublicPlan = {
-    steps: [Plan.Step.Write({ path: "/repo/packages/foo/package.json", contents: "{}" })],
+    steps: [Plan.Step.Update({ path: "/repo/packages/foo/package.json", contents: "{}" })],
     findings: [],
     relinks: true,
     from: "@repo/foo",
@@ -627,7 +627,7 @@ describe("pkg make-public", () => {
         expect(yield* json).toEqual({
           _tag: "MadePublic",
           dryRun: true,
-          changes: [{ _tag: "Write", path: "/repo/packages/foo/package.json" }],
+          changes: [{ _tag: "Update", path: "/repo/packages/foo/package.json" }],
           runs: [],
           userRuns: ["vp install", "vp fmt"],
           from: "@repo/foo",
@@ -647,7 +647,7 @@ describe("pkg make-public", () => {
       expect(yield* json).toEqual({
         _tag: "MadePublic",
         dryRun: false,
-        changes: [{ _tag: "Write", path: "/repo/packages/foo/package.json" }],
+        changes: [{ _tag: "Update", path: "/repo/packages/foo/package.json" }],
         runs: [],
         userRuns: ["vp install", "vp fmt"],
         from: "@repo/foo",
@@ -754,7 +754,7 @@ describe("pkg sync", () => {
   it.effect("--json reports vp fmt as run when it wrote files", () =>
     Effect.gen(function* () {
       const plan: Plan.Plan = {
-        steps: [Plan.Step.Write({ path: "/repo/packages/foo/package.json", contents: "{}" })],
+        steps: [Plan.Step.Update({ path: "/repo/packages/foo/package.json", contents: "{}" })],
         findings: [],
         relinks: false,
       };
@@ -776,7 +776,7 @@ describe("pkg sync", () => {
 
   const manifest = "/repo/packages/foo/package.json";
   const outOfSync: Plan.Plan = {
-    steps: [Plan.Step.Write({ path: manifest, contents: "{}" })],
+    steps: [Plan.Step.Update({ path: manifest, contents: "{}" })],
     findings: [
       {
         path: manifest,
@@ -787,6 +787,34 @@ describe("pkg sync", () => {
     relinks: false,
   };
 
+  it.effect("lists a file it creates as created, in text and in --json", () =>
+    Effect.gen(function* () {
+      const buildConfig = "/repo/packages/foo/tsconfig.build.json";
+      const missing: Plan.Plan = {
+        steps: [Plan.Step.Create({ path: buildConfig, contents: "{}" })],
+        findings: [{ path: buildConfig, problem: "tsconfig.build.json is missing", fixable: true }],
+        relinks: false,
+      };
+      const { repo } = yield* stub({ overrides: { planSync: Effect.succeed(missing) } });
+      expect(yield* run(repo, ["pkg", "sync"])).toBe(0);
+      expect(yield* stdoutLines).toEqual(["[Created] packages/foo/tsconfig.build.json"]);
+    }),
+  );
+
+  it.effect("--json reports a created file as Create", () =>
+    Effect.gen(function* () {
+      const buildConfig = "/repo/packages/foo/tsconfig.build.json";
+      const missing: Plan.Plan = {
+        steps: [Plan.Step.Create({ path: buildConfig, contents: "{}" })],
+        findings: [],
+        relinks: false,
+      };
+      const { repo } = yield* stub({ overrides: { planSync: Effect.succeed(missing) } });
+      expect(yield* run(repo, ["pkg", "sync", "--json"])).toBe(0);
+      expect(yield* json).toMatchObject({ changes: [{ _tag: "Create", path: buildConfig }] });
+    }),
+  );
+
   it.effect("writes what is out of sync, and lists each file on stdout", () =>
     Effect.gen(function* () {
       const { commits, repo } = yield* stub({
@@ -794,7 +822,7 @@ describe("pkg sync", () => {
       });
       expect(yield* run(repo, ["pkg", "sync"])).toBe(0);
       expect(yield* commits).toEqual([{ plan: outOfSync, install: false }]);
-      expect(yield* stdoutLines).toEqual(["[Wrote] packages/foo/package.json"]);
+      expect(yield* stdoutLines).toEqual(["[Updated] packages/foo/package.json"]);
     }),
   );
 
@@ -935,6 +963,34 @@ describe("colour", () => {
     }),
   );
 
+  it.effect("styles a dry run's steps by what they do to the Repo", () =>
+    Effect.gen(function* () {
+      const added: Plan.RemovePlan = {
+        ...removePlan,
+        steps: [
+          Plan.Step.Copy({ from: "/repo/templates/t", to: "/repo/packages/widget" }),
+          Plan.Step.Create({ path: "/repo/packages/widget/package.json", contents: "{}" }),
+          Plan.Step.Update({ path: "/repo/tsconfig.json", contents: "{}" }),
+          Plan.Step.Remove({ path: "/repo/packages/foo" }),
+        ],
+      };
+      const { repo } = yield* stub({ overrides: { planRemove: () => Effect.succeed(added) } });
+      expect(yield* run(repo, ["pkg", "rm", "foo", "--dry-run"], { colors: true })).toBe(0);
+      const code = (text: string) => `\x1b[36m${text}\x1b[39m`;
+      const green = (text: string) => `\x1b[1m\x1b[32m${text}\x1b[39m\x1b[22m`;
+      const yellow = (text: string) => `\x1b[1m\x1b[33m${text}\x1b[39m\x1b[22m`;
+      const red = (text: string) => `\x1b[31m${text}\x1b[39m`;
+      expect((yield* stdoutLines).slice(1)).toEqual([
+        `  ${green("copy")}   ${code("templates/t")} -> ${code("packages/widget")}`,
+        `  ${green("create")} ${code("packages/widget/package.json")}`,
+        `  ${yellow("update")} ${code("tsconfig.json")}`,
+        `  ${red("remove")} ${code("packages/foo")}`,
+        `  run    ${code("vp install")}`,
+        `  run    ${code("vp fmt")}`,
+      ]);
+    }),
+  );
+
   it.effect("with colour off, puts no escape code in a Result or its advice", () =>
     Effect.gen(function* () {
       const { repo } = yield* stub();
@@ -1056,7 +1112,7 @@ describe("paths", () => {
       expect(yield* stdoutLines).toEqual([
         "[Dry run] nothing written. Would:",
         "  remove packages/foo",
-        "  write  tsconfig.json",
+        "  update tsconfig.json",
         "  run    vp install",
         "  run    vp fmt",
       ]);
@@ -1074,7 +1130,7 @@ describe("paths", () => {
       expect(yield* json).toMatchObject({
         changes: [
           { _tag: "Remove", path: "/repo/packages/foo" },
-          { _tag: "Write", path: "/repo/tsconfig.json" },
+          { _tag: "Update", path: "/repo/tsconfig.json" },
         ],
       });
     }),

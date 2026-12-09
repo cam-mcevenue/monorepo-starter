@@ -53,8 +53,10 @@ export type Step = Data.TaggedEnum<{
   Copy: { readonly from: string; readonly to: string };
   /** Remove a file or directory. */
   Remove: { readonly path: string };
-  /** Write a file, replacing any there. */
-  Write: { readonly path: string; readonly contents: string };
+  /** Write a file the Repo did not have before the command, inside a copy too. */
+  Create: { readonly path: string; readonly contents: string };
+  /** Write over a file the Repo had before the command. */
+  Update: { readonly path: string; readonly contents: string };
 }>;
 /**
  * Constructors and matching for `Step`.
@@ -85,6 +87,17 @@ export interface Plan {
    */
   readonly relinks: boolean;
 }
+
+/**
+ * The paths a plan writes, created or updated, in step order.
+ *
+ * @category utils
+ * @since 1.0.0
+ */
+export const written = (plan: Plan): ReadonlyArray<string> =>
+  plan.steps.flatMap((step) =>
+    step._tag === "Create" || step._tag === "Update" ? [step.path] : [],
+  );
 
 /**
  * A tool repokit runs after a plan's steps, as the operator would type it.
@@ -153,9 +166,7 @@ export interface ToolRuns extends Schema.Schema.Type<typeof ToolRuns> {}
  */
 export const toolRuns = (plan: Plan, options: { readonly install: boolean }): ToolRuns => {
   const install: ReadonlyArray<Tool> = plan.relinks ? ["vp install"] : [];
-  const format: ReadonlyArray<Tool> = plan.steps.some((step) => step._tag === "Write")
-    ? ["vp fmt"]
-    : [];
+  const format: ReadonlyArray<Tool> = written(plan).length > 0 ? ["vp fmt"] : [];
   const tools = [...install, ...format];
   return plan.relinks && !options.install
     ? { runs: [], userRuns: tools }
@@ -287,7 +298,7 @@ const syncWith = (snapshot: Snapshot.Snapshot, path: Path.Path): Plan => {
       findings.push(...privateLeftovers(member, path));
       const withImports = SourceImports.withSourceImports(member.json);
       if (withImports !== member.json) {
-        steps.push(Step.Write({ path: manifest, contents: Json.serialize(withImports) }));
+        steps.push(Step.Update({ path: manifest, contents: Json.serialize(withImports) }));
         findings.push({ path: manifest, problem: `package.json is out of sync`, fixable: true });
       }
       continue;
@@ -297,7 +308,7 @@ const syncWith = (snapshot: Snapshot.Snapshot, path: Path.Path): Plan => {
       PublishFields.withPublishFields(member.json, snapshot.fragments.manifest),
     );
     if (JSON.stringify(json) !== JSON.stringify(member.json)) {
-      steps.push(Step.Write({ path: manifest, contents: Json.serialize(json) }));
+      steps.push(Step.Update({ path: manifest, contents: Json.serialize(json) }));
       findings.push({
         path: manifest,
         problem: `package.json is out of sync`,
@@ -341,11 +352,11 @@ const syncWith = (snapshot: Snapshot.Snapshot, path: Path.Path): Plan => {
     const referencesStale =
       JSON.stringify(BuildConfig.referencesIn(buildConfig)) !== JSON.stringify(references);
     if (member.buildConfig === undefined || referencesStale) {
+      const contents = BuildConfig.spliceReferences(buildConfig, references);
       steps.push(
-        Step.Write({
-          path: buildConfigPath,
-          contents: BuildConfig.spliceReferences(buildConfig, references),
-        }),
+        member.buildConfig === undefined
+          ? Step.Create({ path: buildConfigPath, contents })
+          : Step.Update({ path: buildConfigPath, contents }),
       );
       findings.push({
         path: buildConfigPath,
@@ -411,11 +422,24 @@ export const sync = Effect.fn("Plan.sync")(function* (snapshot: Snapshot.Snapsho
  * updates the snapshot, so a sync run on the draft sees the repo as the
  * plan leaves it. Writes are keyed by path, so a later write to a file replaces
  * an earlier one rather than adding a second step.
+ *
+ * A write is an `Update` when the file existed before the command: a member's
+ * manifest or build config in `initial`, or one of `read`, the files the
+ * planner read from disk. Any other is a `Create`, which covers every file
+ * inside a copy: `create` refuses a directory that exists, so nothing in it
+ * was in `initial`.
  */
-const makeDraft = (initial: Snapshot.Snapshot, path: Path.Path) => {
+const makeDraft = (initial: Snapshot.Snapshot, path: Path.Path, read: Iterable<string> = []) => {
   let snapshot = initial;
   const structural: Array<Step> = [];
   const writes = new Map<string, string>();
+  const existed = new Set<string>(read);
+  for (const member of initial.members) {
+    existed.add(Packages.manifestPath({ path, member }));
+    if (member.buildConfig !== undefined) {
+      existed.add(path.join(member.dir, BuildConfig.BUILD_CONFIG));
+    }
+  }
 
   const updateMember = (dir: string, update: (member: Snapshot.Member) => Snapshot.Member) => {
     snapshot = {
@@ -454,14 +478,19 @@ const makeDraft = (initial: Snapshot.Snapshot, path: Path.Path) => {
     /** Fold in the writes sync would make to the repo as this plan leaves it. */
     sync: Effect.fnUntraced(function* () {
       for (const step of syncWith(snapshot, path).steps) {
-        if (step._tag === "Write") {
+        // The draft decides Create or Update itself: sync sees only the snapshot.
+        if (step._tag === "Create" || step._tag === "Update") {
           yield* write(step.path, step.contents);
         }
       }
     }),
     steps: (): ReadonlyArray<Step> => [
       ...structural,
-      ...[...writes].map(([file, contents]) => Step.Write({ path: file, contents })),
+      ...[...writes].map(([file, contents]) =>
+        existed.has(file)
+          ? Step.Update({ path: file, contents })
+          : Step.Create({ path: file, contents }),
+      ),
     ],
   };
 };
@@ -592,7 +621,7 @@ export const makePublic = Effect.fn("Plan.makePublic")(function* (input: MakePub
   if (!Packages.isPrivate(target)) {
     return yield* new RepoError.RefusedAlreadyPublic({ dir: dir });
   }
-  const draft = makeDraft(snapshot, path);
+  const draft = makeDraft(snapshot, path, sources.keys());
   const resolved = yield* resolvePublicScope(draft, path, scope);
   yield* ensurePublishable(snapshot, target);
   const from = target.manifest.name;

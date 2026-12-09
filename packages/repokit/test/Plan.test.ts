@@ -82,9 +82,12 @@ const synced = (snap: Snapshot.Snapshot) => run(Plan.sync(snap));
 
 const findingsOf = (snap: Snapshot.Snapshot) => findingsFromRoot(synced(snap).findings);
 
+/** A step that writes a file: a Create or an Update. */
+const isWrite = (step: Plan.Step) => step._tag === "Create" || step._tag === "Update";
+
 const writes = (snap: Snapshot.Snapshot) =>
   synced(snap).steps.flatMap((step) =>
-    step._tag === "Write" ? [{ ...step, path: fromRoot(step.path) }] : [],
+    isWrite(step) ? [{ ...step, path: fromRoot(step.path) }] : [],
   );
 
 const editedManifest = (snap: Snapshot.Snapshot, dir: string) => {
@@ -119,10 +122,9 @@ describe("Plan.sync", () => {
     const plan = Effect.runSync(Plan.sync(snap).pipe(Effect.provide(NodePath.layerWin32)));
     const buildConfig = plan.steps.find(
       (step) =>
-        step._tag === "Write" &&
-        step.path === win.join(root, "packages\\foo", "tsconfig.build.json"),
+        isWrite(step) && step.path === win.join(root, "packages\\foo", "tsconfig.build.json"),
     );
-    expect(buildConfig?._tag === "Write" && buildConfig.contents).toContain(
+    expect(buildConfig !== undefined && isWrite(buildConfig) && buildConfig.contents).toContain(
       '{ "path": "../bar/tsconfig.build.json" }',
     );
   });
@@ -242,11 +244,21 @@ describe("Plan.sync", () => {
 `);
   });
 
+  it("updates a manifest and a stale build config it changes", () => {
+    const snap = snapshot(
+      publicPackage("packages/foo", { dependencies: { "@acme/bar": "workspace:*" } }),
+      publicPackage("packages/bar"),
+    );
+    const kinds = new Map(writes(snap).map((step) => [step.path, step._tag]));
+    expect(kinds.get("packages/foo/tsconfig.build.json")).toBe("Update");
+    expect([...kinds.values()].every((kind) => kind === "Update")).toBe(true);
+  });
+
   it("creates a missing build config from the fragment, even with nothing to reference", () => {
     const snap = snapshot({ ...publicPackage("packages/foo"), buildConfig: undefined });
     const plan = synced(snap);
     expect(writes(snap)).toContainEqual({
-      _tag: "Write",
+      _tag: "Create",
       path: "packages/foo/tsconfig.build.json",
       contents: buildConfigFragment,
     });
@@ -425,9 +437,12 @@ const name = (value: string) => Model.PackageName.make(value);
 
 /** The text a plan writes to `file`, parsed when it is JSON. */
 const written = (plan: Plan.Plan, file: string) => {
-  const step = plan.steps.find((s) => s._tag === "Write" && s.path === at(file));
-  return step?._tag === "Write" ? step.contents : undefined;
+  const step = plan.steps.find((s) => isWrite(s) && s.path === at(file));
+  return step !== undefined && isWrite(step) ? step.contents : undefined;
 };
+/** Whether the plan creates or updates `file`, or doesn't write it. */
+const writeKind = (plan: Plan.Plan, file: string) =>
+  plan.steps.find((s) => isWrite(s) && s.path === at(file))?._tag;
 const writtenJson = (plan: Plan.Plan, file: string) => {
   const contents = written(plan, file);
   return contents === undefined ? undefined : JSON.parse(contents);
@@ -465,8 +480,14 @@ layer(Path.layer)("Plan.makePublic", (it) => {
       expect(written(plan, "packages/app/src/main.ts")).toBe(
         'import "@acme/foo/Thing";\nimport "@repo/foo-extra";\n',
       );
+      // What it read it updates; the build config the package lacked it creates.
+      expect(writeKind(plan, "packages/foo/test/index.test.ts")).toBe("Update");
+      expect(writeKind(plan, "packages/app/src/main.ts")).toBe("Update");
+      expect(writeKind(plan, "packages/foo/package.json")).toBe("Update");
+      expect(writeKind(plan, "packages/app/package.json")).toBe("Update");
+      expect(writeKind(plan, "packages/foo/tsconfig.build.json")).toBe("Create");
       // One write per file, even where the rename and the sync both touched it.
-      const paths = plan.steps.map((step) => (step._tag === "Write" ? step.path : ""));
+      const paths = plan.steps.map((step) => (isWrite(step) ? step.path : ""));
       expect(new Set(paths).size).toBe(paths.length);
     }),
   );
@@ -608,6 +629,10 @@ layer(Path.layer)("Plan.create", (it) => {
       expect(manifest.publishConfig.access).toBe("public");
       expect(written(plan, "packages/widget/tsconfig.build.json")).toBeDefined();
       expect(written(plan, "packages/widget/test/index.test.ts")).toContain('"@acme/widget"');
+      // Inside the copied directory, so new to the Repo, though the copy puts the template's there first.
+      const kinds = plan.steps.filter(isWrite).map((step) => step._tag);
+      expect(kinds.length).toBeGreaterThan(0);
+      expect(kinds.every((kind) => kind === "Create")).toBe(true);
     }),
   );
 
@@ -807,7 +832,8 @@ layer(Path.layer)("the private scope", (it) => {
 });
 
 describe("Plan.toolRuns", () => {
-  const write = Plan.Step.Write({ path: at("packages/foo/package.json"), contents: "{}" });
+  const write = Plan.Step.Update({ path: at("packages/foo/package.json"), contents: "{}" });
+  const create = Plan.Step.Create({ path: at("packages/foo/README.md"), contents: "" });
   const remove = Plan.Step.Remove({ path: at("packages/foo") });
   const plan = (steps: ReadonlyArray<Plan.Step>, relinks: boolean): Plan.Plan => ({
     steps,
@@ -835,6 +861,15 @@ describe("Plan.toolRuns", () => {
         runs: ["vp fmt"],
         userRuns: [],
       });
+    }
+  });
+
+  it("formats after a plan that only creates, and after one that only updates", () => {
+    for (const step of [create, write]) {
+      expect(Plan.toolRuns(plan([step], true), { install: true }).runs).toEqual([
+        "vp install",
+        "vp fmt",
+      ]);
     }
   });
 

@@ -1,6 +1,7 @@
 import { Effect, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
 import * as CliKit from "@camocado/clikit/CliKit";
+import * as Plan from "../../../Plan.ts";
 import * as Repo from "../../../Repo.ts";
 import * as RepoError from "../../../RepoError.ts";
 import * as Output from "@camocado/clikit/Output";
@@ -44,7 +45,7 @@ export const sync = Command.make(
       if (findings.length > 0) {
         return yield* new RepoError.OutOfSync({
           findings,
-          written: changes.flatMap((change) => (change._tag === "Write" ? [change.path] : [])),
+          written: check ? [] : Plan.written(plan),
           repairCommand: `${yield* CliKit.Invocation} pkg sync`,
         });
       }

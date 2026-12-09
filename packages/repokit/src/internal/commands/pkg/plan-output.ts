@@ -53,6 +53,13 @@ export const show: Effect.Effect<Show, never, Style.Style | Repo.Repo | Path.Pat
 /** Steps in the order they run, as one phrase: `a, then b`. */
 const inOrder = (steps: ReadonlyArray<string>) => steps.join(", then ");
 
+/** Every label is padded to the longest, so the paths line up. */
+const LABEL_WIDTH = "remove".length;
+
+/** A step's label, painted by what the step does to the Repo, then padded. */
+const label = (paint: (text: string) => string, word: string) =>
+  `${paint(word)}${" ".repeat(LABEL_WIDTH - word.length)}`;
+
 /**
  * The text for a plan's dry run: what would change, one line per change, then
  * one line per tool repokit would run. What would be the operator's to run is
@@ -64,22 +71,29 @@ export const dryRunLines = (show: Show, result: Pick<PlanOutcome, "changes" | "r
   `${show.tag("Dry run", "caution")} nothing written. Would:`,
   ...result.changes.map(
     Change.Change.match({
-      Copy: ({ from, to }) => `  copy   ${show.path(from)} -> ${show.path(to)}`,
-      Remove: ({ path }) => `  ${show.style.danger("remove")} ${show.path(path)}`,
-      Write: ({ path }) => `  write  ${show.path(path)}`,
+      Copy: ({ from, to }) =>
+        `  ${label(show.style.success, "copy")} ${show.path(from)} -> ${show.path(to)}`,
+      Create: ({ path }) => `  ${label(show.style.success, "create")} ${show.path(path)}`,
+      Update: ({ path }) => `  ${label(show.style.caution, "update")} ${show.path(path)}`,
+      Remove: ({ path }) => `  ${label(show.style.danger, "remove")} ${show.path(path)}`,
     }),
   ),
-  ...result.runs.map((tool) => `  run    ${show.style.code(tool)}`),
+  ...result.runs.map((tool) => `  ${label((text) => text, "run")} ${show.style.code(tool)}`),
 ];
 
 /**
- * One `[Wrote]` line per file a plan wrote.
+ * One line per file a plan wrote: `[Created]` or `[Updated]`.
  *
  * @internal
  */
 export const wroteLines = (show: Show, changes: ReadonlyArray<Change.Change>) =>
-  changes.flatMap((change) =>
-    change._tag === "Write" ? [`${show.tag("Wrote", "success")} ${show.path(change.path)}`] : [],
+  changes.flatMap(
+    Change.Change.match({
+      Copy: () => [],
+      Create: ({ path }) => [`${show.tag("Created", "success")} ${show.path(path)}`],
+      Update: ({ path }) => [`${show.tag("Updated", "caution")} ${show.path(path)}`],
+      Remove: () => [],
+    }),
   );
 
 /**

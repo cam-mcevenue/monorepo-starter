@@ -16,8 +16,9 @@ export const changesOf = (steps: ReadonlyArray<Plan.Step>): ReadonlyArray<Change
   steps.map((step) =>
     Plan.Step.$match(step, {
       Copy: ({ from, to }): Change.Change => ({ _tag: "Copy", from, to }),
+      Create: ({ path }): Change.Change => ({ _tag: "Create", path }),
+      Update: ({ path }): Change.Change => ({ _tag: "Update", path }),
       Remove: ({ path }): Change.Change => ({ _tag: "Remove", path }),
-      Write: ({ path }): Change.Change => ({ _tag: "Write", path }),
     }),
   );
 
