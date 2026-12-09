@@ -13,9 +13,8 @@ import * as Settings from "./Settings.ts";
  * full before anything is written. Every refusal happens here, so applying a
  * plan only fails when the disk does.
  *
- * Paths are absolute inside, under the snapshot's real root, and relative only
- * at the edges: in text written into config files (relative, with `/`), and
- * in messages shown to people (relative to the root). Planners take the
+ * Paths are absolute everywhere, under the snapshot's real root, apart from
+ * text written into config files (relative, with `/`). Planners take the
  * platform's `Path` service from context, the same one the disk work uses.
  */
 

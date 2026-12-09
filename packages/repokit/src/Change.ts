@@ -1,10 +1,9 @@
 import { Schema } from "effect";
 
 /**
- * A plan's steps as results report them, paths absolute and file contents
- * left out, and its findings as `pkg sync`'s error reports them. Its own
- * module so both the error and the result contract can use it without
- * importing each other.
+ * A plan's steps and findings as results and errors report them: paths
+ * absolute, file contents left out. Its own module so both the error module
+ * and the result contract can use it without importing each other.
  */
 
 export const Change = Schema.Union([
@@ -15,7 +14,7 @@ export const Change = Schema.Union([
 export type Change = typeof Change.Type;
 
 export const Finding = Schema.Struct({
-  /** The file the finding is about, relative to the Repo root. */
+  /** The file the finding is about, absolute. */
   path: Schema.String,
   /** Plain text, saying what to do about it. */
   problem: Schema.String,

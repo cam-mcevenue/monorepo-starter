@@ -1,4 +1,4 @@
-import { Effect, Path, Schema } from "effect";
+import { Effect, Schema } from "effect";
 import { CliError, Command, Flag } from "effect/cli";
 import * as CliKit from "@camocado/clikit/CliKit";
 import * as Change from "../../../Change.ts";
@@ -11,7 +11,7 @@ import * as Options from "./options.ts";
 /**
  * `pkg sync` found problems it can't repair, or under `--check` any problem.
  * Its message is enough to fix the Repo: what sync wrote, then every problem
- * left with what to do about it. Paths are relative to the Repo root.
+ * left with what to do about it.
  */
 export class OutOfSync extends Schema.TaggedError<OutOfSync, { readonly brand: unique symbol }>()(
   "OutOfSync",
@@ -73,13 +73,9 @@ export const sync = Command.make(
         yield* repo.apply(plan);
       }
       if (findings.length > 0) {
-        const path = yield* Path.Path;
-        const relative = (absolute: string) => path.relative(repo.root, absolute);
         return yield* new OutOfSync({
-          findings: findings.map((finding) => ({ ...finding, path: relative(finding.path) })),
-          written: changes.flatMap((change) =>
-            change._tag === "Write" ? [relative(change.path)] : [],
-          ),
+          findings,
+          written: changes.flatMap((change) => (change._tag === "Write" ? [change.path] : [])),
           repairCommand: `${yield* CliKit.Invocation} pkg sync`,
         });
       }
