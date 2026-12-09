@@ -33,8 +33,8 @@ const text = RmResult.match({
 
 /** Removing a package here leaves any release on npm as it was. */
 const adviseNpm = PlanOutput.advise(
-  (style) =>
-    `${PlanOutput.tag(style, "Note", "caution")} any release already on npm is untouched; deprecate it there if needed`,
+  (show) =>
+    `${show.tag("Note", "caution")} any release already on npm is untouched; deprecate it there if needed`,
 );
 
 export const rm = Command.make(

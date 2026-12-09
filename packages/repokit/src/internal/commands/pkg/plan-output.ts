@@ -20,15 +20,11 @@ export interface PlanOutcome extends Schema.Schema.Type<typeof PlanOutcome> {}
 /** How text shows a Result: styled by meaning, with paths relative to the Repo root. */
 export interface Show {
   readonly style: Style.Service;
-  /** An absolute path, relative to the Repo root, styled as `code` unless it says otherwise. */
-  readonly path: (absolute: string, meaning?: Style.Meaning) => string;
+  /** An absolute path, relative to the Repo root, styled as `code`. */
+  readonly path: (absolute: string) => string;
   /** A status tag that leads a line, such as `[Created]`. Only the word is styled. */
   readonly tag: (word: string, meaning: "success" | "caution" | "info") => string;
 }
-
-/** A status tag that leads a line, such as `[Created]`. Only the word is styled. */
-export const tag = (style: Style.Service, word: string, meaning: "success" | "caution" | "info") =>
-  `[${style[meaning](word)}]`;
 
 export const show: Effect.Effect<Show, never, Style.Style | Repo.Repo | Path.Path> = Effect.gen(
   function* () {
@@ -37,8 +33,8 @@ export const show: Effect.Effect<Show, never, Style.Style | Repo.Repo | Path.Pat
     const path = yield* Path.Path;
     return {
       style,
-      path: (absolute, meaning = "code") => style[meaning](path.relative(root, absolute)),
-      tag: (word, meaning) => tag(style, word, meaning),
+      path: (absolute) => style.code(path.relative(root, absolute)),
+      tag: (word, meaning) => `[${style[meaning](word)}]`,
     };
   },
 );
@@ -68,12 +64,11 @@ export const planText = (
 ) => Effect.map(show, (s) => (result.dryRun ? dryRunLines(s, result.changes) : done(s)));
 
 /** Advice on stderr, styled by meaning: never part of the Result, in either mode. */
-export const advise = Effect.fnUntraced(function* (line: (style: Style.Service) => string) {
-  yield* Console.error(line(yield* Style.Style));
+export const advise = Effect.fnUntraced(function* (line: (show: Show) => string) {
+  yield* Console.error(line(yield* show));
 });
 
 /** What is left to do when `--no-install` skipped relinking. */
 export const adviseInstall = advise(
-  (style) =>
-    `${tag(style, "Next", "info")} run ${style.code("vp install")} to relink the repo's packages`,
+  (s) => `${s.tag("Next", "info")} run ${s.style.code("vp install")} to relink the repo's packages`,
 );
