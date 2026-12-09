@@ -2,7 +2,7 @@
 
 Build CLIs so coding agents can run them reliably. Human-oriented CLIs often block agents: interactive prompts, huge upfront docs, and help text without copy-pasteable examples. Prefer patterns that work headlessly and compose in pipelines.
 
-Build them with Effect's CLI module. For its API (commands, flags, arguments, help, prompts), read the CLI examples in the installed package's `ai-docs/src/` and confirm signatures in `src/`, per the Source Rule. [In Effect](#in-effect) below covers the pieces these practices need.
+Build them with Effect's CLI module, and extend it only where Effect can't do what a practice below needs. Whatever Effect already does (help, parse errors, exit codes, interruption, terminal detection, printing errors) it does its own way, and the CLI keeps that way. The extensions these practices need are few: questions asked from the handler, `--no-input`, the whole corrected invocation, `--json` for results, and text styled by meaning. For Effect's API (commands, flags, arguments, help, prompts), read the CLI examples in the installed package's `ai-docs/src/` and confirm signatures in `src/`, per the Source Rule. [In Effect](#in-effect) below covers the pieces these practices need.
 
 ## Non-interactive first
 
@@ -18,6 +18,7 @@ Build them with Effect's CLI module. For its API (commands, flags, arguments, he
 
 - Agents discover subcommands incrementally: `mycli`, then `mycli deploy --help`. Do not print the entire manual on every run.
 - Let each subcommand own its documentation so unused commands stay out of context.
+- A command group run without a command shows its help and exits 0, as Effect does: it was a request for what the group offers.
 
 ## `--help` that works
 
@@ -46,11 +47,14 @@ Examples:
 
 ## Fail fast with actionable errors
 
-- On missing or invalid input: exit immediately with a clear message and the **whole corrected invocation**: everything the caller gave, with `<placeholders>` for what is missing, so it runs once filled in.
-- When the input was a choice (a template, a package, an environment), list the valid ones.
+- A command line that doesn't parse (an unknown flag, a bad value, a missing required flag) is Effect's to report: help, then the errors, exit 1.
+- Input the handler would ask for, with nobody to answer: exit immediately with a clear message and the **whole corrected invocation**: everything the caller gave, with a `<placeholder>` for every value still missing, so it runs once filled in.
+- When the input was a choice (a template, a package, an environment), list the valid ones. A choice built at run time that comes up empty fails before asking, naming what was looked for.
+- An error that leaves something for the caller to decide names the options, so its message alone is enough to act on.
 
 ```text
-Error: No image tag specified. Available: v1.2.2, v1.2.3
+ERROR
+  No image tag specified. Available: v1.2.2, v1.2.3
   mycli deploy --env staging --tag <image-tag>
 ```
 
@@ -70,77 +74,63 @@ Error: No image tag specified. Available: v1.2.2, v1.2.3
 
 ## Results
 
-Each command returns one typed **result**, and both outputs are renderings of it: text for people, JSON under a global `--json` flag for programs. Rendering happens once, at the edge, so the two never drift.
+Each command returns one typed **result** when it succeeds, and both outputs are renderings of it: text for people, JSON under a global `--json` flag for programs. Rendering happens once, at the edge, so the two never drift. A failure is never a result.
 
-- **Text** reports what happened with machine-useful data: names, paths, IDs, URLs, durations. Paths are relative to the current directory, so a person can paste or click them.
-- **JSON** is the result itself on success, and the error itself on failure, with no envelope around either. The exit code says which one it is:
+- **Text** reports what happened with machine-useful data: names, paths, IDs, URLs, durations. Paths are short and stable: relative to a root the CLI knows, such as the repository it manages, so the text reads the same from any directory.
+- **JSON** is the result itself, with no envelope around it:
 
 ```json
 { "dryRun": false, "changes": [ ... ] }
-{ "_tag": "MissingInput", "message": "No image tag specified", "flags": ["--tag"],
-  "usage": "mycli deploy --env staging --tag <image-tag>" }
 ```
 
-- The written contract is the command's result schema and each error's own schema; tests decode output against them. An envelope (`{ "_tag": "Success" | "Failure", "command", "result" | "error" }`) adds nothing a caller lacks: the exit code already tells success from failure, the caller knows the command it ran, and commentary such as warnings belongs on stderr, not beside the result.
+- The written contract is the command's result schema; tests decode output against it. An envelope (`{ "_tag": "Success", "command", "result" }`) adds nothing a caller lacks: the exit code tells success from failure, the caller knows the command it ran, and commentary belongs on stderr.
 - Paths in JSON are absolute: a program resolves a relative path against its own working directory, which is rarely the one the CLI ran in.
-- An error carries `message`, the same sentence text mode prints, so a caller can show something readable without knowing every error `_tag`.
-- **Every** failure under `--json` is reported this way: refusals, crashes, command lines that fail to parse, and a command group run without a command (exit 2, listing its commands).
 - A result with distinct outcomes is a tagged union (`Deployed` | `AlreadyDeployed`), so no case carries fields it can't fill.
+- A failure, under `--json` too, is the error's message as text on stderr, with a non-zero exit. A caller checks the exit code first, then reads stdout for the result or stderr for what went wrong.
 
 ## Streams
 
-stdout carries the **answer**: what a pipe or `$(…)` should capture. stderr carries the **commentary**: progress, hints, warnings, a subprocess's own output, prompts and their explainers, errors in text mode.
+stdout carries the **answer**: what a pipe or `$(…)` should capture. stderr carries the **commentary**: progress, hints, advice such as the next command to run, warnings, a subprocess's own output, prompts and their explainers, errors.
 
-- Under `--json`, stdout holds exactly one JSON value: the result or the error.
+- Under `--json`, a successful run's stdout holds exactly one JSON value: the result.
 - A subprocess the CLI runs (an install, a build) writes to stderr, so it can't corrupt stdout.
-- Colour each stream by its own terminal. Effect's `canColor` decides for stdout; for stderr apply the same rules (`TERM=dumb` and `NO_COLOR` off, a truthy `FORCE_COLOR` on, otherwise stderr is a terminal), so `mycli … | jq` keeps colour on a terminal stderr and a piped stderr gets no escape codes.
+- Colour follows Effect's `TerminalCapabilities.canColor`, decided once. Style result text by meaning (code, label, success, caution, info, danger), not by colour; with colour off, styling returns the text as it was, so no escape code reaches a pipe, a file or JSON.
 
 ## Exit codes
 
-Sort each error by what the CLI had to look at to reject the request. An agent can then pick its next move from the code alone:
+Exit codes are Effect's. Each tells an agent which stream to read next; the error's tag and message say what happened.
 
-| Code | Meaning | Next move |
-| --- | --- | --- |
-| 0 | Success, including "already done" | Continue |
-| 1 | A complete, well-formed command, refused by the state it acts on (not found, still in use, a check found problems) | Change the state, or the target |
-| 2 | Malformed or incomplete command line, rejected before reading any state (unknown flag, invalid value format, conflicting flags, missing input with nobody to prompt) | Fix the command |
-| 3 | Something underneath broke (filesystem, subprocess, unexpected output) | Retry or escalate |
-| 130 | The person cancelled a prompt (Ctrl-C, or input ended): nothing was done | Ask again, or pass the flag |
+| Code | Meaning |
+| --- | --- |
+| 0 | Success, including "already done", and a command group run without a command |
+| 1 | Any failure: a command line that doesn't parse, missing input with nobody to ask, a refusal, something underneath that broke, a defect |
+| 130 | Interrupted: Ctrl-C at a prompt or during a run, or `SIGTERM`. Nothing more is done |
 
-An error's code is Effect's own `Runtime.errorExitCode`, which `Runtime.getErrorExitCode` reads and which is 1 when the error declares none. So an error the CLI doesn't own, such as one from a database library, is reported as it is: exit 1, its own `message`, its own fields. Don't wrap a library's errors one by one to give them codes.
+An error's code is Effect's own `Runtime.errorExitCode`, which `Runtime.getErrorExitCode` reads and which is 1 when the error declares none. So an error the CLI doesn't own, such as one from a database library, is reported as it is: exit 1, its own `message`. Don't wrap a library's errors one by one to give them codes.
 
-- A CLI's own errors set `Runtime.errorExitCode`. A library that wants to support CLIs can set it too, without depending on any CLI.
-- When a few errors from code the CLI doesn't own should exit differently (a lost connection as 3), reclassify them by `_tag` in one place at the entry point, for the whole CLI. When one error means different things in different commands, remap it in that command with `Effect.catchTag`.
-- A defect (a thrown exception, `Effect.die`) is not a typed failure: report it as an unexpected failure, exit 3.
-- A run that fails and dies at once reaches the entry point as defects only: `Command.runWith` catches selectively around each handler, which turns the typed failure into a `Die` too. Read the cause at the entry point, not at the handler that raised it.
+- An error sets `Runtime.errorExitCode` only when a caller acts on that code differently from 1. A library that wants to support CLIs can set it too, without depending on any CLI.
+- When one error means something different in one command, remap it in that command with `Effect.catchTag`.
 
-Codes follow the shell's conventions: 0 success, 1 general error, 2 misuse, 3–125 for the application, 126 and above reserved by the shell (126 can't execute, 127 not found, 128+N killed by signal N, so 130 is Ctrl-C). A library's own codes belong in 3–125.
+Codes follow the shell's conventions: 0 success, 1 general error, 3–125 for the application, 126 and above reserved by the shell (126 can't execute, 127 not found, 128+N killed by signal N, so 130 is Ctrl-C). A code of the CLI's or a library's own belongs in 3–125.
 
 ## In Effect
 
-Verified against Effect 4.1.4; confirm in the installed package's `src/` per the Source Rule.
+Verified against Effect 4.2.1; confirm in the installed package's `src/` per the Source Rule.
 
+- **Entry point**: Effect's own `Command.run`, which reads the arguments from `Stdio`, run by `NodeRuntime.runMain`. Extensions arrive as global flags and a layer around it, never as a runner of the CLI's own.
 - **Examples**: `Command.withExamples(({ commandPath }) => [...])` builds them from the path help shows, so they stay right wherever the command is mounted.
-- **`--json`**: a `GlobalFlag.Setting` added with `Command.withGlobalFlags` on the root. Handlers read it from context.
-- **Results**: each command's result is a schema, and the entry point encodes it with that schema under `--json`. A result with distinct outcomes is a `Schema.TaggedStruct` per case, combined with `Schema.Union([...]).pipe(Schema.toTaggedUnion("_tag"))`.
-- **Errors**: every error is a `Schema.TaggedError` named for what happened (`NotFound`, `InvalidUsage`, `ProcessExited`), as in Effect's own `CliError` module. Effect gives an error everything the practices above need, with no dependency on the CLI:
-  - its exit code: `[Runtime.errorExitCode]`, which `NodeRuntime.runMain` exits with, 1 when unset;
-  - its sentence for people: `[CliError.userMessage]`, which `Command.run` renders while keeping the error's tag; without it, the error's `message`.
-
-  Under `--json`, encode a failure with the error's own class (`Schema.encodeUnknownEffect(error.constructor)`), so no union of every error is needed. A defining helper must take the class Effect built (`wrap(Schema.TaggedError<X>()(…))`) rather than build it: `Schema.TaggedError<Self>()` needs `Self` named where it is called, so a helper that builds the class loses its constructor types without a cast.
-- **Prompts**: ask only when `TerminalCapabilities.canPrompt` is true (stdin and stdout are terminals, and `TERM` isn't `dumb`) and `--no-input` wasn't given, as Effect's own fallback prompts do. Read `--no-input` from the raw arguments, like `--json` (see Parse failures): whether anyone can answer is settled before the command line is parsed. Register it as a `GlobalFlag.Setting` too, so the parser accepts it and help lists it.
-  - Prompt in the handler, through one service that asks when someone can answer and otherwise fails with the whole corrected invocation and the valid choices. Keep it the only way the CLI prompts.
-  - `Flag.withFallbackPrompt` / `Argument.withFallbackPrompt` don't meet [Fail fast with actionable errors](#fail-fast-with-actionable-errors): they run while the command line is parsed, before the handler, and fail with Effect's `MissingOption`, which carries no corrected invocation. Running before the handler also fixes their order: every fallback question comes before any handler question, so a check can't refuse an unknown target before the rest are asked.
-- **Groups**: a command with subcommands and no handler, run on its own, makes Effect print its help and exit 0, which breaks the rule that a group run without a command fails with exit 2. Effect's presenter sees this help with `reason: "Implicit"` (an explicit `--help` is `"Requested"`), so the entry point can tell the two apart in one place for every group, without a handler per group.
+- **`--json`** and **`--no-input`**: each a `GlobalFlag.Setting`, added with `Command.withGlobalFlags` on the root, so the parser accepts them and help lists them. Handlers read them from context.
+- **Results**: each command's result is a schema, and printing it happens once around the handler: encoded with that schema under `--json`, otherwise the command's text rendering of it. A result with distinct outcomes is a `Schema.TaggedStruct` per case, combined with `Schema.Union([...]).pipe(Schema.toTaggedUnion("_tag"))`.
+- **Errors**: every error is a `Schema.TaggedError` named for what happened (`NotFound`, `AlreadyExists`), with a plain `message` built from its fields, as in Effect's own `CliError` module. An error meant for people also sets `[CliError.userMessage]` to that message, and `Command.run` prints it through `CliOutput.Formatter.formatError` under its `ERROR` heading. The formatter escapes control characters, so a message stays plain text; styling is for results. An error without `userMessage` is reported by the runtime as an unexpected failure, which is right for one nobody meant a person to read.
+- **Parse errors and help**: Effect collects the command line's token errors (unknown flags, bad values, unknown subcommands) and shows help with them, exit 1. Missing required flags and arguments come one at a time, after the tokens parse. A group without a handler shows help with `reason: "Implicit"` and exits 0.
+- **Interruption**: Effect turns a quit at a prompt (`Terminal.QuitError`) into an interruption, and `NodeRuntime.runMain` interrupts on `SIGINT` and `SIGTERM`; the runtime exits 130. Cleanup goes in finalizers (`Effect.ensuring`, `Effect.onInterrupt`).
+- **Prompts**: ask only when `TerminalCapabilities.canPrompt` is true (stdin and stdout are terminals, and `TERM` isn't `dumb`) and `--no-input` wasn't given. Whether anyone can answer is settled before the handler runs, so the prompting service reads `--no-input` from the arguments in `Stdio`.
+  - Prompt in the handler, through one service that takes any Effect `Prompt` with the flag or argument that answers it: it runs the prompt when someone can answer, and otherwise fails with the whole corrected invocation and the valid choices. Keep it the only way the CLI prompts. Parameters it may ask for are optional to Effect.
+  - `Flag.withFallbackPrompt` / `Argument.withFallbackPrompt` don't meet [Fail fast with actionable errors](#fail-fast-with-actionable-errors): they run while the command line is parsed, before the handler, are skipped when `canPrompt` is false, and then fail with Effect's `MissingOption`, which carries no corrected invocation. Running before the handler also fixes their order: every fallback question comes before any handler question, so choices can't be read at run time and a question can't depend on an earlier answer.
+- **Styling**: a service of synchronous semantic functions, built once from `TerminalCapabilities.canColor`, each returning its input when colour is off. Escape codes stay inside it.
 - **Subprocess output**: spawn with `stdout: "pipe"` and run its stdout into stderr, `Stream.run(handle.stdout, stdio.stderr({ endOnDone: false }))`, alongside `handle.exitCode`. `"inherit"` would write into the CLI's stdout.
-- **Parse failures**: Effect parses global flags first but passes their values only to handlers, and a command line that fails to parse never reaches one. So the entry point checks the raw arguments for `--json` itself, the way the flag reads it (`--json`, or `--json=` one of `true`, `1`, `y`, `yes`, `on`), stopping at a bare `--`. In JSON mode it:
-  - runs `Command.runWith(cli, { version, renderErrors: false })`;
-  - replaces the presenter (`CliOutput.layerPresenter`) so the help text Effect prints before a parse error is skipped, while an explicit `--help` still renders;
-  - encodes the failure's `errors` (Effect's CLI errors are `Schema.TaggedError` too) into a usage error such as `InvalidUsage`, exit code 2;
-  - fails with an error carrying `[Runtime.errorExitCode]` and `[Runtime.errorReported] = false`, so `runMain` exits with the code and logs nothing more.
-
-  Test that this check and the global flag always agree, for each spelling, on a command line that parses; for a flag that changes how a failure prints, such as `--json`, also on one that doesn't.
+- **Testing**: run the CLI in-process through `Command.run` with its arguments, describe the terminal with a `TerminalCapabilities` layer, and read Effect's `TestConsole` and the exit code.
 
 ## When reviewing an existing CLI
 
-- Check: non-interactive path, layered help with examples on every command, stdin/pipeline story, errors with the whole corrected invocation and valid choices, idempotent retries that exit 0, dry-run with the real result shape, confirmation bypass flags, consistent command structure, one result per command rendered as text and JSON, one JSON value for every outcome under `--json` (result or error, no envelope), stdout/stderr split, exit codes by the 0/1/2/3 rule.
+- Check: Effect's behaviour kept wherever Effect has one, non-interactive path, layered help with examples on every command, stdin/pipeline story, errors with the whole corrected invocation and valid choices, idempotent retries that exit 0, dry-run with the real result shape, confirmation bypass flags, consistent command structure, one result per command rendered as text and JSON, one JSON value on stdout for a success under `--json` and text on stderr for a failure, stdout/stderr split, Effect's exit codes.
