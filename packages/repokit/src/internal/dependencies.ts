@@ -5,7 +5,11 @@ import type * as Manifest from "../Manifest.ts";
  *
  * @internal
  */
-export type DependencyField = "dependencies" | "peerDependencies" | "devDependencies";
+export type DependencyField =
+  | "dependencies"
+  | "peerDependencies"
+  | "devDependencies"
+  | "optionalDependencies";
 
 /**
  * The fields whose `workspace:` entries the build needs: devDependencies only
@@ -25,8 +29,9 @@ export const BUILD_DEPENDENCY_FIELDS: ReadonlyArray<DependencyField> = [
  */
 export const ALL_DEPENDENCY_FIELDS: ReadonlyArray<DependencyField> = [
   "dependencies",
-  "peerDependencies",
   "devDependencies",
+  "peerDependencies",
+  "optionalDependencies",
 ];
 
 /**
@@ -38,3 +43,22 @@ export const dependencyNames = (
   manifest: Manifest.Manifest,
   fields: ReadonlyArray<DependencyField>,
 ) => fields.flatMap((field) => Object.keys(manifest[field] ?? {}));
+
+/**
+ * The entries a manifest resolves inside the Repo: every one, in any field,
+ * whose specifier uses the `workspace:` protocol.
+ *
+ * @internal
+ */
+export const workspaceEntries = (
+  manifest: Manifest.Manifest,
+): ReadonlyArray<{
+  readonly field: DependencyField;
+  readonly name: string;
+  readonly specifier: string;
+}> =>
+  ALL_DEPENDENCY_FIELDS.flatMap((field) =>
+    Object.entries(manifest[field] ?? {}).flatMap(([name, specifier]) =>
+      specifier.startsWith("workspace:") ? [{ field, name, specifier }] : [],
+    ),
+  );

@@ -300,6 +300,98 @@ describe("Plan.sync", () => {
     expect(writes(snap).map((e) => e.path)).not.toContain("packages/foo/tsconfig.build.json");
   });
 
+  describe("a workspace: dependency on a name no package in the Repo has", () => {
+    /** The findings about workspace dependencies that resolve to nothing. */
+    const unresolved = (snap: Snapshot.Snapshot) =>
+      findingsOf(snap).filter((finding) => finding.problem.includes("no package in the Repo"));
+
+    it("names the package of the same name under another scope as the likely fix", () => {
+      const snap = snapshot(
+        publicPackage("packages/pkg-a"),
+        publicPackage("packages/pkg-b", { devDependencies: { "@repo/pkg-a": "workspace:*" } }),
+      );
+      expect(unresolved(snap)).toEqual([
+        {
+          path: "packages/pkg-b/package.json",
+          problem:
+            "devDependencies has @repo/pkg-a (workspace:*), but no package in the Repo is named that; did you mean @acme/pkg-a?",
+          fixable: false,
+        },
+      ]);
+    });
+
+    it("says to rename or remove it when no package has that unscoped name", () => {
+      const snap = snapshot(
+        publicPackage("packages/pkg-b", { dependencies: { "@repo/gone": "workspace:^" } }),
+      );
+      expect(unresolved(snap)).toEqual([
+        {
+          path: "packages/pkg-b/package.json",
+          problem:
+            "dependencies has @repo/gone (workspace:^), but no package in the Repo is named that; rename it or remove it",
+          fixable: false,
+        },
+      ]);
+    });
+
+    it("checks all four dependency fields, naming each", () => {
+      const snap = snapshot(
+        publicPackage("packages/pkg-b", {
+          dependencies: { "@repo/one": "workspace:*" },
+          devDependencies: { "@repo/two": "workspace:*" },
+          peerDependencies: { "@repo/three": "workspace:*" },
+          optionalDependencies: { "@repo/four": "workspace:*" },
+        }),
+      );
+      expect(unresolved(snap).map((finding) => finding.problem.split(" (")[0])).toEqual([
+        "dependencies has @repo/one",
+        "devDependencies has @repo/two",
+        "peerDependencies has @repo/three",
+        "optionalDependencies has @repo/four",
+      ]);
+    });
+
+    it("is checked on private packages and the root too", () => {
+      const base = snapshot(
+        privatePackage("packages/priv", { devDependencies: { "@repo/gone": "workspace:*" } }),
+      );
+      const snap: Snapshot.Snapshot = {
+        ...base,
+        members: base.members.map((m) =>
+          m.kind === "root"
+            ? member(
+                "",
+                "root",
+                { ...m.json, devDependencies: { "@acme/gone": "workspace:*" } },
+                undefined,
+              )
+            : m,
+        ),
+      };
+      expect(unresolved(snap).map((finding) => finding.path)).toEqual([
+        "package.json",
+        "packages/priv/package.json",
+      ]);
+    });
+
+    it("never flags a dependency without the workspace: protocol, which may come from npm", () => {
+      const snap = snapshot(
+        publicPackage("packages/pkg-b", {
+          dependencies: { "@acme/pkg-a": "^1.0.0", effect: "catalog:" },
+        }),
+      );
+      expect(unresolved(snap)).toEqual([]);
+    });
+
+    it("gives nothing when every workspace dependency resolves", () => {
+      const snap = snapshot(
+        publicPackage("packages/pkg-a"),
+        publicPackage("packages/pkg-b", { devDependencies: { "@acme/pkg-a": "workspace:*" } }),
+      );
+      expect(unresolved(snap)).toEqual([]);
+    });
+  });
+
   it("gives every package with exports the #src/* import its tests use", () => {
     const exports = { ".": "./src/index.ts" };
     const snap = snapshot(
@@ -681,6 +773,10 @@ layer(Path.layer)("Plan.remove", (it) => {
           name: "@acme/lib",
           peerDependencies: { "@acme/foo": "workspace:*" },
         },
+        "packages/opt/package.json": {
+          name: "@acme/opt",
+          optionalDependencies: { "@acme/foo": "workspace:*" },
+        },
       });
       const refused = yield* Effect.flip(Plan.remove({ snapshot: snap, name: name("foo") }));
       expect(refused).toMatchObject({
@@ -689,6 +785,7 @@ layer(Path.layer)("Plan.remove", (it) => {
         dependents: [
           { path: at("packages/app/package.json"), field: "devDependencies" },
           { path: at("packages/lib/package.json"), field: "peerDependencies" },
+          { path: at("packages/opt/package.json"), field: "optionalDependencies" },
         ],
       });
 

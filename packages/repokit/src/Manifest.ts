@@ -35,6 +35,8 @@ export const Manifest = Schema.Struct({
   peerDependencies: Dependencies,
   /** Dependencies only the package's own tests and tools need. */
   devDependencies: Dependencies,
+  /** Dependencies the package runs without, when they fail to install. */
+  optionalDependencies: Dependencies,
   /** The fields npm replaces when it publishes, such as `exports` mapped to `dist`. */
   publishConfig: Schema.optional(Schema.JsonObject),
   /** The Repo's settings for repokit, on the root manifest; npm and pnpm ignore them. */
