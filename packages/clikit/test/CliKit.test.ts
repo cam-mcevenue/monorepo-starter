@@ -1,18 +1,41 @@
 import * as NodeFs from "node:fs";
 import * as NodeOs from "node:os";
 import * as NodePath from "node:path";
+import { NodeServices } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, Layer, Option, Runtime, Schema } from "effect";
-import { Argument, CliError, Command, Flag, GlobalFlag } from "effect/cli";
+import {
+  Cause,
+  ConfigProvider,
+  Effect,
+  Exit,
+  Layer,
+  Option,
+  Path,
+  Queue,
+  Runtime,
+  Schema,
+  Stdio,
+  Terminal,
+} from "effect";
+import {
+  Argument,
+  CliError,
+  Command,
+  Flag,
+  GlobalFlag,
+  Prompt,
+  TerminalCapabilities,
+} from "effect/cli";
+import { TestConsole } from "effect/testing";
 import * as CliKit from "@camocado/clikit/CliKit";
 import * as Interaction from "@camocado/clikit/Interaction";
 import * as Output from "@camocado/clikit/Output";
 import * as Style from "@camocado/clikit/Style";
-import * as Testing from "@camocado/clikit/Testing";
 
 /**
- * Seam A: CliKit's contract, through `CliKit.run` over a toy command tree
- * that exists only here. Each leaf returns a result or fails one way.
+ * Seam A: CliKit's contract, through Effect's own `Command.run` with
+ * `CliKit.withGlobalFlags` and `CliKit.layer`, over a toy command tree that
+ * exists only here. Each leaf returns a result or fails one way.
  */
 
 /** An error meant for people: Effect prints its `userMessage`. */
@@ -101,21 +124,41 @@ const deploy = Command.make(
   },
   (options) =>
     Effect.gen(function* () {
-      const interaction = yield* Interaction.Interaction;
-      const target = yield* interaction.orAsk(options.target, {
+      const target = yield* Interaction.orAsk(options.target, {
         message: "Target?",
         flag: "<target>",
       });
-      const tag = yield* interaction.orAsk(options.tag, { message: "Image tag?", flag: "--tag" });
+      const tag = yield* Interaction.orAsk(options.tag, { message: "Image tag?", flag: "--tag" });
       const region =
         target === "production"
-          ? yield* interaction.orAsk(options.region, { message: "Region?", flag: "--region" })
+          ? yield* Interaction.orAsk(options.region, { message: "Region?", flag: "--region" })
           : "local";
       return { target, tag, region };
     }).pipe(
       Output.command({
         result: Schema.Struct({ target: Schema.String, tag: Schema.String, region: Schema.String }),
         text: (result) => Effect.succeed([result.target]),
+      }),
+    ),
+);
+
+/** Any Effect prompt, asked through `Interaction.ask`: a confirmation `--yes` answers. */
+const wipe = Command.make(
+  "wipe",
+  { yes: Flag.Boolean("yes").pipe(Flag.withDefault(false), CliKit.prompted) },
+  (options) =>
+    Effect.gen(function* () {
+      const interaction = yield* Interaction.Interaction;
+      const wiped =
+        options.yes ||
+        (yield* interaction.ask(Prompt.Confirm({ message: "Wipe?", initial: false }), {
+          flag: "--yes",
+        }));
+      return { wiped };
+    }).pipe(
+      Output.command({
+        result: Schema.Struct({ wiped: Schema.Boolean }),
+        text: (result) => Effect.succeed([String(result.wiped)]),
       }),
     ),
 );
@@ -128,7 +171,7 @@ const pick = Command.make(
     none: Flag.Boolean("none").pipe(Flag.withDefault(false)),
   },
   (options) =>
-    Interaction.resolveChoice({
+    Interaction.orChoose({
       provided: options.size,
       flag: "--size",
       message: "Size?",
@@ -157,11 +200,17 @@ const toy = Command.make("toy").pipe(
     shout,
     deploy,
     pick,
+    wipe,
     failing("refuse", new Refused({ what: "go" })),
-    failing("lose", new Lost({ paths: ["/toy/src/a.ts", "/elsewhere/b.ts"] })),
+    Command.make(
+      "lose",
+      { paths: Argument.String("path").pipe(Argument.variadic()) },
+      ({ paths }) => Effect.fail(new Lost({ paths })),
+    ),
     Command.make("root", {}, () =>
       Effect.gen(function* () {
-        return { root: Option.getOrElse(yield* CliKit.Root, () => "none") };
+        const root = yield* Effect.serviceOption(CliKit.Root);
+        return { root: Option.getOrElse(root, () => "none") };
       }).pipe(
         Output.command({
           result: Schema.Struct({ root: Schema.String }),
@@ -178,27 +227,115 @@ const toy = Command.make("toy").pipe(
   Command.withGlobalFlags([Profile]),
 );
 
-const run = (args: ReadonlyArray<string>, machine?: Testing.Machine) =>
-  Testing.exitCode(
-    CliKit.run({ command: toy, version: "1.2.3", args, layer: Layer.empty }),
-    machine,
+/** What a run sees of the machine. stdin is not a terminal unless a test says so. */
+interface Machine {
+  /** stdin and stdout are terminals, so a prompt can be answered. */
+  readonly terminal?: boolean;
+  /** The terminal's input ends at the first prompt, as on Ctrl-C. */
+  readonly cancelled?: boolean;
+  /** The terminal shows colour. */
+  readonly colors?: boolean;
+  /** The directory the run starts in. */
+  readonly cwd?: string;
+}
+
+/** A terminal whose input has already ended: what a prompt sees on Ctrl-C. */
+const cancellingTerminal = Layer.succeed(
+  Terminal.Terminal,
+  Terminal.make({
+    columns: Effect.succeed(80),
+    rows: Effect.succeed(24),
+    size: Effect.die("not used by this test"),
+    readInput: Effect.gen(function* () {
+      const input = yield* Queue.make<Terminal.UserInput, Cause.Done>();
+      yield* Queue.end(input);
+      return input;
+    }),
+    readLine: Effect.fail(new Terminal.QuitError({})),
+    display: () => Effect.void,
+  }),
+);
+
+/** The platform's paths, with `cwd` as the current directory. */
+const pathsFrom = (cwd: string) =>
+  Layer.effect(
+    Path.Path,
+    Effect.map(Path.Path, (path) =>
+      Path.make({ ...path, resolve: (...segments) => path.resolve(cwd, ...segments) }),
+    ),
+  ).pipe(Layer.provide(Path.layer));
+
+/** Node, with `args` as the command line, on the terminal `machine` describes. */
+const platform = (args: ReadonlyArray<string>, machine: Machine) =>
+  Layer.mergeAll(
+    NodeServices.layer,
+    machine.cwd === undefined ? Layer.empty : pathsFrom(machine.cwd),
+    machine.cancelled === true ? cancellingTerminal : Layer.empty,
+    Stdio.layerTest({ args: Effect.succeed(args) }),
+    ConfigProvider.layer(ConfigProvider.fromUnknown({})),
+    Layer.succeed(TerminalCapabilities.TerminalCapabilities, {
+      canColor: machine.colors ?? false,
+      canAnimate: false,
+      canPrompt: machine.terminal ?? false,
+    }),
   );
 
+/** The exit code the process would end with, as Effect's runtime decides it. */
+const exitCodeOf = <E>(exit: Exit.Exit<void, E>) => {
+  let code = 0;
+  // `defaultTeardown` hands the code to its callback synchronously.
+  Runtime.defaultTeardown(exit, (exitCode) => (code = exitCode));
+  return code;
+};
+
+/** Run `command`, as a CLI starts, on `args`; its exit code. */
+const runCli = <Name extends string, Input, ContextInput, E, R>(options: {
+  readonly command: Command.Command<Name, Input, ContextInput, E, R>;
+  readonly args: ReadonlyArray<string>;
+  readonly invocation?: string;
+  readonly rootMarker?: string;
+  readonly machine?: Machine;
+}) =>
+  Command.run(CliKit.withGlobalFlags(options.command), { version: "1.2.3" }).pipe(
+    Effect.provide(
+      Layer.provideMerge(
+        options.rootMarker === undefined
+          ? CliKit.layer({ invocation: options.invocation ?? "toy" })
+          : CliKit.layer({
+              invocation: options.invocation ?? "toy",
+              rootMarker: options.rootMarker,
+            }),
+        platform(options.args, options.machine ?? {}),
+      ),
+    ),
+    Effect.exit,
+    Effect.map(exitCodeOf),
+  );
+
+/** Run the toy on `args`. */
+const run = (args: ReadonlyArray<string>, machine?: Machine) =>
+  runCli({ command: toy, args, ...(machine === undefined ? {} : { machine }) });
+
+const stdoutLines = Effect.map(TestConsole.logLines, (lines) => lines.map(String));
+/** stdout as one string. */
+const stdout = Effect.map(stdoutLines, (lines) => lines.join("\n"));
 /** stderr as one string. */
-const stderr = Effect.map(Testing.stderr, (lines) => lines.join("\n"));
+const stderr = Effect.map(TestConsole.errorLines, (lines) => lines.map(String).join("\n"));
+/** stdout as the one JSON value `--json` prints. */
+const json = Effect.map(stdout, (text): unknown => JSON.parse(text));
 
 describe("a result", () => {
   it.effect("prints as text on stdout, exiting 0", () =>
     Effect.gen(function* () {
       expect(yield* run(["greet"])).toBe(0);
-      expect(yield* Testing.stdout).toEqual(["hello"]);
+      expect(yield* stdoutLines).toEqual(["hello"]);
     }),
   );
 
   it.effect("under --json is the result alone", () =>
     Effect.gen(function* () {
       expect(yield* run(["greet", "--json"])).toBe(0);
-      expect(yield* Testing.json).toEqual({ greeting: "hello" });
+      expect(yield* json).toEqual({ greeting: "hello" });
     }),
   );
 });
@@ -207,23 +344,21 @@ describe("a Result's text, styled", () => {
   it.effect("is plain when the terminal can't colour", () =>
     Effect.gen(function* () {
       expect(yield* run(["shout"])).toBe(0);
-      expect(yield* Testing.stdout).toEqual(["hey x"]);
+      expect(yield* stdoutLines).toEqual(["hey x"]);
     }),
   );
 
   it.effect("is coloured by meaning when it can", () =>
     Effect.gen(function* () {
       expect(yield* run(["shout"], { colors: true })).toBe(0);
-      expect(yield* Testing.stdout).toEqual([
-        "\x1b[1m\x1b[32mhey\x1b[39m\x1b[22m \x1b[36mx\x1b[39m",
-      ]);
+      expect(yield* stdoutLines).toEqual(["\x1b[1m\x1b[32mhey\x1b[39m\x1b[22m \x1b[36mx\x1b[39m"]);
     }),
   );
 
   it.effect("under --json is the Result, with no escape code", () =>
     Effect.gen(function* () {
       expect(yield* run(["shout", "--json"], { colors: true })).toBe(0);
-      expect(yield* Testing.json).toEqual({ word: "hey" });
+      expect(yield* json).toEqual({ word: "hey" });
     }),
   );
 });
@@ -232,7 +367,7 @@ describe("a prompted parameter", () => {
   it.effect("given, is not asked for", () =>
     Effect.gen(function* () {
       expect(yield* run(["deploy", "staging", "--tag", "v1", "--json"])).toBe(0);
-      expect(yield* Testing.json).toEqual({ target: "staging", tag: "v1", region: "local" });
+      expect(yield* json).toEqual({ target: "staging", tag: "v1", region: "local" });
     }),
   );
 
@@ -240,14 +375,14 @@ describe("a prompted parameter", () => {
     Effect.gen(function* () {
       // Asking meets an ended input: the person quit at the prompt.
       expect(yield* run(["deploy"], { terminal: true, cancelled: true })).toBe(130);
-      expect(yield* Testing.stdout).toEqual([]);
+      expect(yield* stdoutLines).toEqual([]);
     }),
   );
 
   it.effect("missing with nobody to answer, fails naming every one missing in one command", () =>
     Effect.gen(function* () {
       expect(yield* run(["deploy"])).toBe(1);
-      expect(yield* Testing.stdout).toEqual([]);
+      expect(yield* stdoutLines).toEqual([]);
       expect(yield* stderr).toContain(
         "ERROR\n  no prompt can be answered here, so pass <target>\n  toy deploy <target> --tag <image-tag>",
       );
@@ -299,6 +434,22 @@ describe("a prompted parameter", () => {
   );
 });
 
+describe("any prompt", () => {
+  it.effect("with nobody to answer, fails naming the flag that answers it", () =>
+    Effect.gen(function* () {
+      expect(yield* run(["wipe"])).toBe(1);
+      expect(yield* stderr).toContain("so pass --yes\n  toy wipe --yes");
+    }),
+  );
+
+  it.effect("given its flag, is not asked", () =>
+    Effect.gen(function* () {
+      expect(yield* run(["wipe", "--yes"])).toBe(0);
+      expect(yield* stdoutLines).toEqual(["true"]);
+    }),
+  );
+});
+
 describe("a choice", () => {
   it.effect("missing with nobody to answer, lists the values to choose from", () =>
     Effect.gen(function* () {
@@ -314,7 +465,7 @@ describe("a choice", () => {
     (machine) =>
       Effect.gen(function* () {
         expect(yield* run(["pick", "--none"], machine)).toBe(1);
-        expect(yield* Testing.stdout).toEqual([]);
+        expect(yield* stdoutLines).toEqual([]);
         expect(yield* stderr).toContain("ERROR\n  No sizes found");
       }),
   );
@@ -324,7 +475,7 @@ describe("a failure", () => {
   it.effect("meant for people prints its message under Effect's ERROR heading, exiting 1", () =>
     Effect.gen(function* () {
       expect(yield* run(["refuse"])).toBe(1);
-      expect(yield* Testing.stdout).toEqual([]);
+      expect(yield* stdoutLines).toEqual([]);
       expect(yield* stderr).toContain("ERROR\n  the toy won't go");
     }),
   );
@@ -334,7 +485,7 @@ describe("a failure", () => {
     (command) =>
       Effect.gen(function* () {
         expect(yield* run([...command.split(" "), "--json"])).toBe(1);
-        expect(yield* Testing.stdout).toEqual([]);
+        expect(yield* stdoutLines).toEqual([]);
         expect(yield* stderr).toContain("ERROR\n  ");
       }),
   );
@@ -342,8 +493,8 @@ describe("a failure", () => {
   it.effect("without userMessage exits 1, left to the runtime to report", () =>
     Effect.gen(function* () {
       expect(yield* run(["plain"])).toBe(1);
-      expect(yield* Testing.stdout).toEqual([]);
-      expect(yield* Testing.stderr).toEqual([]);
+      expect(yield* stdoutLines).toEqual([]);
+      expect(yield* stderr).toBe("");
     }),
   );
 
@@ -362,14 +513,8 @@ describe("a failure", () => {
 
   it.effect("from the CLI's layer is printed as one from a command", () =>
     Effect.gen(function* () {
-      const code = yield* Testing.exitCode(
-        CliKit.run({
-          command: toy,
-          version: "1.2.3",
-          args: ["greet"],
-          layer: Layer.effectDiscard(Effect.fail(new Refused({ what: "start" }))),
-        }),
-      );
+      const failing = Layer.effectDiscard(Effect.fail(new Refused({ what: "start" })));
+      const code = yield* runCli({ command: toy.pipe(Command.provide(failing)), args: ["greet"] });
       expect(code).toBe(1);
       expect(yield* stderr).toContain("ERROR\n  the toy won't start");
     }),
@@ -378,67 +523,73 @@ describe("a failure", () => {
   it.effect("a defect exits 1", () =>
     Effect.gen(function* () {
       expect(yield* run(["crash"])).toBe(1);
-      expect(yield* Testing.stdout).toEqual([]);
+      expect(yield* stdoutLines).toEqual([]);
     }),
   );
 
   it.effect("an interruption exits 130", () =>
     Effect.gen(function* () {
       expect(yield* run(["halt"])).toBe(130);
-      expect(yield* Testing.stdout).toEqual([]);
+      expect(yield* stdoutLines).toEqual([]);
     }),
   );
 });
 
 describe("the root", () => {
-  /** Run with `/toy` as the root. */
-  const runAtRoot = (args: ReadonlyArray<string>) =>
-    Testing.exitCode(
-      CliKit.run({ command: toy, version: "1.2.3", args, layer: Layer.empty }).pipe(
-        Effect.provide(Layer.succeed(CliKit.Root, Option.some("/toy"))),
-      ),
-    );
+  /** A directory holding `marker.txt`, with `a/b` below it, as a real path. */
+  const makeTree = () => {
+    const dir = NodeFs.realpathSync(NodeFs.mkdtempSync(NodePath.join(NodeOs.tmpdir(), "clikit-")));
+    NodeFs.writeFileSync(NodePath.join(dir, "marker.txt"), "");
+    NodeFs.mkdirSync(NodePath.join(dir, "a", "b"), { recursive: true });
+    return dir;
+  };
+
+  /** Run the toy from `dir/a/b`, with `marker.txt` as the root marker. */
+  const runBelow = (dir: string, args: ReadonlyArray<string>) =>
+    runCli({
+      command: toy,
+      args,
+      rootMarker: "marker.txt",
+      machine: { cwd: NodePath.join(dir, "a", "b") },
+    });
 
   it.effect("shortens the paths under it in an error's message, keeping others absolute", () =>
     Effect.gen(function* () {
-      expect(yield* runAtRoot(["lose"])).toBe(1);
+      const dir = makeTree();
+      expect(yield* runBelow(dir, ["lose", `${dir}/src/a.ts`, "/elsewhere/b.ts"])).toBe(1);
       expect(yield* stderr).toContain("ERROR\n  lost: src/a.ts, /elsewhere/b.ts");
+      NodeFs.rmSync(dir, { recursive: true });
     }),
   );
 
-  it.effect("unset, leaves every path as given", () =>
+  it.effect("without a root marker, is not provided, and every path prints as given", () =>
     Effect.gen(function* () {
-      expect(yield* run(["lose"])).toBe(1);
-      expect(yield* stderr).toContain("ERROR\n  lost: /toy/src/a.ts, /elsewhere/b.ts");
+      expect(yield* run(["lose", "/toy/src/a.ts"])).toBe(1);
+      expect(yield* run(["root"])).toBe(0);
+      expect(yield* stderr).toContain("ERROR\n  lost: /toy/src/a.ts");
+      expect(yield* stdoutLines).toEqual(["none"]);
     }),
   );
 
   it.effect("leaves the command to run in CliKit's own errors as given", () =>
     Effect.gen(function* () {
-      expect(yield* runAtRoot(["deploy", "/toy/x"])).toBe(1);
-      expect(yield* stderr).toContain("toy deploy /toy/x --tag <image-tag>");
+      const dir = makeTree();
+      expect(yield* runBelow(dir, ["deploy", `${dir}/x`])).toBe(1);
+      expect(yield* stderr).toContain(`toy deploy ${dir}/x --tag <image-tag>`);
+      NodeFs.rmSync(dir, { recursive: true });
     }),
   );
 
   it.effect(
-    "is found from a marker, as the nearest directory above holding it, or else where the CLI ran",
+    "is found from its marker, as the nearest directory above holding it, or else where the CLI ran",
     () =>
       Effect.gen(function* () {
-        const dir = NodeFs.realpathSync(
-          NodeFs.mkdtempSync(NodePath.join(NodeOs.tmpdir(), "clikit-")),
-        );
-        NodeFs.writeFileSync(NodePath.join(dir, "marker.txt"), "");
-        NodeFs.mkdirSync(NodePath.join(dir, "a", "b"), { recursive: true });
-        const runFrom = (cwd: string, marker: string) =>
-          Testing.exitCode(
-            CliKit.run({ command: toy, version: "1.2.3", args: ["root"], layer: Layer.empty }).pipe(
-              Effect.provide(CliKit.layerRoot({ marker })),
-            ),
-            { cwd },
-          );
-        expect(yield* runFrom(NodePath.join(dir, "a", "b"), "marker.txt")).toBe(0);
-        expect(yield* runFrom(NodePath.join(dir, "a"), "no-such-marker.txt")).toBe(0);
-        expect(yield* Testing.stdout).toEqual([dir, NodePath.join(dir, "a")]);
+        const dir = makeTree();
+        const rootFrom = (cwd: string, rootMarker: string) =>
+          runCli({ command: toy, args: ["root"], rootMarker, machine: { cwd } });
+        expect(yield* rootFrom(NodePath.join(dir, "a", "b"), "marker.txt")).toBe(0);
+        expect(yield* rootFrom(NodePath.join(dir, "a"), "no-such-marker.txt")).toBe(0);
+        expect(yield* stdoutLines).toEqual([dir, NodePath.join(dir, "a")]);
         NodeFs.rmSync(dir, { recursive: true });
       }),
   );
@@ -451,7 +602,7 @@ describe("a group without a subcommand", () => {
   ])("$args shows its help on stdout and exits 0", ({ args, path }) =>
     Effect.gen(function* () {
       expect(yield* run(args)).toBe(0);
-      expect((yield* Testing.stdout).join("\n")).toContain(`${path} <subcommand>`);
+      expect((yield* stdoutLines).join("\n")).toContain(`${path} <subcommand>`);
     }),
   );
 
@@ -463,21 +614,19 @@ describe("a group without a subcommand", () => {
   ])("$args prints help on stdout and exits 0", ({ args, path }) =>
     Effect.gen(function* () {
       expect(yield* run(args)).toBe(0);
-      expect((yield* Testing.stdout).join("\n")).toContain(`${path} <subcommand>`);
+      expect((yield* stdoutLines).join("\n")).toContain(`${path} <subcommand>`);
     }),
   );
 });
 
 describe("a command line that doesn't parse", () => {
   it.effect.each([{ extra: [] }, { extra: ["--json"] }])(
-    "with $extra, prints its help and errors on stderr, exiting 1",
+    "with $extra, prints its help on stdout and its errors on stderr, exiting 1, as Effect does",
     ({ extra }) =>
       Effect.gen(function* () {
         expect(yield* run(["greet", "--bogus", ...extra])).toBe(1);
-        expect(yield* Testing.stdout).toEqual([]);
-        const errors = yield* stderr;
-        expect(errors).toContain("USAGE");
-        expect(errors).toContain("--bogus");
+        expect(yield* stdout).toContain("USAGE");
+        expect(yield* stderr).toContain("--bogus");
       }),
   );
 });
@@ -486,18 +635,14 @@ describe("--version", () => {
   it.effect("prints the version given to run", () =>
     Effect.gen(function* () {
       expect(yield* run(["--version"])).toBe(0);
-      expect((yield* Testing.stdout).join("\n")).toContain("1.2.3");
+      expect((yield* stdoutLines).join("\n")).toContain("1.2.3");
     }),
   );
 });
 
 describe("the invocation", () => {
-  /** A tool whose examples are written from the command path, and a command that names the invocation. */
+  /** A tool with a command that names the invocation. */
   const tool = Command.make("tool").pipe(
-    Command.withExamples(({ commandPath }) => [
-      { command: `${commandPath.join(" ")} where`, description: "Where to run it from" },
-      { command: "toolish where", description: "Starts with another word" },
-    ]),
     Command.withSubcommands([
       Command.make("where", {}, () =>
         Effect.gen(function* () {
@@ -511,45 +656,10 @@ describe("the invocation", () => {
       ),
     ]),
   );
-  const runTool = (args: ReadonlyArray<string>, invocation?: string) =>
-    Testing.exitCode(
-      CliKit.run({
-        command: tool,
-        ...(invocation === undefined ? {} : { invocation }),
-        version: "1.2.3",
-        args,
-        layer: Layer.empty,
-      }),
-    );
-
   it.effect("is readable by a running command", () =>
     Effect.gen(function* () {
-      expect(yield* runTool(["where"], "npx tool")).toBe(0);
-      expect(yield* Testing.stdout).toEqual(["npx tool"]);
-    }),
-  );
-
-  it.effect("defaults to the root command's name", () =>
-    Effect.gen(function* () {
-      expect(yield* runTool(["where"])).toBe(0);
-      expect(yield* Testing.stdout).toEqual(["tool"]);
-    }),
-  );
-
-  it.effect("replaces the root command's name at the start of each help example", () =>
-    Effect.gen(function* () {
-      expect(yield* runTool(["--help"], "npx tool")).toBe(0);
-      const help = (yield* Testing.stdout).join("\n");
-      expect(help).toContain("npx tool where");
-      expect(help).toContain("toolish where");
-      expect(help).not.toContain("npx toolish");
-    }),
-  );
-
-  it.effect("replaces it in help printed for a command line that doesn't parse", () =>
-    Effect.gen(function* () {
-      expect(yield* runTool(["--bogus"], "npx tool")).toBe(1);
-      expect((yield* Testing.stderr).join("\n")).toContain("npx tool where");
+      expect(yield* runCli({ command: tool, args: ["where"], invocation: "npx tool" })).toBe(0);
+      expect(yield* stdoutLines).toEqual(["npx tool"]);
     }),
   );
 });

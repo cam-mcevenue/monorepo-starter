@@ -1,5 +1,5 @@
 import { Flag, GlobalFlag } from "effect/cli";
-import { splitAtEnd } from "./internal/arguments.ts";
+import { splitAtEnd } from "./arguments.ts";
 
 /**
  * The run mode: how one run behaves whatever its command, whether it prints

@@ -1,4 +1,4 @@
-import { Context, Duration, Effect, FileSystem, Layer, Option, Path, PathFilter } from "effect";
+import { Context, Duration, Effect, FileSystem, Layer, Path, PathFilter } from "effect";
 import * as CliKit from "@camocado/clikit/CliKit";
 import { decodeText } from "./Manifest.ts";
 import * as Rename from "./internal/rename.ts";
@@ -312,14 +312,14 @@ export const layerAt = (root: string) => Layer.effect(Repo, make(root));
  * The repo containing the current directory, at CliKit's `Root`: the nearest
  * directory above holding the root marker, so a command works from any
  * directory in the repo. Outside a repo, `Root` falls back to the current
- * directory, which holds no marker.
+ * directory, which holds no marker: repokit is for monorepos only.
  */
 export const layer = Layer.unwrap(
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const start = path.resolve();
-    const root = Option.getOrElse(yield* CliKit.Root, () => start);
+    const root = yield* CliKit.Root;
     const marker = path.join(root, RepoError.ROOT_MARKER);
     if (!(yield* fs.exists(marker).pipe(RepoError.fileSystemFailed("stat", marker)))) {
       return yield* new RepoError.NoRepoRoot({ start });

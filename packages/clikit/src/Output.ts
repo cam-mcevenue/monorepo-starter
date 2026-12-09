@@ -1,5 +1,5 @@
 import { Console, Effect, Schema } from "effect";
-import * as RunMode from "./RunMode.ts";
+import * as RunMode from "./internal/run-mode.ts";
 
 /**
  * How a command prints its Result. A command returns its Result; this prints

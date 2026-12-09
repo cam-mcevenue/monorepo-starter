@@ -47,8 +47,7 @@ export const add = Command.make(
   (options) =>
     Effect.gen(function* () {
       const repo = yield* Repo.Repo;
-      const interaction = yield* Interaction.Interaction;
-      const templateName = yield* Interaction.resolveChoice({
+      const templateName = yield* Interaction.orChoose({
         provided: options.template,
         flag: "--template",
         message: "Which template?",
@@ -58,7 +57,7 @@ export const add = Command.make(
       // Load it now, so an unknown template is refused before the other prompts.
       const template = yield* repo.template(templateName);
       const name = yield* Model.decodePackageName(
-        yield* interaction.orAsk(options.name, Prompt.packageName),
+        yield* Interaction.orAsk(options.name, Prompt.packageName),
       );
       const { visibility } = options;
       const scope =

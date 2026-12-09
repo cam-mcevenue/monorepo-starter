@@ -1,6 +1,6 @@
 import { NodeServices } from "@effect/platform-node";
 import { describe, expect, layer } from "@effect/vitest";
-import { Effect, FileSystem, Layer, Option, Path, Ref } from "effect";
+import { Effect, FileSystem, Layer, Path, Ref } from "effect";
 import * as CliKit from "@camocado/clikit/CliKit";
 import * as RepoError from "@camocado/repokit/RepoError";
 import type { JsonObject } from "@camocado/repokit/Manifest";
@@ -130,7 +130,7 @@ layer(NodeServices.layer)("Repo", (it) => {
     const loadedAt = Effect.fnUntraced(function* (root: string) {
       const repo = Repo.layer.pipe(
         Layer.provide(fakeToolchain({ memberDirs: [], observed: yield* makeObserved })),
-        Layer.provide(Layer.succeed(CliKit.Root, Option.some(root))),
+        Layer.provide(Layer.succeed(CliKit.Root, root)),
       );
       return yield* Effect.map(Repo.Repo, ({ root }) => root).pipe(Effect.provide(repo));
     });

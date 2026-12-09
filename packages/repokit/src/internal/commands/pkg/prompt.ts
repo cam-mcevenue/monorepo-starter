@@ -1,4 +1,5 @@
 import { Console, Effect, Option } from "effect";
+import { Prompt } from "effect/cli";
 import * as Model from "../../../Model.ts";
 import * as RepoError from "../../../RepoError.ts";
 import * as Repo from "../../../Repo.ts";
@@ -12,10 +13,10 @@ import * as Settings from "../../../Settings.ts";
  */
 
 /** The question for a new package's name, `<name>`. */
-export const packageName: Interaction.Text = {
+export const packageName = {
   message: "Package name?",
   flag: "<name>",
-  validate: (value) =>
+  validate: (value: string) =>
     Model.decodePackageName(value).pipe(
       Effect.mapError(() => `Invalid name — ${RepoError.nameHint}`),
     ),
@@ -44,11 +45,12 @@ export const resolvePublicScope = Effect.fnUntraced(function* (provided: Option.
     return undefined;
   }
   const interaction = yield* Interaction.Interaction;
-  const answer = yield* interaction.text({
-    message: "Public scope?",
-    flag: "--public-scope",
-    validate: (value) => Model.decodeScope(value).pipe(Effect.mapError((error) => error.message)),
-    intro: explainScope,
-  });
+  const answer = yield* interaction.ask(
+    Prompt.String({
+      message: "Public scope?",
+      validate: (value) => Model.decodeScope(value).pipe(Effect.mapError((error) => error.message)),
+    }),
+    { flag: "--public-scope", intro: explainScope },
+  );
   return yield* Model.decodeScope(answer);
 });

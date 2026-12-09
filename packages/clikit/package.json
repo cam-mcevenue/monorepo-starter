@@ -43,13 +43,7 @@
     "effect": "catalog:effect"
   },
   "peerDependencies": {
-    "@effect/platform-node": "^4.2.1",
     "effect": "^4.2.1"
-  },
-  "peerDependenciesMeta": {
-    "@effect/platform-node": {
-      "optional": true
-    }
   },
   "engines": {
     "node": ">=26"

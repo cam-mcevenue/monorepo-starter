@@ -3,6 +3,13 @@ import * as CliKit from "@camocado/clikit/CliKit";
 
 /** The arguments and flags the `pkg` commands share, and their examples. */
 
+/**
+ * How this repo starts repokit: the `rk` task, then the root command. Every
+ * command repokit suggests starts with it, its help examples included, so
+ * each runs as printed.
+ */
+export const INVOCATION = "vpr rk";
+
 export const nameArgument = Argument.String("name").pipe(
   Argument.withDescription("Package name, without the scope (prompts when omitted)"),
   Argument.optional,
@@ -30,13 +37,13 @@ export const publicScopeFlag = Flag.String("public-scope").pipe(
   Flag.optional,
 );
 
-/** Examples from the command path; CliKit prints them starting with the invocation. */
+/** Examples from the command path, starting with the invocation in place of the root's name. */
 export const examples = (
   list: ReadonlyArray<{ readonly args: string; readonly description: string }>,
 ) =>
   Command.withExamples(({ commandPath }) =>
     list.map(({ args, description }) => ({
-      command: [...commandPath, args].filter((part) => part !== "").join(" "),
+      command: [INVOCATION, ...commandPath.slice(1), args].filter((part) => part !== "").join(" "),
       description,
     })),
   );
