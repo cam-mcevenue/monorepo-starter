@@ -15,6 +15,9 @@
   ],
   "type": "module",
   "sideEffects": false,
+  "imports": {
+    "#src/*": "./src/*.ts"
+  },
   "exports": {
     "./package.json": "./package.json",
     ".": "./src/index.ts",
@@ -24,6 +27,7 @@
     "./*/index": null
   },
   "publishConfig": {
+    "imports": {},
     "exports": {
       "./package.json": "./package.json",
       ".": "./dist/index.js",

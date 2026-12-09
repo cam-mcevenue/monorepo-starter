@@ -38,4 +38,4 @@ Oxlint warnings do not fail the check. A rule that must block is set to `"error"
 
 Import cycles block: the root config enables the `import` plugin and sets `import/no-cycle` to `"error"`. A repo without it adds both.
 
-Tests reach a package only through its name: an `overrides` entry whose `files` glob matches test files sets `no-restricted-imports` to `"error"` for any relative import into `src/`, so a test can't step around the `exports` map. A repo without it adds it.
+Tests reach a package's modules through its name and `#src/`: an `overrides` entry whose `files` glob matches test files sets `no-restricted-imports` to `"error"` for any relative import into `src/`, so a test can't step around the `exports` map. A second entry, whose glob matches `src/` files, does the same for `#src/`, which a published package doesn't carry. A repo without them adds both.

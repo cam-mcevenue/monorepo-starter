@@ -1,5 +1,6 @@
 /**
- * The release check: this Repo's Public packages installed from their
- * tarballs into a throwaway Repo, and run there. Its suite is in `test/`.
+ * The throwaway Repo the Public packages are installed into.
+ *
+ * @since 1.0.0
  */
 export * as Consumer from "./Consumer.ts";

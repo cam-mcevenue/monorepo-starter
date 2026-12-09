@@ -24,7 +24,8 @@ export default {
   },
   overrides: [
     {
-      // A test reaches a package by its name, so the `exports` map holds for it too.
+      // A test reaches a package's public modules by its name, so the `exports` map holds
+      // for it too, and its own internal modules as `#src/<path>`.
       files: ["**/test/**/*.ts", "**/*.test.ts"],
       rules: {
         "no-restricted-imports": [
@@ -33,7 +34,26 @@ export default {
             patterns: [
               {
                 regex: "^\\.{1,2}/(?:[^/]+/)*src(?:/|$)",
-                message: "Import the package by its name and public modules, not a path into src/.",
+                message:
+                  "Import the package by its name and public modules, or an internal module as #src/<path>, not a relative path into src/.",
+              },
+            ],
+          },
+        ],
+      },
+    },
+    {
+      // `#src/*` is for tests: a public package publishes `imports` empty, so source using
+      // it would break once installed.
+      files: ["**/src/**/*.ts"],
+      rules: {
+        "no-restricted-imports": [
+          "error",
+          {
+            patterns: [
+              {
+                regex: "^#src/",
+                message: "#src/ is for tests only: import a module in src/ by its relative path.",
               },
             ],
           },

@@ -34,7 +34,7 @@ A module that imports from `effect`, or new code going into one → read [[types
 | Schema-derived types | Reach for `Pick`/`Omit`/`Parameters`/`ReturnType`/`Awaited`/`typeof` before declaring a new interface. |
 | No cycles | Modules never import each other in a cycle, inside a package or across packages. The lint enforces it (`references/TOOLCHAIN.md`). |
 | Object args | Pass objects, not positional arguments, so argument order is self-documenting. Skip on hot paths (per-frame render, tokenizers, parsers). |
-| Tests | Read [[tdd]]. A test imports a package by its name and public modules, never its internals or a relative path into `src/` (`references/TSCONFIG.md`). The lint enforces it (`references/TOOLCHAIN.md`). |
+| Tests | Read [[tdd]]. A test imports a package's public modules by its name, and its own internal modules as `#src/<path>`, never by a relative path into `src/` (`references/TSCONFIG.md`). The lint enforces it (`references/TOOLCHAIN.md`). |
 | Structured telemetry | Structured logger diagnostics with enough context to debug from an id. No `console.log` in shipped code. |
 
 ## Verifying

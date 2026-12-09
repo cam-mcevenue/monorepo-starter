@@ -11,6 +11,7 @@ import * as PlanOutput from "./plan-output.ts";
 import { applyPlan } from "./apply.ts";
 import * as Options from "./options.ts";
 
+/** @internal */
 export const AddResult = Schema.Struct({
   ...PlanOutput.PlanOutcome.fields,
   ...Plan.PackageTarget.fields,
@@ -18,6 +19,7 @@ export const AddResult = Schema.Struct({
   /** The template's directory. */
   template: Schema.String,
 });
+/** @internal */
 export interface AddResult extends Schema.Schema.Type<typeof AddResult> {}
 
 const text = (result: AddResult) =>
@@ -25,6 +27,7 @@ const text = (result: AddResult) =>
     `${show.tag("Created", "success")} ${result.visibility} package ${show.style.code(result.packageName)} at ${show.path(result.packagePath)} from the template -> ${show.path(result.template)}`,
   ]);
 
+/** @internal */
 export const add = Command.make(
   "add",
   {

@@ -1,15 +1,17 @@
 import { Effect, Path, Schema } from "effect";
 import * as Plan from "../../../Plan.ts";
 import * as RepoError from "../../../RepoError.ts";
-import * as Snapshot from "../../../Snapshot.ts";
 import * as Repo from "../../../Repo.ts";
 import type * as Change from "../../../Change.ts";
 import * as PlanOutput from "./plan-output.ts";
 import type * as Options from "./options.ts";
+import * as Packages from "../../packages.ts";
 
-/** Carrying out a plan, and reporting it as a result does. */
-
-/** A plan's steps as a result reports them: file contents left out. */
+/**
+ * A plan's steps as a result reports them: file contents left out.
+ *
+ * @internal
+ */
 export const changesOf = (steps: ReadonlyArray<Plan.Step>): ReadonlyArray<Change.Change> =>
   steps.map((step) =>
     Plan.Step.$match(step, {
@@ -22,6 +24,8 @@ export const changesOf = (steps: ReadonlyArray<Plan.Step>): ReadonlyArray<Change
 /**
  * Apply the plan and relink, or under `--dry-run` only report it. Under
  * `--no-install`, says on stderr what is left to do.
+ *
+ * @internal
  */
 export const applyPlan = Effect.fnUntraced(function* (
   plan: Plan.Plan,
@@ -45,6 +49,8 @@ export const applyPlan = Effect.fnUntraced(function* (
  * On a `PackageNotFound` for a directory in `packages/`, fail again listing
  * the packages the command could act on. Matched with `catchIf`: `catchTag`
  * can't narrow the caller's error type, which this leaves open.
+ *
+ * @internal
  */
 export const listingAvailable =
   (choices: Effect.Effect<ReadonlyArray<string>, Repo.LoadError>) =>
@@ -54,7 +60,7 @@ export const listingAvailable =
         Effect.gen(function* () {
           const path = yield* Path.Path;
           const repo = yield* Repo.Repo;
-          if (path.dirname(error.dir) !== path.join(repo.root, Snapshot.PACKAGES_DIR)) {
+          if (path.dirname(error.dir) !== path.join(repo.root, Packages.PACKAGES_DIR)) {
             return yield* error;
           }
           const available = yield* choices;

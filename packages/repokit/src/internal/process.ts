@@ -1,24 +1,19 @@
 import { Effect, Stdio, Stream, type PlatformError } from "effect";
 import { type ChildProcess, ChildProcessSpawner } from "effect/process";
-import * as RepoError from "./RepoError.ts";
+import * as RepoError from "../RepoError.ts";
 
 /**
- * Running a child process, such as `pnpm` or `vp`: to completion, for its
- * output, or with its output shown on stderr as it runs, since stdout carries
- * the command's result. Failures are repokit's: `ProcessNotStarted` when it
- * can't run or be read, `ProcessExited` when it exits non-zero.
+ * A process to run, and how its failures name it.
+ *
+ * @internal
  */
-
-/** A process to run, and how its failures name it, such as `vp fmt`. */
 export interface Run {
+  /** The process to run. */
   readonly command: ChildProcess.Command;
+  /** How failures name it, such as `vp fmt`. */
   readonly label: string;
 }
 
-/** A process that couldn't run, or exited non-zero. */
-export type Failed = RepoError.ProcessNotStarted | RepoError.ProcessExited;
-
-/** Wait for a process's exit code, failing when it can't run or exits non-zero. */
 const completed = Effect.fnUntraced(function* <R>(
   exitCode: Effect.Effect<number, PlatformError.PlatformError, R>,
   label: string,
@@ -31,13 +26,25 @@ const completed = Effect.fnUntraced(function* <R>(
   }
 });
 
-/** Run to completion, failing on a non-zero exit. */
+/**
+ * Runs a process to completion, failing on a non-zero exit.
+ *
+ * @internal
+ */
 export const run = Effect.fn("Process.run")(function* ({ command, label }: Run) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   yield* completed(spawner.exitCode(command), label);
 });
 
-/** Its stdout, as a string. */
+/**
+ * Runs a process and returns its stdout, as a string.
+ *
+ * **When to use**
+ *
+ * Use for a process whose output the command reads, such as `pnpm ls --json`.
+ *
+ * @internal
+ */
 export const output = Effect.fn("Process.output")(function* ({ command, label }: Run) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   return yield* spawner
@@ -46,8 +53,18 @@ export const output = Effect.fn("Process.output")(function* ({ command, label }:
 });
 
 /**
- * Run to completion with its stdout copied to stderr as it runs. `command`
- * pipes its stdout, which this reads, and sets its own stderr.
+ * Runs a process to completion with its stdout copied to stderr as it runs.
+ *
+ * **When to use**
+ *
+ * Use for a long process whose progress a person should see, such as an
+ * install, without it reaching stdout, which carries only the Result.
+ *
+ * **Gotchas**
+ *
+ * `command` must pipe its stdout, which this reads, and set its own stderr.
+ *
+ * @internal
  */
 export const runToStderr = Effect.fn("Process.runToStderr")(function* ({ command, label }: Run) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;

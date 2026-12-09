@@ -1,6 +1,3 @@
-import { Flag, GlobalFlag } from "effect/cli";
-import { splitAtEnd } from "./arguments.ts";
-
 /**
  * The run mode: how one run behaves whatever its command, whether it prints
  * JSON (`--json`) and whether it may prompt (`--no-input`). This module owns
@@ -9,11 +6,17 @@ import { splitAtEnd } from "./arguments.ts";
  * the raw arguments, which settles whether to prompt before any command runs,
  * since Effect hands parsed flags only to the command it runs.
  */
+import { Flag, GlobalFlag } from "effect/cli";
+import { splitAtEnd } from "./arguments.ts";
 
 const JSON_FLAG = "json";
 const NO_INPUT_FLAG = "no-input";
 
-/** `--json`: print the Result as one JSON value on stdout; a failure is still text on stderr. */
+/**
+ * `--json`: print the Result as one JSON value on stdout; a failure is still text on stderr.
+ *
+ * @internal
+ */
 export const Json = GlobalFlag.Setting(JSON_FLAG)({
   flag: Flag.Boolean(JSON_FLAG).pipe(
     Flag.withDescription(
@@ -27,6 +30,8 @@ export const Json = GlobalFlag.Setting(JSON_FLAG)({
  * `--no-input`: never prompt; a question fails with `MissingInput` naming the
  * flag to pass. The one flag that decides prompting, whatever the output
  * (`--json` only chooses the format).
+ *
+ * @internal
  */
 export const NoInput = GlobalFlag.Setting(NO_INPUT_FLAG)({
   flag: Flag.Boolean(NO_INPUT_FLAG).pipe(
@@ -35,7 +40,11 @@ export const NoInput = GlobalFlag.Setting(NO_INPUT_FLAG)({
   ),
 });
 
-/** Both flags, for `Command.withGlobalFlags`. */
+/**
+ * Both flags, for `Command.withGlobalFlags`.
+ *
+ * @internal
+ */
 export const settings = [Json, NoInput] as const;
 
 /** The values Effect's boolean flags read as true, as in `--json=yes`. */
@@ -56,6 +65,8 @@ const isGiven = (options: { readonly args: ReadonlyArray<string>; readonly name:
  * command line is parsed: whether anyone may be asked is settled before any
  * command runs. `--json` needs no early read: only a Result is printed as
  * JSON, and Effect hands the flag to the command that prints it.
+ *
+ * @internal
  */
 export const noInput = (args: ReadonlyArray<string>): boolean =>
   isGiven({ args, name: NO_INPUT_FLAG });

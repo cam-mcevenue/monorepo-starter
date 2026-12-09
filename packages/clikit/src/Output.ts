@@ -1,27 +1,65 @@
+/**
+ * How a command prints its Result.
+ *
+ * A command returns its Result, and this prints it once, at the edge: under
+ * `--json` as one JSON value, the Result itself, and otherwise as the
+ * command's text. Both go to stdout, which carries only the Result. A command
+ * prints advice, such as what to run next, on stderr itself with
+ * `Console.error`.
+ *
+ * Failures pass on untouched, for Effect to print. A failure is never a
+ * Result, so under `--json` it goes to stderr as text like any other.
+ *
+ * @since 1.0.0
+ */
 import { Console, Effect, Schema } from "effect";
 import * as RunMode from "./internal/run-mode.ts";
 
 /**
- * How a command prints its Result. A command returns its Result; this prints
- * it, once, at the edge: under `--json` as one JSON value, the Result itself,
- * and otherwise as the command's text. Both go to stdout, which carries only
- * the Result: a command prints advice, such as what to run next, on stderr
- * itself with `Console.error`. Failures pass on untouched, for Effect to
- * print: a failure is never a Result, so under `--json` it goes to stderr as
- * text like any other.
- */
-
-/**
- * How text mode shows a command's Result: its lines for stdout. An effect, so
- * it can read `Style` and whatever else the command provides.
+ * How text mode shows a command's Result: its lines for stdout.
+ *
+ * **Details**
+ *
+ * It returns an effect, so it can read `Style` and whatever else the command
+ * provides.
+ *
+ * @category models
+ * @since 1.0.0
  */
 export type Text<A, R = never> = (result: A) => Effect.Effect<ReadonlyArray<string>, never, R>;
 
 /**
- * Run a command's handler and print what it returns: under `--json` the
- * Result alone, encoded with `result`, and otherwise its `text`. Its failures
- * pass on untouched, so the command's type keeps their tags, and Effect
- * prints them.
+ * Runs a command's handler and prints what it returns.
+ *
+ * **When to use**
+ *
+ * Pipe every command handler that has a Result through it, so `--json` works
+ * the same on every command.
+ *
+ * **Details**
+ *
+ * Under `--json` it prints the Result alone, encoded with `result`, and
+ * otherwise the lines `text` returns. The handler's failures pass on
+ * untouched, so the command's type keeps their tags, and Effect prints them.
+ *
+ * **Example** (A command with a Result)
+ *
+ * ```ts
+ * import { Effect, Schema } from "effect"
+ * import * as Output from "@camocado/clikit/Output"
+ *
+ * const Greeting = Schema.Struct({ name: Schema.String })
+ *
+ * const handler = Effect.succeed({ name: "widget" }).pipe(
+ *   Output.command({
+ *     result: Greeting,
+ *     text: (greeting) => Effect.succeed([`Hello, ${greeting.name}`])
+ *   })
+ * )
+ * ```
+ *
+ * @category combinators
+ * @since 1.0.0
  */
 export const command =
   <S extends Schema.Top, RT = never>(options: {

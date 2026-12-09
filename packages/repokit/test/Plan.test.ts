@@ -284,6 +284,40 @@ describe("Plan.sync", () => {
     expect(writes(snap).map((e) => e.path)).not.toContain("packages/foo/tsconfig.build.json");
   });
 
+  it("gives every package with exports the #src/* import its tests use", () => {
+    const exports = { ".": "./src/index.ts" };
+    const snap = snapshot(
+      publicPackage("packages/pub", { exports }),
+      privatePackage("packages/priv", { exports }),
+      privatePackage("packages/docs"),
+    );
+    expect(editedManifest(snap, "packages/pub").imports).toEqual({ "#src/*": "./src/*.ts" });
+    expect(editedManifest(snap, "packages/priv").imports).toEqual({ "#src/*": "./src/*.ts" });
+    expect(editedManifest(snap, "packages/docs")).toBeUndefined();
+    expect(findingsOf(snap)).toContainEqual({
+      path: "packages/priv/package.json",
+      problem: "package.json is out of sync",
+      fixable: true,
+    });
+  });
+
+  it("keeps a package's other imports, and the key order it has", () => {
+    const imports = { "#fixtures/*": "./test/fixtures/*.ts" };
+    const snap = snapshot(privatePackage("packages/a", { exports: {}, imports }));
+    const edited = editedManifest(snap, "packages/a");
+    expect(edited.imports).toEqual({ ...imports, "#src/*": "./src/*.ts" });
+    expect(Object.keys(edited)).toEqual(["name", "private", "exports", "imports"]);
+  });
+
+  it("adds #src/* once a public package gains exports, so a second sync has nothing to do", () => {
+    const first = editedManifest(snapshot(publicPackage("packages/foo")), "packages/foo");
+    expect(first.imports).toEqual({ "#src/*": "./src/*.ts" });
+    expect(run(Plan.sync(snapshot(publicPackage("packages/foo", first))))).toEqual({
+      steps: [],
+      findings: [],
+    });
+  });
+
   it("flags build leftovers on a private package without touching it", () => {
     const snap = snapshot(
       privatePackage("packages/old", { publishConfig: { access: "public" } }, buildConfigFragment),

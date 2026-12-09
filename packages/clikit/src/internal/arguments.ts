@@ -1,14 +1,17 @@
-import { Option } from "effect";
-import { type Command, CommandSpec } from "effect/cli";
-
 /**
  * The raw arguments read against the command tree the way Effect's parser
  * reads them, which a handler can't ask it: which command they choose, where
  * its path's words are, and which flags and how many positional arguments
  * they give it.
  */
+import { Option } from "effect";
+import { type Command, CommandSpec } from "effect/cli";
 
-/** The arguments before a bare `--`, and the rest from it on, which are all positional. */
+/**
+ * The arguments before a bare `--`, and the rest from it on, which are all positional.
+ *
+ * @internal
+ */
 export const splitAtEnd = (
   args: ReadonlyArray<string>,
 ): { readonly before: ReadonlyArray<string>; readonly after: ReadonlyArray<string> } => {
@@ -18,7 +21,11 @@ export const splitAtEnd = (
     : { before: args.slice(0, end), after: args.slice(end) };
 };
 
-/** What the raw arguments gave the command they chose. */
+/**
+ * What the raw arguments gave the command they chose.
+ *
+ * @internal
+ */
 export interface Reading {
   /** The command path, root name first, as Effect's parser chooses it. */
   readonly commandPath: ReadonlyArray<string>;
@@ -32,7 +39,11 @@ export interface Reading {
   readonly spec: CommandSpec.Spec;
 }
 
-/** Effect's built-in global flags a CLI offers, as `CliConfig` sets them. */
+/**
+ * Effect's built-in global flags a CLI offers, as `CliConfig` sets them.
+ *
+ * @internal
+ */
 export type BuiltIns = NonNullable<CommandSpec.ResolveOptions["builtIns"]>;
 
 /**
@@ -57,7 +68,6 @@ const takesNext = (flag: CommandSpec.Flag, next: string | undefined) => {
   return flag.type._tag === "Boolean" ? BOOLEAN_LITERALS.has(next) : true;
 };
 
-/** The flags an option token names, and whether it carries its value inline. */
 const optionToken = (arg: string, flags: ReadonlyArray<CommandSpec.Flag>) => {
   const equals = arg.indexOf("=");
   const body = equals === -1 ? arg : arg.slice(0, equals);
@@ -79,6 +89,8 @@ const optionToken = (arg: string, flags: ReadonlyArray<CommandSpec.Flag>) => {
  * a subcommand when it names one, a flag that takes a value consumes the next
  * one, and everything after a bare `--` is positional. `None` when the path
  * read doesn't resolve to a command.
+ *
+ * @internal
  */
 export const read = (options: {
   readonly root: Command.Command.Any;

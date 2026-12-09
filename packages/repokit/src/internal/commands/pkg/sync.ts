@@ -1,59 +1,29 @@
 import { Effect, Schema } from "effect";
-import { CliError, Command, Flag } from "effect/cli";
+import { Command, Flag } from "effect/cli";
 import * as CliKit from "@camocado/clikit/CliKit";
-import * as Change from "../../../Change.ts";
 import * as Repo from "../../../Repo.ts";
+import * as RepoError from "../../../RepoError.ts";
 import * as Output from "@camocado/clikit/Output";
 import * as PlanOutput from "./plan-output.ts";
 import { changesOf } from "./apply.ts";
 import * as Options from "./options.ts";
 
 /**
- * `pkg sync` found problems it can't repair, or under `--check` any problem.
- * Its message is enough to fix the Repo: what sync wrote, then every problem
- * left with what to do about it.
+ * `dryRun` is `--check`. Sync never relinks, so it carries no `installed`.
+ *
+ * @internal
  */
-export class OutOfSync extends Schema.TaggedError<OutOfSync, { readonly brand: unique symbol }>()(
-  "OutOfSync",
-  {
-    findings: Schema.Array(Change.Finding),
-    /** The files sync wrote before finding problems; empty under `--check`, which writes nothing. */
-    written: Schema.Array(Schema.String),
-    /** The command that repairs the fixable findings, starting with the invocation. */
-    repairCommand: Schema.String,
-  },
-) {
-  /** `Wrote <file>`, then `[file]: problem`, the ones sync can repair first, each pointing at the command that does. */
-  override get message() {
-    const line = (finding: Change.Finding) => `[${finding.path}]: ${finding.problem}`;
-    const fixable = this.findings
-      .filter((finding) => finding.fixable)
-      .map((finding) => `${line(finding)} (run ${this.repairCommand})`);
-    const byHand = this.findings.filter((finding) => !finding.fixable).map(line);
-    const count = this.findings.length;
-    return [
-      ...this.written.map((path) => `Wrote ${path}`),
-      ...fixable,
-      ...byHand,
-      `pkg sync: ${count} problem${count === 1 ? "" : "s"} found`,
-    ].join("\n  ");
-  }
-
-  override get [CliError.userMessage]() {
-    return this.message;
-  }
-}
-
-/** `dryRun` is `--check`. Sync never relinks, so it carries no `installed`. */
 export const SyncResult = Schema.Struct({
   dryRun: PlanOutput.PlanOutcome.fields.dryRun,
   changes: PlanOutput.PlanOutcome.fields.changes,
 });
+/** @internal */
 export interface SyncResult extends Schema.Schema.Type<typeof SyncResult> {}
 
 const text = (result: SyncResult) =>
   Effect.map(PlanOutput.show, (show) => PlanOutput.wroteLines(show, result.changes));
 
+/** @internal */
 export const sync = Command.make(
   "sync",
   {
@@ -73,7 +43,7 @@ export const sync = Command.make(
         yield* repo.apply(plan);
       }
       if (findings.length > 0) {
-        return yield* new OutOfSync({
+        return yield* new RepoError.OutOfSync({
           findings,
           written: changes.flatMap((change) => (change._tag === "Write" ? [change.path] : [])),
           repairCommand: `${yield* CliKit.Invocation} pkg sync`,

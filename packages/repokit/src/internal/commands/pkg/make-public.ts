@@ -9,6 +9,7 @@ import * as PlanOutput from "./plan-output.ts";
 import * as Apply from "./apply.ts";
 import * as Options from "./options.ts";
 
+/** @internal */
 export const MakePublicResult = Schema.Union([
   Schema.TaggedStruct("MadePublic", {
     ...PlanOutput.PlanOutcome.fields,
@@ -18,6 +19,7 @@ export const MakePublicResult = Schema.Union([
   /** Where a retry lands after a success: the planner refused, but nothing is left to do. */
   Schema.TaggedStruct("AlreadyPublic", { path: Schema.String }),
 ]).pipe(Schema.toTaggedUnion("_tag"));
+/** @internal */
 export type MakePublicResult = typeof MakePublicResult.Type;
 
 const text = MakePublicResult.match({
@@ -31,6 +33,7 @@ const text = MakePublicResult.match({
     ]),
 });
 
+/** @internal */
 export const makePublic = Command.make(
   "make-public",
   {

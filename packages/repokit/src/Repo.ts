@@ -1,35 +1,52 @@
+/**
+ * The Repo the CLI is working in.
+ *
+ * Every operation is a plan first: the `plan*` methods read the Repo and return
+ * what they would do, refusing before anything is written, and `apply` carries
+ * a plan out. Commands decide in between whether to confirm, print the plan
+ * instead, or install after.
+ *
+ * @since 1.0.0
+ */
 import { Context, Duration, Effect, FileSystem, Layer, Path, PathFilter } from "effect";
 import * as CliKit from "@camocado/clikit/CliKit";
 import { decodeText } from "./Manifest.ts";
 import * as Rename from "./internal/rename.ts";
-import { BUILD_CONFIG } from "./TsConfig.ts";
+import { BUILD_CONFIG } from "./internal/build-config.ts";
 import type * as Model from "./Model.ts";
 import * as RepoError from "./RepoError.ts";
 import * as Plan from "./Plan.ts";
 import * as Snapshot from "./Snapshot.ts";
-import type * as Process from "./Process.ts";
 import * as Toolchain from "./Toolchain.ts";
 import * as Settings from "./Settings.ts";
+import { fileSystemFailed } from "./internal/file-system.ts";
+import * as Packages from "./internal/packages.ts";
+import * as SettingsBlock from "./internal/settings-block.ts";
 
 /**
- * The repo the CLI is working in. Every operation is a plan first: the
- * `plan*` methods read the repo and return what they would do, refusing
- * before anything is written, and `apply` carries a plan out. Commands decide
- * in between whether to confirm, print the plan instead, or install after.
+ * Failures reading the Repo from disk.
+ *
+ * @category errors
+ * @since 1.0.0
  */
-
-/** Failures reading the repo from disk. */
 export type LoadError =
   | RepoError.FileSystemFailed
   | RepoError.InvalidManifest
   | RepoError.ProcessNotStarted
   | RepoError.UnexpectedOutput;
 
+/**
+ * The shape of the `Repo` service.
+ *
+ * @category models
+ * @since 1.0.0
+ */
 export interface Service {
   /** Absolute path of the repo root, with symlinks resolved. */
   readonly root: string;
   /** Template names `pkg add` offers. */
   readonly templates: Effect.Effect<ReadonlyArray<string>, RepoError.FileSystemFailed>;
+  /** The template `pkg add` copies for `name`, read from disk. */
   readonly template: (
     name: string,
   ) => Effect.Effect<Snapshot.Template, RepoError.UnknownTemplate | RepoError.FileSystemFailed>;
@@ -39,16 +56,20 @@ export interface Service {
   readonly privatePackages: Effect.Effect<ReadonlyArray<string>, LoadError>;
   /** `packages/<name>` members `pkg rm` may delete. */
   readonly removablePackages: Effect.Effect<ReadonlyArray<string>, LoadError>;
+  /** `Plan.sync` over the Repo as it is now. */
   readonly planSync: Effect.Effect<Plan.Plan, LoadError>;
+  /** `Plan.create` over the Repo as it is now, refusing a directory already on disk. */
   readonly planCreate: (
     input: Omit<Plan.CreateInput, "snapshot">,
   ) => Effect.Effect<Plan.CreatePlan, LoadError | Effect.Error<ReturnType<typeof Plan.create>>>;
+  /** `Plan.makePublic` over the Repo and its source files as they are now. */
   readonly planMakePublic: (
     input: Omit<Plan.MakePublicInput, "snapshot" | "sources">,
   ) => Effect.Effect<
     Plan.MakePublicPlan,
     LoadError | Effect.Error<ReturnType<typeof Plan.makePublic>>
   >;
+  /** `Plan.remove` over the Repo as it is now. */
   readonly planRemove: (
     name: Model.PackageName,
   ) => Effect.Effect<Plan.RemovePlan, LoadError | Effect.Error<ReturnType<typeof Plan.remove>>>;
@@ -59,24 +80,53 @@ export interface Service {
    */
   readonly apply: (
     plan: Plan.Plan,
-  ) => Effect.Effect<ReadonlyArray<string>, RepoError.FileSystemFailed | Process.Failed>;
+  ) => Effect.Effect<ReadonlyArray<string>, RepoError.FileSystemFailed | RepoError.ProcessFailed>;
   /** Relink the repo's packages after members were added, renamed or removed. */
-  readonly install: Effect.Effect<void, Process.Failed>;
+  readonly install: Effect.Effect<void, RepoError.ProcessFailed>;
 }
 
+/**
+ * The Repo the CLI is working in.
+ *
+ * **Example** (Adding a package)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import * as Model from "@camocado/repokit/Model"
+ * import * as Repo from "@camocado/repokit/Repo"
+ *
+ * const add = Effect.gen(function* () {
+ *   const repo = yield* Repo.Repo
+ *   const template = yield* repo.template("pkg-effect")
+ *   const name = yield* Model.decodePackageName("widget")
+ *   const plan = yield* repo.planCreate({ template, name, visibility: "private" })
+ *   yield* repo.apply(plan)
+ *   yield* repo.install
+ * })
+ * ```
+ *
+ * @category services
+ * @since 1.0.0
+ */
 export class Repo extends Context.Service<Repo, Service>()("@camocado/repokit/Repo") {}
 
 /**
- * Build the repo service for `given`, which must already be the repo
- * root. Every path inside is absolute under its real path: pnpm ls reports real
- * paths, and on macOS /tmp is a symlink to /private/tmp, so a root reached
+ * Builds the `Repo` service for `given`, which must already be the Repo root.
+ *
+ * **Details**
+ *
+ * Every path inside is absolute under the root's real path. pnpm reports real
+ * paths, and on macOS `/tmp` is a symlink to `/private/tmp`, so a root reached
  * through a symlink is resolved once, here.
+ *
+ * @category constructors
+ * @since 1.0.0
  */
 export const make = Effect.fnUntraced(function* (given: string) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const toolchain = yield* Toolchain.Toolchain;
-  const root = yield* fs.realPath(given).pipe(RepoError.fileSystemFailed("resolve", given));
+  const root = yield* fs.realPath(given).pipe(fileSystemFailed("resolve", given));
 
   /** Planners take the same platform path service the disk work uses. */
   const withPath = Effect.provideService(Path.Path, path);
@@ -86,21 +136,20 @@ export const make = Effect.fnUntraced(function* (given: string) {
   const templatesDir = path.resolve(import.meta.dirname, "../templates");
 
   const readManifest = Effect.fnUntraced(function* (file: string) {
-    const text = yield* fs.readFileString(file).pipe(RepoError.fileSystemFailed("read", file));
+    const text = yield* fs.readFileString(file).pipe(fileSystemFailed("read", file));
     return yield* decodeText(text, file);
   });
 
   const readIfExists = Effect.fnUntraced(function* (file: string) {
-    return (yield* fs.exists(file).pipe(RepoError.fileSystemFailed("stat", file)))
-      ? yield* fs.readFileString(file).pipe(RepoError.fileSystemFailed("read", file))
+    return (yield* fs.exists(file).pipe(fileSystemFailed("stat", file)))
+      ? yield* fs.readFileString(file).pipe(fileSystemFailed("read", file))
       : undefined;
   });
 
-  /** Every member's manifest and build config, plus the fragments. */
   const readSnapshot = Effect.fn("Repo.readSnapshot")(function* () {
     const templates = yield* fs
       .realPath(templatesDir)
-      .pipe(RepoError.fileSystemFailed("resolve", templatesDir));
+      .pipe(fileSystemFailed("resolve", templatesDir));
 
     const members: Array<Snapshot.Member> = [];
     for (const dir of yield* toolchain.listMembers(root)) {
@@ -124,7 +173,7 @@ export const make = Effect.fnUntraced(function* (given: string) {
       fragments: {
         buildConfig: yield* fs
           .readFileString(buildConfigFragment)
-          .pipe(RepoError.fileSystemFailed("read", buildConfigFragment)),
+          .pipe(fileSystemFailed("read", buildConfigFragment)),
         manifest: (yield* readManifest(path.join(fragmentsDir, "package.public.json"))).json,
       },
     };
@@ -154,14 +203,11 @@ export const make = Effect.fnUntraced(function* (given: string) {
         ),
         { root: dir },
       )
-      .pipe(RepoError.fileSystemFailed("read", dir));
+      .pipe(fileSystemFailed("read", dir));
     const files = new Map<string, string>();
     for (const file of matching) {
       const full = path.join(dir, file);
-      files.set(
-        file,
-        yield* fs.readFileString(full).pipe(RepoError.fileSystemFailed("read", full)),
-      );
+      files.set(file, yield* fs.readFileString(full).pipe(fileSystemFailed("read", full)));
     }
     return files;
   });
@@ -196,11 +242,11 @@ export const make = Effect.fnUntraced(function* (given: string) {
   const templates = Effect.gen(function* () {
     const entries = yield* fs
       .readDirectory(templatesDir)
-      .pipe(RepoError.fileSystemFailed("read", templatesDir));
+      .pipe(fileSystemFailed("read", templatesDir));
     const found: Array<string> = [];
     for (const entry of [...entries].sort()) {
       const manifest = path.join(templatesDir, entry, "package.json");
-      if (yield* fs.exists(manifest).pipe(RepoError.fileSystemFailed("stat", manifest))) {
+      if (yield* fs.exists(manifest).pipe(fileSystemFailed("stat", manifest))) {
         found.push(entry);
       }
     }
@@ -223,7 +269,7 @@ export const make = Effect.fnUntraced(function* (given: string) {
         ),
         { root: dir },
       )
-      .pipe(RepoError.fileSystemFailed("read", dir));
+      .pipe(fileSystemFailed("read", dir));
     return { name, dir, files, pruned } satisfies Snapshot.Template;
   });
 
@@ -231,8 +277,8 @@ export const make = Effect.fnUntraced(function* (given: string) {
     input: Omit<Plan.CreateInput, "snapshot">,
   ) {
     // A directory that is not a package in the repo still blocks the copy.
-    const target = path.join(root, Snapshot.PACKAGES_DIR, input.name);
-    if (yield* fs.exists(target).pipe(RepoError.fileSystemFailed("stat", target))) {
+    const target = path.join(root, Packages.PACKAGES_DIR, input.name);
+    if (yield* fs.exists(target).pipe(fileSystemFailed("stat", target))) {
       return yield* new RepoError.AlreadyExists({ dir: target });
     }
     return yield* Plan.create({ ...input, snapshot: yield* load }).pipe(withPath);
@@ -258,16 +304,14 @@ export const make = Effect.fnUntraced(function* (given: string) {
       Plan.Step.$match({
         Copy: ({ from, to }) => {
           copied.push(to);
-          return fs.copy(from, to).pipe(RepoError.fileSystemFailed("copy", from));
+          return fs.copy(from, to).pipe(fileSystemFailed("copy", from));
         },
         Remove: (step) =>
           fs
             .remove(step.path, { recursive: true, force: true })
-            .pipe(RepoError.fileSystemFailed("remove", step.path)),
+            .pipe(fileSystemFailed("remove", step.path)),
         Write: (step) =>
-          fs
-            .writeFileString(step.path, step.contents)
-            .pipe(RepoError.fileSystemFailed("write", step.path)),
+          fs.writeFileString(step.path, step.contents).pipe(fileSystemFailed("write", step.path)),
       }),
       { discard: true },
     );
@@ -292,10 +336,10 @@ export const make = Effect.fnUntraced(function* (given: string) {
     templates,
     template,
     publicScope: Effect.map(load, (snapshot) =>
-      Settings.publicScope(Snapshot.settingsOf(snapshot)),
+      SettingsBlock.publicScope(Packages.settingsOf(snapshot)),
     ),
-    privatePackages: load.pipe(Effect.flatMap(Snapshot.privatePackages), withPath),
-    removablePackages: load.pipe(Effect.flatMap(Snapshot.removablePackages), withPath),
+    privatePackages: load.pipe(Effect.flatMap(Packages.privatePackages), withPath),
+    removablePackages: load.pipe(Effect.flatMap(Packages.removablePackages), withPath),
     planSync: load.pipe(Effect.flatMap(Plan.sync), withPath),
     planCreate: planCreateIn,
     planMakePublic: planMakePublicIn,
@@ -305,21 +349,44 @@ export const make = Effect.fnUntraced(function* (given: string) {
   });
 });
 
-/** The repo rooted at `root`, which must already be its root. */
+/**
+ * The Repo rooted at `root`, which must already be its root.
+ *
+ * **When to use**
+ *
+ * Use in a test, or anywhere the root is already known. A CLI uses `layer`.
+ *
+ * @category layers
+ * @since 1.0.0
+ */
 export const layerAt = (root: string) => Layer.effect(Repo, make(root));
 
 /**
- * The file that marks a repo root, and so what a Repo is: a pnpm workspace,
- * which `pnpm ls` reads its members from. repokit is for monorepos only.
- * CliKit's `Root` is found from it, and `layer` checks the root holds it.
+ * The file that marks a Repo root, and so what a Repo is: a pnpm workspace,
+ * which `pnpm ls` reads its members from.
+ *
+ * **Details**
+ *
+ * repokit is for monorepos only. CliKit's `Root` is found from it, and `layer`
+ * checks the root holds it.
+ *
+ * @category constants
+ * @since 1.0.0
  */
 export const ROOT_MARKER = "pnpm-workspace.yaml";
 
 /**
- * The repo containing the current directory, at CliKit's `Root`: the nearest
- * directory above holding the root marker, so a command works from any
- * directory in the repo. Outside a repo, `Root` falls back to the current
- * directory, which holds no marker: repokit is for monorepos only.
+ * The Repo containing the current directory, at CliKit's `Root`.
+ *
+ * **Details**
+ *
+ * `Root` is the nearest directory above holding `ROOT_MARKER`, so a command works
+ * from any directory in the Repo. Outside a Repo, `Root` falls back to the
+ * current directory, which holds no marker, so this fails with
+ * `RepoError.NoRepoRoot`.
+ *
+ * @category layers
+ * @since 1.0.0
  */
 export const layer = Layer.unwrap(
   Effect.gen(function* () {
@@ -328,7 +395,7 @@ export const layer = Layer.unwrap(
     const start = path.resolve();
     const root = yield* CliKit.Root;
     const marker = path.join(root, ROOT_MARKER);
-    if (!(yield* fs.exists(marker).pipe(RepoError.fileSystemFailed("stat", marker)))) {
+    if (!(yield* fs.exists(marker).pipe(fileSystemFailed("stat", marker)))) {
       return yield* new RepoError.NoRepoRoot({ marker: ROOT_MARKER, start });
     }
     return layerAt(root);

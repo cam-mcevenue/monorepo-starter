@@ -1,11 +1,26 @@
+/**
+ * repokit's lint rules, as the oxlint plugin `repokit`.
+ *
+ * Both rules keep packages apart: packages reach each other only by name, and
+ * only when declared.
+ *
+ * @since 1.0.0
+ */
 import { definePlugin } from "vite-plus/lint/plugins";
 import type { OxlintConfig } from "vite-plus/lint";
 import * as NoRelativePackageImports from "./NoRelativePackageImports.ts";
 import * as NoUndeclaredWorkspaceImports from "./NoUndeclaredWorkspaceImports.ts";
 
 /**
- * repokit's lint rules, as the oxlint plugin `repokit`. Both keep packages
- * apart: they reach each other only by name, and only when declared.
+ * The `repokit` plugin, with its rules under their names.
+ *
+ * **When to use**
+ *
+ * Use when a lint config loads the plugin itself. Most configs extend
+ * `recommended` instead.
+ *
+ * @category utils
+ * @since 1.0.0
  */
 export default definePlugin({
   meta: { name: "repokit" },
@@ -16,8 +31,20 @@ export default definePlugin({
 });
 
 /**
- * An oxlint config fragment that loads this package as `repokit` and turns
- * every rule on. A Repo's lint config lists it in `extends`.
+ * An oxlint config that loads this package as the `repokit` plugin and turns
+ * every rule on.
+ *
+ * **Example** (A Repo's lint config)
+ *
+ * ```ts
+ * import type { OxlintConfig } from "vite-plus/lint"
+ * import { recommended } from "@camocado/oxlint"
+ *
+ * export default { extends: [recommended] } satisfies OxlintConfig
+ * ```
+ *
+ * @category configuration
+ * @since 1.0.0
  */
 export const recommended = {
   // Without this key, oxlint's extends turns its default plugins back on for a

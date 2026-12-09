@@ -1,4 +1,9 @@
 #!/usr/bin/env node
+/**
+ * The `rk` executable.
+ *
+ * @since 1.0.0
+ */
 import * as NodeModule from "node:module";
 
 /**

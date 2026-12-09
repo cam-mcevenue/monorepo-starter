@@ -10,6 +10,7 @@ import * as PlanOutput from "./plan-output.ts";
 import * as Apply from "./apply.ts";
 import * as Options from "./options.ts";
 
+/** @internal */
 export const RmResult = Schema.Union([
   Schema.TaggedStruct("Removed", {
     ...PlanOutput.PlanOutcome.fields,
@@ -20,6 +21,7 @@ export const RmResult = Schema.Union([
   /** Declined at the confirmation prompt: nothing was deleted. */
   Schema.TaggedStruct("Aborted", Plan.PackageTarget.fields),
 ]).pipe(Schema.toTaggedUnion("_tag"));
+/** @internal */
 export type RmResult = typeof RmResult.Type;
 
 const text = RmResult.match({
@@ -31,12 +33,12 @@ const text = RmResult.match({
     ]),
 });
 
-/** Removing a package here leaves any release on npm as it was. */
 const adviseNpm = PlanOutput.advise(
   (show) =>
     `${show.tag("Note", "caution")} any release already on npm is untouched; deprecate it there if needed`,
 );
 
+/** @internal */
 export const rm = Command.make(
   "rm",
   {

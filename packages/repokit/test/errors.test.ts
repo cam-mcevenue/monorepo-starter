@@ -48,6 +48,13 @@ const samples: Record<string, Error> = {
   }),
   ProcessExited: new RepoError.ProcessExited({ command: "vp install", exitCode: 1 }),
   UnexpectedOutput: new RepoError.UnexpectedOutput({ command: "pnpm ls", output: "?" }),
+  OutOfSync: new RepoError.OutOfSync({
+    findings: [
+      { path: "/repo/packages/x/package.json", problem: "missing exports", fixable: true },
+    ],
+    written: [],
+    repairCommand: "vpr rk pkg sync",
+  }),
 };
 
 describe("repokit's errors", () => {

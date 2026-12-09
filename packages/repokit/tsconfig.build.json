@@ -12,6 +12,9 @@
     "declaration": true,
     "declarationMap": true,
     "sourceMap": true,
+    // Leaves declarations tagged `@internal` out of the emitted `.d.ts`: exported
+    // for the package's own modules, not part of its public types.
+    "stripInternal": true,
     // Inside dist, so deleting the build deletes its incremental cache too.
     "tsBuildInfoFile": "dist/tsconfig.build.tsbuildinfo"
   },

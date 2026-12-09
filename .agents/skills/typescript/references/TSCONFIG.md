@@ -23,11 +23,21 @@ Inside the workspace nothing builds. `erasableSyntaxOnly` and `rewriteRelativeIm
 
 A package published to npm builds, because Node refuses to strip types under `node_modules`.
 
-## Tests import the public surface
+## Tests import public modules by name, internal ones as `#src/<path>`
 
-A test imports a package the way a consumer does, by its name and public modules (`@repo/pkg`, `@repo/pkg/Plan`), so the `exports` map holds for tests too. A relative import into `src/` would step around the map, so the lint blocks it in test files (see [`TOOLCHAIN.md`](./TOOLCHAIN.md)). An internal module is tested through the public module that uses it. One that can't be tested that way is a public module waiting to be promoted (see [`MODULES.md`](./MODULES.md)).
+A test imports a package's public modules the way a consumer does, by its name (`@repo/pkg`, `@repo/pkg/Plan`), so the `exports` map holds for tests too. It imports the package's own internal modules as `#src/<path>`, such as `#src/internal/build-config` or `#src/http/internal/parser`. Test behaviour through public modules first, and internal code directly when it has a contract of its own: a parser, a text splice, path handling.
 
-So tests need no `paths` alias in `tsconfig.json` and no `resolve.alias` in `vite.config.ts`. A repo that still has them for tests: move those tests onto the public surface and delete both aliases in the same change, per [[principle-migrate-callers-then-delete-legacy-apis]].
+`#src/*` comes from each package's `imports` field:
+
+```json
+"imports": { "#src/*": "./src/*.ts" }
+```
+
+A package's `imports` apply only to its own files, so other packages still see only the `exports` map, and `*` spans slashes, so one entry reaches every depth. A published package sets `"imports": {}` in `publishConfig`, so the field never ships. The repo's dev CLI writes both when it has one; see [`PACKAGES.md`](./PACKAGES.md).
+
+Source in `src/` imports its own modules by relative path. `#src/` there would break once the package is installed, since the published field is empty, so the lint blocks it in source files, as it blocks a relative import into `src/` in test files (see [`TOOLCHAIN.md`](./TOOLCHAIN.md)).
+
+So tests need no `paths` alias in `tsconfig.json` and no `resolve.alias` or `resolve.tsconfigPaths` in `vite.config.ts`. An alias to `src/`, which Effect's own repo uses, resolves every import in tests to source, public ones included, so nothing checks the `exports` map. A repo that still has one for tests: move those tests onto package names and `#src/`, and delete the alias in the same change, per [[principle-migrate-callers-then-delete-legacy-apis]].
 
 ## Build configs
 
