@@ -23,6 +23,7 @@ import * as RepoError from "@camocado/repokit/RepoError";
 import * as Settings from "@camocado/repokit/Settings";
 import * as Snapshot from "@camocado/repokit/Snapshot";
 import * as Repo from "@camocado/repokit/Repo";
+import * as Toolchain from "@camocado/repokit/Toolchain";
 
 /**
  * The CLI as `bin.ts` runs it, over a stub repo, so these test its own
@@ -168,8 +169,8 @@ const exitCodeOf = <E>(exit: Exit.Exit<void, E>) => {
 };
 
 /** Run the CLI on `args` over `layer`, started as `bin.ts` starts it. */
-const runIn = <E>(
-  layer: Layer.Layer<Repo.Repo, E>,
+const runIn = <E, RIn extends FileSystem.FileSystem | Path.Path | CliKit.Root = never>(
+  layer: Layer.Layer<Repo.Repo, E, RIn>,
   args: ReadonlyArray<string>,
   machine: Machine = {},
 ) =>
@@ -188,8 +189,11 @@ const stdoutLines = Effect.map(TestConsole.logLines, (lines) => lines.map(String
 const stderrLines = Effect.map(TestConsole.errorLines, (lines) => lines.map(String));
 /** stderr as one string: where a failure's message goes, under `--json` too. */
 const stderr = Effect.map(stderrLines, (lines) => lines.join("\n"));
-/** stdout as the one JSON value `--json` prints. */
-const json = Effect.map(stdoutLines, (lines): unknown => JSON.parse(lines.join("\n")));
+/** stdout as the one JSON value `--json` prints: a test fails unless stdout is exactly one value. */
+const json = Effect.map(stdoutLines, (lines): unknown => {
+  expect(lines).toHaveLength(1);
+  return JSON.parse(lines[0] ?? "");
+});
 
 /** Run the CLI on `args` over the stub repo. */
 const run = (repo: Repo.Service, args: ReadonlyArray<string>, machine: Machine = {}) =>
@@ -709,6 +713,26 @@ describe("a group with no command", () => {
       const { repo } = stub();
       expect(yield* run(repo, args)).toBe(0);
       expect((yield* stdoutLines).join("\n")).toContain(lists);
+    }),
+  );
+
+  it.effect("outside a Repo fails with NoRepoRoot, as every command does", () =>
+    Effect.gen(function* () {
+      const unused = Effect.die("not used by this test");
+      const toolchain = Layer.succeed(
+        Toolchain.Toolchain,
+        Toolchain.Toolchain.of({
+          listMembers: () => unused,
+          format: () => unused,
+          install: () => unused,
+        }),
+      );
+      const repo = Repo.layer.pipe(Layer.provide(toolchain));
+      expect(yield* runIn(repo, ["pkg"], { cwd: "/elsewhere" })).toBe(1);
+      expect(yield* stdoutLines).toEqual([]);
+      expect(yield* stderr).toContain(
+        "ERROR\n  Could not find pnpm-workspace.yaml in /elsewhere or any parent directory",
+      );
     }),
   );
 

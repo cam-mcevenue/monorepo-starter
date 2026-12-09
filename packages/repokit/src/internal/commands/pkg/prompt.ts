@@ -13,10 +13,10 @@ import * as Settings from "../../../Settings.ts";
  */
 
 /** The question for a new package's name, `<name>`. */
-export const packageName = {
+export const packageName: Interaction.Question = {
   message: "Package name?",
   flag: "<name>",
-  validate: (value: string) =>
+  validate: (value) =>
     Model.decodePackageName(value).pipe(
       Effect.mapError(() => `Invalid name — ${RepoError.nameHint}`),
     ),

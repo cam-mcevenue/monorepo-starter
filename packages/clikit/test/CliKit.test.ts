@@ -321,8 +321,11 @@ const stdoutLines = Effect.map(TestConsole.logLines, (lines) => lines.map(String
 const stdout = Effect.map(stdoutLines, (lines) => lines.join("\n"));
 /** stderr as one string. */
 const stderr = Effect.map(TestConsole.errorLines, (lines) => lines.map(String).join("\n"));
-/** stdout as the one JSON value `--json` prints. */
-const json = Effect.map(stdout, (text): unknown => JSON.parse(text));
+/** stdout as the one JSON value `--json` prints: a test fails unless stdout is exactly one value. */
+const json = Effect.map(stdoutLines, (lines): unknown => {
+  expect(lines).toHaveLength(1);
+  return JSON.parse(lines[0] ?? "");
+});
 
 describe("a result", () => {
   it.effect("prints as text on stdout, exiting 0", () =>

@@ -7,7 +7,7 @@ import { rk } from "../index.ts";
 import * as Toolchain from "../Toolchain.ts";
 import * as Repo from "../Repo.ts";
 import * as RepoError from "../RepoError.ts";
-import { INVOCATION } from "./commands/pkg/options.ts";
+import { INVOCATION } from "./invocation.ts";
 
 /**
  * The CLI as the `bin` runs it: over the real toolchain and Node. Loaded by

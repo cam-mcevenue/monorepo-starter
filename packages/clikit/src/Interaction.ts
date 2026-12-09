@@ -103,18 +103,21 @@ export const layer = (options: {
     }),
   );
 
-/** A text parameter's value when it was given, and otherwise its answer to a question. */
-export const orAsk = Effect.fnUntraced(function* <R = never>(
+/** A question for a text parameter, as `orAsk` asks it. */
+export interface Question<R = never> {
+  readonly message: string;
+  /** The flag or argument that answers it, as `--flag` or `<name>`. */
+  readonly flag: string;
+  /** Fails with the sentence to show, and the question is asked again. */
+  readonly validate?: (value: string) => Effect.Effect<string, string>;
+  /** Runs before the question, and only when it is asked. */
+  readonly intro?: Effect.Effect<void, never, R>;
+}
+
+/** A text parameter's value when it was given, and otherwise its answer to `question`. */
+export const orAsk = Effect.fn("Interaction.orAsk")(function* <R = never>(
   value: Option.Option<string>,
-  question: {
-    readonly message: string;
-    /** The flag or argument that answers this, as `--flag` or `<name>`. */
-    readonly flag: string;
-    /** Fails with the sentence to show, and the question is asked again. */
-    readonly validate?: (value: string) => Effect.Effect<string, string>;
-    /** Runs before the question, and only when it is asked. */
-    readonly intro?: Effect.Effect<void, never, R>;
-  },
+  question: Question<R>,
 ) {
   if (Option.isSome(value)) {
     return value.value;
@@ -138,7 +141,7 @@ export const orAsk = Effect.fnUntraced(function* <R = never>(
  * `what` was looked for, whether or not anyone could pick, and with
  * `MissingInput`, listing the choices, when nobody can pick.
  */
-export const orChoose = Effect.fnUntraced(function* <E, R>(options: {
+export const orChoose = Effect.fn("Interaction.orChoose")(function* <E, R>(options: {
   readonly provided: Option.Option<string>;
   /** The flag or argument that answers this, as `--flag` or `<name>`. */
   readonly flag: string;

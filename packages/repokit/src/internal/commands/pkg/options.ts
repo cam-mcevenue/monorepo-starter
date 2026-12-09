@@ -1,14 +1,8 @@
 import { Argument, Command, Flag } from "effect/cli";
 import * as CliKit from "@camocado/clikit/CliKit";
+import { INVOCATION } from "../../invocation.ts";
 
 /** The arguments and flags the `pkg` commands share, and their examples. */
-
-/**
- * How this repo starts repokit: the `rk` task, then the root command. Every
- * command repokit suggests starts with it, its help examples included, so
- * each runs as printed.
- */
-export const INVOCATION = "vpr rk";
 
 export const nameArgument = Argument.String("name").pipe(
   Argument.withDescription("Package name, without the scope (prompts when omitted)"),

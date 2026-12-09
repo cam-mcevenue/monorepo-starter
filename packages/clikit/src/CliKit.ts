@@ -87,16 +87,22 @@ const base = (options: { readonly invocation: string }) =>
         Interaction.layer({
           noInput: RunMode.noInput(args),
           commandToRun: (asked) =>
-            Effect.map(Effect.serviceOption(CommandToRun.Tree), (root) =>
+            Effect.flatMap(Effect.serviceOption(CommandToRun.Tree), (root) =>
               Option.isNone(root)
-                ? undefined
-                : CommandToRun.toRun({
-                    invocation: options.invocation,
-                    root: root.value,
-                    builtIns: BuiltIns.flags,
-                    args,
-                    asked,
-                  }),
+                ? Effect.die(
+                    new Error(
+                      "the root command lacks CliKit.withGlobalFlags, which hands Interaction the command tree",
+                    ),
+                  )
+                : Effect.succeed(
+                    CommandToRun.toRun({
+                      invocation: options.invocation,
+                      root: root.value,
+                      builtIns: BuiltIns.flags,
+                      args,
+                      asked,
+                    }),
+                  ),
             ),
         }),
       );
@@ -112,7 +118,8 @@ const rooted = (marker: RootMarker) =>
   );
 
 /**
- * CliKit's services: `Interaction`, `Style`, the `Invocation`, and Effect's
+ * CliKit's services, for a root command with `withGlobalFlags`:
+ * `Interaction`, `Style`, the `Invocation`, and Effect's
  * built-in flags limited to `--help`, `--version` and `--completions`. It
  * reads the arguments from `Stdio`, as `Command.run` does, to see
  * `--no-input`.

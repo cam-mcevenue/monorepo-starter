@@ -18,8 +18,6 @@ repokit reads a Repo's settings from the `"repokit"` block of the root `package.
 
 `CliKitError` holds only CliKit's own errors. An application's errors live with the domain that raises them, as repokit's do in `RepoError`, its filesystem and process failures included.
 
-`CliKitError` holds only CliKit's own errors. An application's errors live with the domain that raises them, as repokit's do in `RepoError`, its filesystem and process failures included.
-
 ## Starting a CLI
 
 A CLI starts with Effect's own `Command.run`, run by `NodeRuntime.runMain`. CliKit adds a step on the root command and a layer:
