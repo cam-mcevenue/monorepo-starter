@@ -7,6 +7,7 @@ import * as Interaction from "@camocado/clikit/Interaction";
 import * as Prompt from "./prompt.ts";
 import * as PlanOutput from "../plan-output.ts";
 import * as Apply from "../apply.ts";
+import * as Choices from "../choices.ts";
 import * as Options from "../options.ts";
 
 /** @internal */
@@ -50,15 +51,13 @@ export const makePublic = Command.make(
   (options) =>
     Effect.gen(function* () {
       const repo = yield* Repo.Repo;
-      const name = yield* Model.decodePackageName(
-        yield* Interaction.orChoose({
-          provided: options.name,
-          flag: "<name>",
-          message: "Which package?",
-          choices: repo.privatePackages,
-          what: "private packages in packages/",
-        }),
-      );
+      const name = (yield* Interaction.orChoose({
+        provided: options.name,
+        flag: "<name>",
+        message: "Which package?",
+        choices: Choices.asChoices(repo.privatePackages),
+        what: "private packages in packages/",
+      })).trim();
       // Plan before asking for a scope, so an unknown or already public package
       // is reported first; ask only when the planner says the repo needs one.
       const given = Option.isSome(options.publicScope)
@@ -70,7 +69,7 @@ export const makePublic = Command.make(
             Effect.flatMap((scope) => repo.planMakePublic({ name, scope })),
           ),
         ),
-        Apply.listingAvailable(repo.privatePackages),
+        Choices.listingAvailable(repo.privatePackages),
         Effect.flatMap((plan) =>
           Apply.applyPlan(plan, options).pipe(
             Effect.map((outcome): MakePublicResult =>

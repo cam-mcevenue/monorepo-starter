@@ -3,7 +3,9 @@ import * as CliKit from "@camocado/clikit/CliKit";
 
 /** @internal */
 export const nameArgument = Argument.String("name").pipe(
-  Argument.withDescription("Package name, without the scope (prompts when omitted)"),
+  Argument.withDescription(
+    "The package's folder name, or its package.json name with its scope (prompts when omitted)",
+  ),
   Argument.optional,
   CliKit.prompted,
 );

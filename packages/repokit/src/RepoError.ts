@@ -20,7 +20,7 @@ import * as SettingsBlock from "./internal/settings-block.ts";
  * @category constants
  * @since 1.0.0
  */
-export const nameHint = "use lowercase kebab-case, e.g. my-package";
+export const nameHint = "use lowercase kebab-case, e.g. my-package, or @scope/my-package";
 
 /**
  * A package name that isn't lowercase kebab-case.
@@ -525,7 +525,8 @@ export class OutOfSync extends Schema.TaggedError<OutOfSync, { readonly brand: u
 }
 
 /**
- * A package name that no package in the places a command looks has.
+ * A name that no package in the places a command looks has, as its folder
+ * or its `package.json` name.
  *
  * @category errors
  * @since 1.0.0
@@ -538,11 +539,11 @@ export class UnknownPackage extends Schema.TaggedError<
   packageName: Schema.String,
   /** Where the command looked, such as `packages/`. */
   where: Schema.String,
-  /** The names it could have been. */
+  /** The packages it could have been, each as `<name> (<path from the root>)`. */
   available: Schema.Array(Schema.String),
 }) {
   override get message() {
-    const missing = `no package in ${this.where} is named ${this.packageName}`;
+    const missing = `no package in ${this.where} has the folder or name ${this.packageName}`;
     return this.available.length === 0
       ? `${missing}, and there are none to choose from`
       : `${missing}. Available: ${this.available.join(", ")}`;
@@ -686,6 +687,58 @@ export class ConflictingFlags extends Schema.TaggedError<
 }) {
   override get message() {
     return `${this.flags.join(" and ")} can't be given together; pass only one: --dev for a package only tests and tools use, --peer for one the consumer provides`;
+  }
+  override get [CliError.userMessage]() {
+    return this.message;
+  }
+}
+
+/**
+ * A folder name more than one package has, so only its `package.json` name
+ * says which.
+ *
+ * @category errors
+ * @since 1.0.0
+ */
+export class AmbiguousPackage extends Schema.TaggedError<
+  AmbiguousPackage,
+  { readonly brand: unique symbol }
+>()("AmbiguousPackage", {
+  /** The name given. */
+  input: Schema.String,
+  /** Each package it matches, as `<name> (<path from the root>)`. */
+  matches: Schema.Array(Schema.String),
+}) {
+  override get message() {
+    return `${this.input} is the folder of more than one package; pass its package.json name instead: ${this.matches.join(", ")}`;
+  }
+  override get [CliError.userMessage]() {
+    return this.message;
+  }
+}
+
+/**
+ * A new package's name given in a scope other than the one its visibility
+ * names it into.
+ *
+ * @category errors
+ * @since 1.0.0
+ */
+export class OutsideScope extends Schema.TaggedError<
+  OutsideScope,
+  { readonly brand: unique symbol }
+>()("OutsideScope", {
+  /** The scope the name was given in. */
+  given: Schema.String,
+  /** The scope the package is named into. */
+  scope: Schema.String,
+  /** The package's name without a scope, which is its folder. */
+  unscoped: Schema.String,
+  /** Which scope it is: the private or the public one. */
+  visibility: Schema.Literals(["public", "private"]),
+}) {
+  override get message() {
+    return `${this.given}/${this.unscoped} is outside the ${this.visibility} scope ${this.scope}; name it ${this.scope}/${this.unscoped}, or just ${this.unscoped}`;
   }
   override get [CliError.userMessage]() {
     return this.message;

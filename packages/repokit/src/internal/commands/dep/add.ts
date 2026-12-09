@@ -8,6 +8,7 @@ import * as Repo from "../../../Repo.ts";
 import * as RepoError from "../../../RepoError.ts";
 import * as RepoDependencies from "../../repo-dependencies.ts";
 import { applyPlan } from "../apply.ts";
+import * as Choices from "../choices.ts";
 import * as Options from "../options.ts";
 import * as PlanOutput from "../plan-output.ts";
 import * as Arguments from "./arguments.ts";
@@ -98,14 +99,14 @@ export const add = Command.make(
         provided: options.target,
         flag: "<target>",
         message: "Which package gains the dependency?",
-        choices: repo.dependencyTargets,
+        choices: Choices.asChoices(repo.dependencyTargets),
         what: `packages in ${RepoDependencies.SIDES.target.where}`,
       });
       const dependency = yield* Interaction.orChoose({
         provided: options.dependency,
         flag: "<dependency>",
         message: `Which package does ${target} depend on?`,
-        choices: repo.addableDependencies({ target, field }),
+        choices: Choices.asChoices(repo.addableDependencies({ target, field })),
         what: `packages in ${RepoDependencies.SIDES.dependency.where} that ${target} doesn't list in ${field}`,
       });
       const plan = yield* repo.planAddDependency({ target, dependency, field });

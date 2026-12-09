@@ -4,7 +4,7 @@ import * as CliKit from "@camocado/clikit/CliKit";
 /** @internal */
 export const targetArgument = Argument.String("target").pipe(
   Argument.withDescription(
-    "The package whose dependencies change, by its full name (prompts when omitted)",
+    "The package whose dependencies change: its package.json name, or its folder name (prompts when omitted)",
   ),
   Argument.optional,
   CliKit.prompted,
@@ -12,7 +12,9 @@ export const targetArgument = Argument.String("target").pipe(
 
 /** @internal */
 export const dependencyArgument = Argument.String("dependency").pipe(
-  Argument.withDescription("The package it depends on, by its full name (prompts when omitted)"),
+  Argument.withDescription(
+    "The package it depends on: its package.json name, or its folder name (prompts when omitted)",
+  ),
   Argument.optional,
   CliKit.prompted,
 );

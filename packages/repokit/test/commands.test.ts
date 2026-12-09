@@ -99,6 +99,16 @@ const removeDependencyPlan = (
   change: Plan.RemoveChange.cases.Removed.make({ fields: ["dependencies"] }),
 });
 
+/** A package as the stub Repo lists it, in `dir` under the root. */
+const listedAt = (packageName: string, dir: string): Repo.Listed => ({
+  packageName,
+  packagePath: `${root}/${dir}`,
+});
+
+/** What a planner fails with for a name no package in `packages/` has. */
+const unknownInPackages = (packageName: string) =>
+  new RepoError.UnknownPackage({ packageName, where: "packages/", available: [] });
+
 /** A plan the stub Repo committed, and whether it was allowed to install. */
 interface Commit {
   readonly plan: Plan.Plan;
@@ -119,6 +129,8 @@ const stub = Effect.fnUntraced(function* (
   const commits = yield* Ref.make<ReadonlyArray<Commit>>([]);
   /** The scope each `planCreate` call was given. */
   const scopes = yield* Ref.make<ReadonlyArray<string | undefined>>([]);
+  /** The scope each `planCreate` call's name was given in. */
+  const nameScopes = yield* Ref.make<ReadonlyArray<string | undefined>>([]);
   /** The input each `planAddDependency` call was given. */
   const dependencyInputs = yield* Ref.make<
     ReadonlyArray<Omit<Plan.AddDependencyInput, "snapshot">>
@@ -132,15 +144,21 @@ const stub = Effect.fnUntraced(function* (
       options.publicScope === undefined ? undefined : Settings.Scope.make(options.publicScope),
     ),
     privatePackages: Effect.succeed([]),
-    removablePackages: Effect.succeed(["foo"]),
+    removablePackages: Effect.succeed([listedAt("@repo/foo", "packages/foo")]),
     planSync: unused,
-    planCreate: ({ scope }) =>
-      Ref.update(scopes, (all) => [...all, scope]).pipe(Effect.as(createPlan)),
+    planCreate: ({ scope, nameScope }) =>
+      Ref.update(scopes, (all) => [...all, scope]).pipe(
+        Effect.andThen(Ref.update(nameScopes, (all) => [...all, nameScope])),
+        Effect.as(createPlan),
+      ),
     planMakePublic: () => unused,
     planRemove: () => Effect.succeed(removePlan),
-    dependencyTargets: Effect.succeed(["@acme/a", "@acme/b"]),
-    addableDependencies: () => Effect.succeed(["@acme/b"]),
-    removableDependencies: () => Effect.succeed(["@acme/b"]),
+    dependencyTargets: Effect.succeed([
+      listedAt("@acme/a", "packages/a"),
+      listedAt("@acme/b", "packages/b"),
+    ]),
+    addableDependencies: () => Effect.succeed([listedAt("@acme/b", "packages/b")]),
+    removableDependencies: () => Effect.succeed([listedAt("@acme/b", "packages/b")]),
     planAddDependency: (input) =>
       Ref.update(dependencyInputs, (all) => [...all, input]).pipe(
         Effect.as(addDependencyPlan(input)),
@@ -155,6 +173,7 @@ const stub = Effect.fnUntraced(function* (
   return {
     commits: Ref.get(commits),
     scopes: Ref.get(scopes),
+    nameScopes: Ref.get(nameScopes),
     dependencyInputs: Ref.get(dependencyInputs),
     repo,
   };
@@ -448,13 +467,12 @@ describe("pkg rm", () => {
     Effect.gen(function* () {
       const { commits, repo } = yield* stub({
         overrides: {
-          planRemove: () =>
-            Effect.fail(new RepoError.PackageNotFound({ dir: "/repo/packages/nope" })),
+          planRemove: () => Effect.fail(unknownInPackages("nope")),
         },
       });
       expect(yield* run(repo, ["pkg", "rm", "nope", "--yes"])).toBe(1);
       expect(yield* stderr).toContain(
-        "ERROR\n  packages/nope is not a package in the repo. Available: foo",
+        "ERROR\n  no package in packages/ has the folder or name nope. Available: @repo/foo (packages/foo)",
       );
       expect(yield* commits).toEqual([]);
     }),
@@ -465,7 +483,7 @@ describe("pkg rm", () => {
       const { repo } = yield* stub();
       expect(yield* run(repo, ["pkg", "rm"])).toBe(1);
       expect(yield* stderr).toContain(
-        "so pass <name>. Available: foo\n  vpr rk pkg rm <name> --yes",
+        "so pass <name>. Available: @repo/foo (packages/foo)\n  vpr rk pkg rm <name> --yes",
       );
     }),
   );
@@ -626,6 +644,35 @@ describe("pkg add --visibility public", () => {
       expect(yield* scopes).toEqual([undefined]);
     }),
   );
+
+  const scopedArgs = args.map((arg) => (arg === "widget" ? "@acme/widget" : arg));
+
+  it.effect("named in a scope, in a repo with none, takes the name's scope as the repo's", () =>
+    Effect.gen(function* () {
+      const { scopes, nameScopes, repo } = yield* stub();
+      expect(yield* run(repo, scopedArgs)).toBe(0);
+      expect(yield* scopes).toEqual(["@acme"]);
+      expect(yield* nameScopes).toEqual(["@acme"]);
+    }),
+  );
+
+  it.effect("named in a scope, in a repo with one, leaves the check to the planner", () =>
+    Effect.gen(function* () {
+      const { scopes, nameScopes, repo } = yield* stub({ publicScope: "@acme" });
+      expect(yield* run(repo, scopedArgs)).toBe(0);
+      expect(yield* scopes).toEqual([undefined]);
+      expect(yield* nameScopes).toEqual(["@acme"]);
+    }),
+  );
+
+  it.effect("--public-scope wins over the name's scope, which the planner then checks", () =>
+    Effect.gen(function* () {
+      const { scopes, nameScopes, repo } = yield* stub();
+      expect(yield* run(repo, [...scopedArgs, "--public-scope", "@other"])).toBe(0);
+      expect(yield* scopes).toEqual(["@other"]);
+      expect(yield* nameScopes).toEqual(["@acme"]);
+    }),
+  );
 });
 
 describe("pkg make-public", () => {
@@ -759,12 +806,13 @@ describe("pkg make-public", () => {
     Effect.gen(function* () {
       const { repo } = yield* stub({
         overrides: {
-          planMakePublic: () =>
-            Effect.fail(new RepoError.PackageNotFound({ dir: "/repo/packages/nope" })),
+          planMakePublic: () => Effect.fail(unknownInPackages("nope")),
         },
       });
       expect(yield* run(repo, ["pkg", "make-public", "nope"])).toBe(1);
-      expect(yield* stderr).toContain("ERROR\n  packages/nope is not a package in the repo");
+      expect(yield* stderr).toContain(
+        "ERROR\n  no package in packages/ has the folder or name nope",
+      );
     }),
   );
 
@@ -788,14 +836,13 @@ describe("pkg make-public", () => {
       const { repo } = yield* stub({
         publicScope: "@acme",
         overrides: {
-          privatePackages: Effect.succeed(["bar"]),
-          planMakePublic: () =>
-            Effect.fail(new RepoError.PackageNotFound({ dir: "/repo/packages/nope" })),
+          privatePackages: Effect.succeed([listedAt("@repo/bar", "packages/bar")]),
+          planMakePublic: () => Effect.fail(unknownInPackages("nope")),
         },
       });
       expect(yield* run(repo, ["pkg", "make-public", "nope"])).toBe(1);
       expect(yield* stderr).toContain(
-        "ERROR\n  packages/nope is not a package in the repo. Available: bar",
+        "ERROR\n  no package in packages/ has the folder or name nope. Available: @repo/bar (packages/bar)",
       );
     }),
   );
@@ -1156,7 +1203,7 @@ describe("dep add", () => {
       const { repo } = yield* stub();
       expect(yield* run(repo, ["dep", "add"])).toBe(1);
       expect(yield* stderr).toContain(
-        "so pass <target>. Available: @acme/a, @acme/b\n  vpr rk dep add <target> <dependency>",
+        "so pass <target>. Available: @acme/a (packages/a), @acme/b (packages/b)\n  vpr rk dep add <target> <dependency>",
       );
     }),
   );
@@ -1166,7 +1213,7 @@ describe("dep add", () => {
       const { repo } = yield* stub();
       expect(yield* run(repo, ["dep", "add", "@acme/a", "--dev"])).toBe(1);
       expect(yield* stderr).toContain(
-        "so pass <dependency>. Available: @acme/b\n  vpr rk dep add @acme/a --dev <dependency>",
+        "so pass <dependency>. Available: @acme/b (packages/b)\n  vpr rk dep add @acme/a --dev <dependency>",
       );
     }),
   );
@@ -1287,7 +1334,7 @@ describe("dep rm", () => {
       const { repo } = yield* stub();
       expect(yield* run(repo, ["dep", "rm", "@acme/a"])).toBe(1);
       expect(yield* stderr).toContain(
-        "so pass <dependency>. Available: @acme/b\n  vpr rk dep rm @acme/a <dependency>",
+        "so pass <dependency>. Available: @acme/b (packages/b)\n  vpr rk dep rm @acme/a <dependency>",
       );
     }),
   );
@@ -1629,8 +1676,11 @@ describe("--help", () => {
     { args: ["pkg"], example: "vpr rk pkg add --help" },
     {
       args: ["pkg", "add"],
-      example: "vpr rk pkg add widget --template pkg-effect --visibility public",
+      example: "vpr rk pkg add @acme/widget --template pkg-effect --visibility public",
     },
+    { args: ["dep"], example: "vpr rk dep add --help" },
+    { args: ["dep", "add"], example: "vpr rk dep add @repo/app @repo/core" },
+    { args: ["dep", "rm"], example: "vpr rk dep rm @repo/app @repo/core --yes" },
     { args: ["pkg", "make-public"], example: "vpr rk pkg make-public widget" },
     { args: ["pkg", "sync"], example: "vpr rk pkg sync --check" },
     { args: ["pkg", "rm"], example: "vpr rk pkg rm widget --yes" },

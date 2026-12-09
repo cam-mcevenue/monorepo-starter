@@ -33,3 +33,27 @@ describe("Model.decodeScope", () => {
     }),
   );
 });
+
+describe("Model.decodeNewPackageName", () => {
+  it.effect("takes a folder name alone, or a name in a scope, which it splits", () =>
+    Effect.gen(function* () {
+      expect(yield* Model.decodeNewPackageName(" widget ")).toEqual({
+        scope: undefined,
+        name: "widget",
+      });
+      expect(yield* Model.decodeNewPackageName("@acme/widget")).toEqual({
+        scope: "@acme",
+        name: "widget",
+      });
+    }),
+  );
+
+  it.effect("rejects a bad scope or a bad name, keeping the input as given", () =>
+    Effect.gen(function* () {
+      for (const input of ["@Acme/widget", "@acme/My_Widget", "@acme/", "acme/widget"]) {
+        const error = yield* Effect.flip(Model.decodeNewPackageName(input));
+        expect(error).toMatchObject({ _tag: "InvalidName", input });
+      }
+    }),
+  );
+});

@@ -58,7 +58,7 @@ const samples: Record<string, Error> = {
   UnknownPackage: new RepoError.UnknownPackage({
     packageName: "@repo/x",
     where: "packages/",
-    available: ["@repo/y"],
+    available: ["y (@repo/y)"],
   }),
   SelfDependency: new RepoError.SelfDependency({ packageName: "@repo/x" }),
   AppAsDependency: new RepoError.AppAsDependency({ packageName: "@repo/web" }),
@@ -71,6 +71,16 @@ const samples: Record<string, Error> = {
     operation: "add",
   }),
   ConflictingFlags: new RepoError.ConflictingFlags({ flags: ["--dev", "--peer"] }),
+  AmbiguousPackage: new RepoError.AmbiguousPackage({
+    input: "web",
+    matches: ["apps/web (@repo/web)", "packages/web (@repo/web-kit)"],
+  }),
+  OutsideScope: new RepoError.OutsideScope({
+    given: "@repo",
+    scope: "@acme",
+    unscoped: "widget",
+    visibility: "public",
+  }),
 };
 
 describe("repokit's errors", () => {

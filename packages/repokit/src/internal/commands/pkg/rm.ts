@@ -1,12 +1,12 @@
 import { Effect, Path, Schema } from "effect";
 import { Command, Prompt } from "effect/cli";
 import * as Interaction from "@camocado/clikit/Interaction";
-import * as Model from "../../../Model.ts";
 import * as Plan from "../../../Plan.ts";
 import * as Repo from "../../../Repo.ts";
 import * as Output from "@camocado/clikit/Output";
 import * as PlanOutput from "../plan-output.ts";
 import * as Apply from "../apply.ts";
+import * as Choices from "../choices.ts";
 import * as Options from "../options.ts";
 
 /** @internal */
@@ -60,20 +60,18 @@ export const rm = Command.make(
     Effect.gen(function* () {
       const repo = yield* Repo.Repo;
       const path = yield* Path.Path;
-      const name = yield* Model.decodePackageName(
-        yield* Interaction.orChoose({
-          provided: options.name,
-          flag: "<name>",
-          message: "Which package?",
-          choices: repo.removablePackages,
-          what: "removable packages in packages/",
-        }),
-      );
+      const name = yield* Interaction.orChoose({
+        provided: options.name,
+        flag: "<name>",
+        message: "Which package?",
+        choices: Choices.asChoices(repo.removablePackages),
+        what: "removable packages in packages/",
+      });
 
       // Planned before asking, so a "yes" is never followed by a refusal.
       const plan = yield* repo
-        .planRemove(name)
-        .pipe(Apply.listingAvailable(repo.removablePackages));
+        .planRemove(name.trim())
+        .pipe(Choices.listingAvailable(repo.removablePackages));
       const target = { packageName: plan.packageName, packagePath: plan.packagePath };
       if (!options.yes && !options.dryRun) {
         const interaction = yield* Interaction.Interaction;

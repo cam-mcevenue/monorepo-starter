@@ -60,6 +60,56 @@ export const decodePackageName = (
   );
 
 /**
+ * A new package's name as a person may give it: its folder name, or its full
+ * name in a scope.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface NewPackageName {
+  /** The scope it was given in, if any. */
+  readonly scope: Settings.Scope | undefined;
+  /** The name without its scope, which is its directory under `packages/`. */
+  readonly name: PackageName;
+}
+
+/**
+ * Decodes a new package's name as a person typed it: `widget`, or
+ * `@acme/widget`, split into its scope and its directory name.
+ *
+ * **Details**
+ *
+ * The input is trimmed first. Fails with `RepoError.InvalidName`, which names
+ * the input as given, when the scope or the name isn't valid.
+ *
+ * **Example** (A name in a scope)
+ *
+ * ```ts
+ * import * as Model from "@camocado/repokit/Model"
+ *
+ * const named = Model.decodeNewPackageName("@acme/widget")
+ * // succeeds with { scope: "@acme", name: "widget" }
+ * ```
+ *
+ * @category decoding
+ * @since 1.0.0
+ */
+export const decodeNewPackageName = (
+  input: string,
+): Effect.Effect<NewPackageName, RepoError.InvalidName> => {
+  const trimmed = input.trim();
+  const invalid = () => new RepoError.InvalidName({ input });
+  if (!trimmed.startsWith("@")) {
+    return Effect.map(decodePackageName(trimmed), (name) => ({ scope: undefined, name }));
+  }
+  const slash = trimmed.indexOf("/");
+  return Effect.all({
+    scope: Schema.decodeEffect(Settings.Scope)(slash === -1 ? trimmed : trimmed.slice(0, slash)),
+    name: Schema.decodeEffect(PackageName)(slash === -1 ? "" : trimmed.slice(slash + 1)),
+  }).pipe(Effect.mapError(invalid));
+};
+
+/**
  * Decodes an npm scope as a person typed it.
  *
  * **Details**

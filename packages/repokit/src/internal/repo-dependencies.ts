@@ -13,11 +13,15 @@ import * as Json from "./json.ts";
 import * as Packages from "./packages.ts";
 
 /**
- * The specifier a Repo dependency is written with.
+ * The specifier a Repo dependency is written with in each field: exact
+ * (`workspace:*`, published as the version itself), since every public
+ * package releases on one version; but a range for a peer (`workspace:^`,
+ * published as `^<version>`), since the consumer's copy is the one shared.
  *
  * @internal
  */
-export const SPECIFIER = "workspace:*";
+export const specifierFor = (field: Dependencies.DependencyField) =>
+  field === "peerDependencies" ? "workspace:^" : "workspace:*";
 
 /**
  * Whether a specifier resolves inside the Repo.
@@ -79,36 +83,44 @@ export const candidates = (options: {
 };
 
 /**
- * The package named `name` on `side`. Fails with `AppAsDependency` for an app
- * named as a dependency, and otherwise with `UnknownPackage`, listing the
- * names it could have been.
+ * The package on `side` whose folder or `package.json` name is `name`. Fails
+ * with `AppAsDependency` for an app named as a dependency, with `MissingName`
+ * for one without a `package.json` name, and otherwise as `Packages.find` does.
  *
  * @internal
  */
-export const find = (options: {
+export const find = Effect.fnUntraced(function* (options: {
   readonly snapshot: Snapshot.Snapshot;
   readonly path: Path.Path;
   readonly side: Side;
   readonly name: string;
-}): Effect.Effect<Candidate, RepoError.UnknownPackage | RepoError.AppAsDependency> => {
-  const onSide = candidates(options);
-  const found = onSide.find((candidate) => candidate.name === options.name);
-  if (found !== undefined) {
-    return Effect.succeed(found);
-  }
-  const isApp =
-    options.side === "dependency" &&
-    candidates({ ...options, side: "target" }).some((target) => target.name === options.name);
-  return Effect.fail(
-    isApp
-      ? new RepoError.AppAsDependency({ packageName: options.name })
-      : new RepoError.UnknownPackage({
-          packageName: options.name,
-          where: SIDES[options.side].where,
-          available: onSide.map((candidate) => candidate.name),
-        }),
+}) {
+  const { snapshot, path, side, name } = options;
+  const lookIn = (on: Side) =>
+    Packages.find({ snapshot, path, dirs: SIDES[on].dirs, where: SIDES[on].where, input: name });
+  const found = yield* lookIn(side).pipe(
+    Effect.catchTag("UnknownPackage", (unknown) =>
+      side === "dependency"
+        ? lookIn("target").pipe(
+            Effect.matchEffect({
+              onFailure: () => Effect.fail(unknown),
+              onSuccess: ({ member }) =>
+                Effect.fail(
+                  new RepoError.AppAsDependency({ packageName: member.manifest.name ?? name }),
+                ),
+            }),
+          )
+        : Effect.fail(unknown),
+    ),
   );
-};
+  const packageName = found.member.manifest.name;
+  if (packageName === undefined) {
+    return yield* new RepoError.MissingName({
+      path: Packages.manifestPath({ path, member: found.member }),
+    });
+  }
+  return { member: found.member, name: packageName } satisfies Candidate;
+});
 
 /**
  * Every entry a manifest lists for `name`, in field order.
@@ -237,13 +249,13 @@ export const addChoices = Effect.fnUntraced(function* (options: {
   const target = yield* find({ snapshot, path, side: "target", name: options.target });
   const listed = target.member.manifest[field] ?? {};
   return candidates({ snapshot, path, side: "dependency" })
-    .map(({ name }) => name)
-    .filter((name) => name !== target.name && !(name in listed));
+    .filter(({ name }) => name !== target.name && !(name in listed))
+    .map(({ member }) => Packages.listed({ path, member }));
 });
 
 /**
  * What `dep rm` offers to remove from `target`: its Repo dependencies, in any
- * field, sorted.
+ * field, sorted, each with the package it names when there is one.
  *
  * @internal
  */
@@ -252,7 +264,12 @@ export const removeChoices = Effect.fnUntraced(function* (options: {
   readonly path: Path.Path;
   readonly target: string;
 }) {
+  const { snapshot, path } = options;
   const target = yield* find({ ...options, side: "target", name: options.target });
   const names = Dependencies.workspaceEntries(target.member.manifest).map(({ name }) => name);
-  return [...new Set(names)].sort();
+  const packages = candidates({ snapshot, path, side: "dependency" });
+  return [...new Set(names)].sort().map((name): Packages.Listed => ({
+    packageName: name,
+    packagePath: packages.find((candidate) => candidate.name === name)?.member.dir,
+  }));
 });

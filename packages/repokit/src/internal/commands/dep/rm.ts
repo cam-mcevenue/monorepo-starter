@@ -6,6 +6,7 @@ import * as Plan from "../../../Plan.ts";
 import * as Repo from "../../../Repo.ts";
 import * as RepoDependencies from "../../repo-dependencies.ts";
 import { applyPlan } from "../apply.ts";
+import * as Choices from "../choices.ts";
 import * as Options from "../options.ts";
 import * as PlanOutput from "../plan-output.ts";
 import * as Arguments from "./arguments.ts";
@@ -76,14 +77,14 @@ export const rm = Command.make(
         provided: options.target,
         flag: "<target>",
         message: "Which package loses the dependency?",
-        choices: repo.dependencyTargets,
+        choices: Choices.asChoices(repo.dependencyTargets),
         what: `packages in ${RepoDependencies.SIDES.target.where}`,
       });
       const dependency = yield* Interaction.orChoose({
         provided: options.dependency,
         flag: "<dependency>",
         message: `Which Repo dependency of ${target}?`,
-        choices: repo.removableDependencies({ target }),
+        choices: Choices.asChoices(repo.removableDependencies({ target })),
         what: `Repo dependencies of ${target}`,
       });
       // Planned before asking, so a "yes" is never followed by a refusal.

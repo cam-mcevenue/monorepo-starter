@@ -13,7 +13,6 @@ import * as CliKit from "@camocado/clikit/CliKit";
 import { decodeText } from "./Manifest.ts";
 import * as Rename from "./internal/rename.ts";
 import { BUILD_CONFIG } from "./internal/build-config.ts";
-import type * as Model from "./Model.ts";
 import * as RepoError from "./RepoError.ts";
 import * as Plan from "./Plan.ts";
 import * as Snapshot from "./Snapshot.ts";
@@ -37,12 +36,30 @@ export type LoadError =
   | RepoError.UnexpectedOutput;
 
 /**
+ * A package as a command offers it to pick: by the name naming it gives back,
+ * with where it is beside it.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface Listed {
+  /** What naming it gives back: its `package.json` name, or its folder without one. */
+  readonly packageName: string;
+  /** Its directory, absolute; none for a dependency on a name no package has. */
+  readonly packagePath: string | undefined;
+}
+
+/**
  * Failures finding a package named on one side of a Repo dependency.
  *
  * @category errors
  * @since 1.0.0
  */
-export type LookupError = RepoError.UnknownPackage | RepoError.AppAsDependency;
+export type LookupError =
+  | RepoError.UnknownPackage
+  | RepoError.AmbiguousPackage
+  | RepoError.AppAsDependency
+  | RepoError.MissingName;
 
 /**
  * The shape of the `Repo` service.
@@ -62,20 +79,20 @@ export interface Service {
   /** The Repo's public scope, when one is set. */
   readonly publicScope: Effect.Effect<Settings.Scope | undefined, LoadError>;
   /** Private `packages/<name>` members `pkg make-public` may convert. */
-  readonly privatePackages: Effect.Effect<ReadonlyArray<string>, LoadError>;
+  readonly privatePackages: Effect.Effect<ReadonlyArray<Listed>, LoadError>;
   /** `packages/<name>` members `pkg rm` may delete. */
-  readonly removablePackages: Effect.Effect<ReadonlyArray<string>, LoadError>;
-  /** The packages `dep add` and `dep rm` may change: those in `apps/` and `packages/`, by name. */
-  readonly dependencyTargets: Effect.Effect<ReadonlyArray<string>, LoadError>;
+  readonly removablePackages: Effect.Effect<ReadonlyArray<Listed>, LoadError>;
+  /** The packages `dep add` and `dep rm` may change: those in `apps/` and `packages/`. */
+  readonly dependencyTargets: Effect.Effect<ReadonlyArray<Listed>, LoadError>;
   /** What `dep add` offers as a dependency of `target` in `field`, by name. */
   readonly addableDependencies: (input: {
     readonly target: string;
     readonly field: Plan.AddableField;
-  }) => Effect.Effect<ReadonlyArray<string>, LoadError | LookupError>;
+  }) => Effect.Effect<ReadonlyArray<Listed>, LoadError | LookupError>;
   /** The Repo dependencies `dep rm` offers to remove from `target`, by name. */
   readonly removableDependencies: (input: {
     readonly target: string;
-  }) => Effect.Effect<ReadonlyArray<string>, LoadError | LookupError>;
+  }) => Effect.Effect<ReadonlyArray<Listed>, LoadError | LookupError>;
   /** `Plan.addDependency` over the Repo as it is now. */
   readonly planAddDependency: (
     input: Omit<Plan.AddDependencyInput, "snapshot">,
@@ -105,7 +122,7 @@ export interface Service {
   >;
   /** `Plan.remove` over the Repo as it is now. */
   readonly planRemove: (
-    name: Model.PackageName,
+    name: string,
   ) => Effect.Effect<Plan.RemovePlan, LoadError | Effect.Error<ReturnType<typeof Plan.remove>>>;
   /**
    * Carry out a plan's steps in order, then run the tools `Plan.toolRuns`
@@ -344,7 +361,7 @@ export const make = Effect.fnUntraced(function* (given: string) {
     );
   });
 
-  const planRemoveIn = Effect.fn("Repo.planRemove")(function* (name: Model.PackageName) {
+  const planRemoveIn = Effect.fn("Repo.planRemove")(function* (name: string) {
     return yield* Plan.remove({ snapshot: yield* load, name }).pipe(withPath);
   });
 
@@ -402,7 +419,9 @@ export const make = Effect.fnUntraced(function* (given: string) {
     privatePackages: load.pipe(Effect.flatMap(Packages.privatePackages), withPath),
     removablePackages: load.pipe(Effect.flatMap(Packages.removablePackages), withPath),
     dependencyTargets: Effect.map(load, (snapshot) =>
-      RepoDependencies.candidates({ snapshot, path, side: "target" }).map(({ name }) => name),
+      RepoDependencies.candidates({ snapshot, path, side: "target" }).map(({ member }) =>
+        Packages.listed({ path, member }),
+      ),
     ),
     addableDependencies: (input) =>
       Effect.flatMap(load, (snapshot) => RepoDependencies.addChoices({ ...input, snapshot, path })),

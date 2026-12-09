@@ -105,6 +105,9 @@ const inRepo = Effect.fnUntraced(function* <A, E, R>(
   );
 });
 
+/** The names a list of packages gives back when picked. */
+const names = (listed: ReadonlyArray<Repo.Listed>) => listed.map((one) => one.packageName);
+
 const read = Effect.fnUntraced(function* (root: string, file: string) {
   const fs = yield* FileSystem.FileSystem;
   return yield* fs.readFileString(`${root}/${file}`);
@@ -417,9 +420,13 @@ layer(NodeServices.layer)("Repo", (it) => {
         },
         (repo, root) =>
           Effect.gen(function* () {
-            expect(yield* repo.dependencyTargets).toEqual(["@acme/a", "@acme/b", "@repo/web"]);
+            expect(names(yield* repo.dependencyTargets)).toEqual([
+              "@acme/a",
+              "@acme/b",
+              "@repo/web",
+            ]);
             expect(
-              yield* repo.addableDependencies({ target: "@acme/a", field: "dependencies" }),
+              names(yield* repo.addableDependencies({ target: "@acme/a", field: "dependencies" })),
             ).toEqual(["@acme/b"]);
 
             const added = yield* repo.planAddDependency({
@@ -434,7 +441,9 @@ layer(NodeServices.layer)("Repo", (it) => {
             expect(yield* read(root, "packages/a/tsconfig.build.json")).toContain(
               "../b/tsconfig.build.json",
             );
-            expect(yield* repo.removableDependencies({ target: "@acme/a" })).toEqual(["@acme/b"]);
+            expect(names(yield* repo.removableDependencies({ target: "@acme/a" }))).toEqual([
+              "@acme/b",
+            ]);
 
             const removed = yield* repo.planRemoveDependency({
               target: "@acme/a",
@@ -475,7 +484,7 @@ layer(NodeServices.layer)("Repo", (it) => {
     it.effect("targets are the packages in apps/ and packages/; never a template or the root", () =>
       inRepo(files, (repo) =>
         Effect.gen(function* () {
-          expect(yield* repo.dependencyTargets).toEqual([
+          expect(names(yield* repo.dependencyTargets)).toEqual([
             "@camocado/repokit",
             "@repo/a",
             "@repo/b",
@@ -491,11 +500,11 @@ layer(NodeServices.layer)("Repo", (it) => {
         Effect.gen(function* () {
           const offered = (target: string, field: Plan.AddableField) =>
             repo.addableDependencies({ target, field });
-          expect(yield* offered("@repo/a", "devDependencies")).toEqual([
+          expect(names(yield* offered("@repo/a", "devDependencies"))).toEqual([
             "@camocado/repokit",
             "@repo/c",
           ]);
-          expect(yield* offered("@repo/a", "dependencies")).toEqual([
+          expect(names(yield* offered("@repo/a", "dependencies"))).toEqual([
             "@camocado/repokit",
             "@repo/b",
             "@repo/c",
@@ -505,11 +514,14 @@ layer(NodeServices.layer)("Repo", (it) => {
     );
 
     it.effect("dep rm offers the target's Repo dependencies, those no package has included", () =>
-      inRepo(files, (repo) =>
+      inRepo(files, (repo, root) =>
         Effect.gen(function* () {
-          expect(yield* repo.removableDependencies({ target: "@repo/a" })).toEqual(["@repo/b"]);
+          expect(yield* repo.removableDependencies({ target: "@repo/a" })).toEqual([
+            { packageName: "@repo/b", packagePath: `${root}/packages/b` },
+          ]);
+          // No package has it, so there is nowhere to show beside it.
           expect(yield* repo.removableDependencies({ target: "@repo/web" })).toEqual([
-            "@repo/gone",
+            { packageName: "@repo/gone", packagePath: undefined },
           ]);
         }),
       ),
@@ -544,8 +556,8 @@ layer(NodeServices.layer)("Repo", (it) => {
           },
           (repo) => Effect.all([repo.removablePackages, repo.privatePackages]),
         );
-        expect(removable).toEqual(["a", "b"]);
-        expect(publishable).toEqual(["b", "clikit", "repokit"]);
+        expect(names(removable)).toEqual(["@acme/a", "@repo/b"]);
+        expect(names(publishable)).toEqual(["@camocado/clikit", "@camocado/repokit", "@repo/b"]);
       }),
     );
   });

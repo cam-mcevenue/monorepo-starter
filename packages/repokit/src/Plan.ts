@@ -611,6 +611,16 @@ const resolvePrivateScope = Effect.fnUntraced(function* (draft: Draft, path: Pat
   return scope;
 });
 
+/** The package in `packages/` a person named by its folder or its `package.json` name. */
+const findInPackages = (snapshot: Snapshot.Snapshot, path: Path.Path, input: string) =>
+  Packages.find({
+    snapshot,
+    path,
+    dirs: [Packages.PACKAGES_DIR],
+    where: `${Packages.PACKAGES_DIR}/`,
+    input,
+  });
+
 /** Refuse a member that would publish against a private package. */
 const ensurePublishable = (snapshot: Snapshot.Snapshot, member: Snapshot.Member) => {
   const byName = new Map(snapshot.members.map((m) => [m.manifest.name, m]));
@@ -656,8 +666,8 @@ export interface MakePublicInput {
   readonly snapshot: Snapshot.Snapshot;
   /** Every source file the rename may touch. */
   readonly sources: Snapshot.Sources;
-  /** The directory name under `packages/`. */
-  readonly name: Model.PackageName;
+  /** The package's folder under `packages/`, or its `package.json` name. */
+  readonly name: string;
   /** Names a scope for a repo that has none yet; the plan then records it. */
   readonly scope?: Settings.Scope | undefined;
 }
@@ -668,21 +678,18 @@ export interface MakePublicInput {
  * **Details**
  *
  * It renames the package into the Repo's public scope in every source file and
- * manifest, drops `private`, and syncs. It refuses a directory that isn't a
- * package, a package that is already public, and one that depends on private
- * packages.
+ * manifest, drops `private`, and syncs. The package is named by its folder or
+ * its `package.json` name. It refuses a name no package in `packages/` has, a
+ * package that is already public, and one that depends on private packages.
  *
  * @category constructors
  * @since 1.0.0
  */
 export const makePublic = Effect.fn("Plan.makePublic")(function* (input: MakePublicInput) {
-  const { snapshot, sources, name, scope } = input;
+  const { snapshot, sources, scope } = input;
   const path = yield* Path.Path;
-  const dir = path.join(snapshot.root, Packages.PACKAGES_DIR, name);
-  const target = snapshot.members.find((member) => member.dir === dir);
-  if (target === undefined) {
-    return yield* new RepoError.PackageNotFound({ dir: dir });
-  }
+  const { member: target, folder } = yield* findInPackages(snapshot, path, input.name);
+  const dir = target.dir;
   if (!Packages.isPrivate(target)) {
     return yield* new RepoError.RefusedAlreadyPublic({ dir: dir });
   }
@@ -695,7 +702,7 @@ export const makePublic = Effect.fn("Plan.makePublic")(function* (input: MakePub
       path: Packages.manifestPath({ path, member: target }),
     });
   }
-  const to = `${resolved}/${from.split("/").pop() ?? name}`;
+  const to = `${resolved}/${from.split("/").pop() ?? folder}`;
 
   for (const [file, original] of sources) {
     // Read through the draft: the scope may already have been written to the root manifest.
@@ -726,6 +733,8 @@ export interface CreateInput {
   readonly visibility: Model.Visibility;
   /** Names a scope for a repo that has none yet; the plan then records it. */
   readonly scope?: Settings.Scope | undefined;
+  /** The scope `name` was given in, if any, which must be the one the package is named into. */
+  readonly nameScope?: Settings.Scope | undefined;
 }
 
 /**
@@ -736,7 +745,8 @@ export interface CreateInput {
  * The copy repoints the template's own package name at the new one, and its
  * tsconfig `extends` at the new depth. A public package is named into the scope
  * as it is copied, then published exactly as `makePublic` would. It refuses a
- * directory that is already there.
+ * directory that is already there, and a name given in a scope other than the
+ * one the package is named into.
  *
  * @category constructors
  * @since 1.0.0
@@ -749,10 +759,19 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
     return yield* new RepoError.AlreadyExists({ dir: packagePath });
   }
   const draft = makeDraft(snapshot, path);
-  const packageName =
+  const namedInto =
     visibility === "public"
-      ? `${yield* resolvePublicScope(draft, path, scope)}/${name}`
-      : `${yield* resolvePrivateScope(draft, path)}/${name}`;
+      ? yield* resolvePublicScope(draft, path, scope)
+      : yield* resolvePrivateScope(draft, path);
+  if (input.nameScope !== undefined && input.nameScope !== namedInto) {
+    return yield* new RepoError.OutsideScope({
+      given: input.nameScope,
+      scope: namedInto,
+      unscoped: name,
+      visibility,
+    });
+  }
+  const packageName = `${namedInto}/${name}`;
 
   // The template's own package name is the string to repoint, so templates are
   // free to name themselves anything without the CLI knowing about it.
@@ -826,8 +845,8 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
 export interface RemoveInput {
   /** The Repo as it is now. */
   readonly snapshot: Snapshot.Snapshot;
-  /** The directory name under `packages/`. */
-  readonly name: Model.PackageName;
+  /** The package's folder under `packages/`, or its `package.json` name. */
+  readonly name: string;
 }
 
 /**
@@ -835,25 +854,23 @@ export interface RemoveInput {
  *
  * **Details**
  *
- * It refuses a protected name, a directory that isn't a package in the Repo, and
- * a package any member still depends on.
+ * The package is named by its folder or its `package.json` name. It refuses a
+ * name no package in `packages/` has, a protected package, and a package any
+ * member still depends on.
  *
  * @category constructors
  * @since 1.0.0
  */
 export const remove = Effect.fn("Plan.remove")(function* (input: RemoveInput) {
-  const { snapshot, name } = input;
+  const { snapshot } = input;
   const path = yield* Path.Path;
-  const packagePath = path.join(snapshot.root, Packages.PACKAGES_DIR, name);
+  const { member: target, folder } = yield* findInPackages(snapshot, path, input.name);
+  const packagePath = target.dir;
   const settings = Packages.settingsOf(snapshot);
-  if (SettingsBlock.isProtected(settings, name)) {
+  if (SettingsBlock.isProtected(settings, folder)) {
     return yield* new RepoError.ProtectedPackage({ dir: packagePath });
   }
-  const target = snapshot.members.find((member) => member.dir === packagePath);
-  if (target === undefined) {
-    return yield* new RepoError.PackageNotFound({ dir: packagePath });
-  }
-  const packageName = target.manifest.name ?? `${SettingsBlock.privateScope(settings)}/${name}`;
+  const packageName = target.manifest.name ?? `${SettingsBlock.privateScope(settings)}/${folder}`;
   const dependents = dependentsOf(snapshot, packageName, path);
   if (dependents.length > 0) {
     return yield* new RepoError.HasDependents({ packageName, dependents });
@@ -1035,7 +1052,9 @@ const planManifest = Effect.fnUntraced(function* (options: {
  *
  * **Details**
  *
- * The entry is written with `workspace:*`. One the target lists in another
+ * The entry is written with `workspace:*`, or `workspace:^` in
+ * `peerDependencies`, where an exact version would make the consumer match it
+ * exactly. One the target lists in another
  * field moves to `field`. One already in `field`, and only there, gives a
  * plan that changes nothing. It refuses, before anything is written:
  *
@@ -1119,7 +1138,7 @@ export const addDependency = Effect.fn("Plan.addDependency")(function* (input: A
       json: target.member.json,
       name: dependency.name,
       field,
-      specifier: RepoDependencies.SPECIFIER,
+      specifier: RepoDependencies.specifierFor(field),
     }),
   });
   const [first, ...rest] = entries.map((entry) => entry.field).filter((other) => other !== field);
@@ -1151,13 +1170,38 @@ export interface RemoveDependencyInput {
 }
 
 /**
+ * The name of the dependency `removeDependency` removes: `given` itself when
+ * the target lists it, else the name of the package in `packages/` whose
+ * folder or name it is, else `given` as it is, since a dependency on a name no
+ * package has can be removed too.
+ */
+const listedName = Effect.fnUntraced(function* (options: {
+  readonly snapshot: Snapshot.Snapshot;
+  readonly path: Path.Path;
+  readonly target: RepoDependencies.Candidate;
+  readonly given: string;
+}) {
+  const { snapshot, path, target, given } = options;
+  if (RepoDependencies.entriesFor({ manifest: target.member.manifest, name: given }).length > 0) {
+    return given;
+  }
+  return yield* RepoDependencies.find({ snapshot, path, side: "dependency", name: given }).pipe(
+    Effect.map((found) => found.name),
+    Effect.catchTags({
+      UnknownPackage: () => Effect.succeed(given),
+      AppAsDependency: () => Effect.succeed(given),
+    }),
+  );
+});
+
+/**
  * Plans removing `dependency` from every field of `target` that lists it as a
  * Repo dependency, then syncing so build references follow.
  *
  * **Details**
  *
- * Only the target is looked up: a dependency on a name no package in the Repo
- * has is removed like any other, which is how to act on the `sync` finding
+ * Either package may be named by its folder or its `package.json` name. A
+ * dependency on a name no package in the Repo has is removed like any other, which is how to act on the `sync` finding
  * for one. One the target doesn't list gives a plan that changes nothing. It
  * refuses a target that isn't a package in `apps/` or `packages/`, with
  * `UnknownPackage`, and a dependency the target installs from npm, with
@@ -1177,20 +1221,21 @@ export const removeDependency = Effect.fn("Plan.removeDependency")(function* (
     side: "target",
     name: input.target,
   });
+  const dependencyName = yield* listedName({ snapshot, path, target, given: input.dependency });
   const entries = RepoDependencies.entriesFor({
     manifest: target.member.manifest,
-    name: input.dependency,
+    name: dependencyName,
   });
   const npmEntry = npmEntryIn(entries);
   if (npmEntry !== undefined) {
     return yield* new RepoError.InstalledFromNpm({
       target: target.name,
-      dependency: input.dependency,
+      dependency: dependencyName,
       specifier: npmEntry.specifier,
       operation: "rm",
     });
   }
-  const described = describeTarget(target, input.dependency);
+  const described = describeTarget(target, dependencyName);
   const [first, ...rest] = entries.map((entry) => entry.field);
   if (first === undefined) {
     return {
@@ -1203,7 +1248,7 @@ export const removeDependency = Effect.fn("Plan.removeDependency")(function* (
     snapshot,
     path,
     member: target.member,
-    json: RepoDependencies.withoutEntry({ json: target.member.json, name: input.dependency }),
+    json: RepoDependencies.withoutEntry({ json: target.member.json, name: dependencyName }),
   });
   return {
     steps,
