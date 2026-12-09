@@ -22,8 +22,8 @@ export const changesOf = (steps: ReadonlyArray<Plan.Step>): ReadonlyArray<Change
   );
 
 /**
- * Apply the plan and relink, or under `--dry-run` only report it. Under
- * `--no-install`, says on stderr what is left to do.
+ * Commit the plan, or under `--dry-run` only report it. When `--no-install`
+ * left the install and format undone, says on stderr what is left to do.
  *
  * @internal
  */
@@ -36,13 +36,15 @@ export const applyPlan = Effect.fnUntraced(function* (
     return { dryRun: true, changes, installed: false } satisfies PlanOutput.PlanOutcome;
   }
   const repo = yield* Repo.Repo;
-  yield* repo.apply(plan);
-  if (options.install) {
-    yield* repo.install;
-  } else {
+  const committed = yield* repo.commit(plan, { install: options.install });
+  if (!committed.formatted) {
     yield* PlanOutput.adviseInstall;
   }
-  return { dryRun: false, changes, installed: options.install } satisfies PlanOutput.PlanOutcome;
+  return {
+    dryRun: false,
+    changes,
+    installed: committed.installed,
+  } satisfies PlanOutput.PlanOutcome;
 });
 
 /**

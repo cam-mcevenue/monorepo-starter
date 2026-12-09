@@ -40,7 +40,8 @@ export const sync = Command.make(
       const findings = check ? plan.findings : plan.findings.filter((f) => !f.fixable);
       const changes = check ? [] : changesOf(plan.steps);
       if (!check) {
-        yield* repo.apply(plan);
+        // A sync plan never relinks, so this formats and never installs.
+        yield* repo.commit(plan, { install: false });
       }
       if (findings.length > 0) {
         return yield* new RepoError.OutOfSync({

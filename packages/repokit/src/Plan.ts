@@ -69,7 +69,7 @@ export const Step = Data.taggedEnum<Step>();
  *
  * **Details**
  *
- * The `Repo` service's `apply` runs the steps in order. A plan with no steps changes nothing.
+ * The `Repo` service's `commit` runs the steps in order. A plan with no steps changes nothing.
  *
  * @category models
  * @since 1.0.0
@@ -79,6 +79,11 @@ export interface Plan {
   readonly steps: ReadonlyArray<Step>;
   /** What the plan found out of place but doesn't change. */
   readonly findings: ReadonlyArray<Finding>;
+  /**
+   * Whether the plan adds, renames or removes a package, so the Repo must be
+   * relinked before its own config, which may import packages by name, loads.
+   */
+  readonly relinks: boolean;
 }
 
 /**
@@ -284,7 +289,7 @@ const syncWith = (snapshot: Snapshot.Snapshot, path: Path.Path): Plan => {
       fixable: false,
     });
   }
-  return { steps, findings };
+  return { steps, findings, relinks: false };
 };
 
 /**
@@ -531,7 +536,7 @@ export const makePublic = Effect.fn("Plan.makePublic")(function* (input: MakePub
     }
   }
   yield* publish(draft, dir, path);
-  return { steps: draft.steps(), findings: [], from, to } satisfies MakePublicPlan;
+  return { steps: draft.steps(), findings: [], relinks: true, from, to } satisfies MakePublicPlan;
 });
 
 /**
@@ -633,7 +638,13 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
   if (visibility === "public") {
     yield* publish(draft, packagePath, path);
   }
-  return { steps: draft.steps(), findings: [], packageName, packagePath } satisfies CreatePlan;
+  return {
+    steps: draft.steps(),
+    findings: [],
+    relinks: true,
+    packageName,
+    packagePath,
+  } satisfies CreatePlan;
 });
 
 /**
@@ -684,6 +695,7 @@ export const remove = Effect.fn("Plan.remove")(function* (input: RemoveInput) {
   return {
     steps: draft.steps(),
     findings: [],
+    relinks: true,
     packageName,
     packagePath,
     wasPublic: !Packages.isPrivate(target),

@@ -2,9 +2,9 @@
  * The Repo the CLI is working in.
  *
  * Every operation is a plan first: the `plan*` methods read the Repo and return
- * what they would do, refusing before anything is written, and `apply` carries
+ * what they would do, refusing before anything is written, and `commit` carries
  * a plan out. Commands decide in between whether to confirm, print the plan
- * instead, or install after.
+ * instead, or allow the install.
  *
  * @since 1.0.0
  */
@@ -74,15 +74,43 @@ export interface Service {
     name: Model.PackageName,
   ) => Effect.Effect<Plan.RemovePlan, LoadError | Effect.Error<ReturnType<typeof Plan.remove>>>;
   /**
-   * Carry out a plan's steps in order, then format what it wrote, returning
-   * those paths. A directory a copy created is removed again if any later step
-   * fails, so a failed `pkg add` leaves nothing behind.
+   * Carry out a plan's steps in order, then leave the Repo as its tools expect.
+   * See `Committed` for what runs after the steps, and in what order.
+   *
+   * A directory a copy created is removed again if a later step fails, so a
+   * failed `pkg add` leaves nothing behind. Once the steps are done nothing is
+   * undone: a failed install or format fails the commit and keeps what it wrote.
    */
-  readonly apply: (
+  readonly commit: (
     plan: Plan.Plan,
-  ) => Effect.Effect<ReadonlyArray<string>, RepoError.FileSystemFailed | RepoError.ProcessFailed>;
-  /** Relink the repo's packages after members were added, renamed or removed. */
-  readonly install: Effect.Effect<void, RepoError.ProcessFailed>;
+    options: {
+      /** Whether a plan that `relinks` may install; `false` under `--no-install`. */
+      readonly install: boolean;
+    },
+  ) => Effect.Effect<Committed, RepoError.FileSystemFailed | RepoError.ProcessFailed>;
+}
+
+/**
+ * What a commit did after the plan's steps.
+ *
+ * **Details**
+ *
+ * A plan that `relinks` installs first, then formats what it wrote: the
+ * formatter loads the Repo's config, which can import a package by a name only
+ * the install links. When the install isn't allowed, the format can't run
+ * either, and both are left to the operator. A plan that doesn't relink just
+ * formats.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface Committed {
+  /** The absolute paths the plan wrote. */
+  readonly written: ReadonlyArray<string>;
+  /** Whether the Repo was relinked. */
+  readonly installed: boolean;
+  /** Whether `written` was formatted; `false` only when a needed install was not allowed. */
+  readonly formatted: boolean;
 }
 
 /**
@@ -100,8 +128,8 @@ export interface Service {
  *   const template = yield* repo.template("pkg-effect")
  *   const name = yield* Model.decodePackageName("widget")
  *   const plan = yield* repo.planCreate({ template, name, visibility: "private" })
- *   yield* repo.apply(plan)
- *   yield* repo.install
+ *   const committed = yield* repo.commit(plan, { install: true })
+ *   return committed.written
  * })
  * ```
  *
@@ -297,7 +325,10 @@ export const make = Effect.fnUntraced(function* (given: string) {
     return yield* Plan.remove({ snapshot: yield* load, name }).pipe(withPath);
   });
 
-  const apply = Effect.fn("Repo.apply")(function* (plan: Plan.Plan) {
+  const commit = Effect.fn("Repo.commit")(function* (
+    plan: Plan.Plan,
+    options: { readonly install: boolean },
+  ) {
     const copied: Array<string> = [];
     const run = Effect.forEach(
       plan.steps,
@@ -324,11 +355,17 @@ export const make = Effect.fnUntraced(function* (given: string) {
     const written = plan.steps.flatMap((step) => (step._tag === "Write" ? [step.path] : []));
     // Whatever happened, the disk may have changed: the next read starts fresh.
     yield* run.pipe(
-      Effect.andThen(toolchain.format(root, written)),
       Effect.onError(() => rollback),
       Effect.ensuring(forget),
     );
-    return written;
+    if (plan.relinks && !options.install) {
+      return { written, installed: false, formatted: false } satisfies Committed;
+    }
+    if (plan.relinks) {
+      yield* toolchain.install(root);
+    }
+    yield* toolchain.format(root, written);
+    return { written, installed: plan.relinks, formatted: true } satisfies Committed;
   });
 
   return Repo.of({
@@ -344,8 +381,7 @@ export const make = Effect.fnUntraced(function* (given: string) {
     planCreate: planCreateIn,
     planMakePublic: planMakePublicIn,
     planRemove: planRemoveIn,
-    apply,
-    install: toolchain.install(root),
+    commit,
   });
 });
 
