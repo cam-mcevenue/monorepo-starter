@@ -1,7 +1,18 @@
 {
-  "name": "@repo/clikit",
+  "name": "@camocado/clikit",
   "version": "0.0.0",
-  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/camocado/toolbox.git",
+    "directory": "packages/clikit"
+  },
+  "files": [
+    "src/**/*.ts",
+    "dist/**/*.js",
+    "dist/**/*.js.map",
+    "dist/**/*.d.ts",
+    "dist/**/*.d.ts.map"
+  ],
   "type": "module",
   "sideEffects": false,
   "exports": {
@@ -11,6 +22,20 @@
     "./internal/*": null,
     "./index": null,
     "./*/index": null
+  },
+  "publishConfig": {
+    "exports": {
+      "./package.json": "./package.json",
+      ".": "./dist/index.js",
+      "./*": "./dist/*.js",
+      "./internal/*": null,
+      "./index": null,
+      "./*/index": null
+    },
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsrs -b tsconfig.build.json"
   },
   "devDependencies": {
     "@effect/platform-node": "catalog:effect",
@@ -25,5 +50,8 @@
     "@effect/platform-node": {
       "optional": true
     }
+  },
+  "engines": {
+    "node": ">=26"
   }
 }

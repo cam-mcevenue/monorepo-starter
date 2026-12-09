@@ -1,12 +1,12 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Cause, Effect, Layer, Runtime, Schema } from "effect";
 import { Argument, Command, Flag, GlobalFlag } from "effect/cli";
-import * as CliKit from "@repo/clikit/CliKit";
-import * as CliKitError from "@repo/clikit/CliKitError";
-import * as Interaction from "@repo/clikit/Interaction";
-import * as Message from "@repo/clikit/Message";
-import * as Output from "@repo/clikit/Output";
-import * as Testing from "@repo/clikit/Testing";
+import * as CliKit from "@camocado/clikit/CliKit";
+import * as CliKitError from "@camocado/clikit/CliKitError";
+import * as Interaction from "@camocado/clikit/Interaction";
+import * as Message from "@camocado/clikit/Message";
+import * as Output from "@camocado/clikit/Output";
+import * as Testing from "@camocado/clikit/Testing";
 
 /**
  * Seam A: CliKit's contract, through `CliKit.run` over a toy command tree
@@ -16,7 +16,7 @@ import * as Testing from "@repo/clikit/Testing";
 class ToyUsage extends CliKitError.usage(
   Schema.TaggedError<ToyUsage, { readonly brand: unique symbol }>()("ToyUsage", {}),
 ) {
-  get text() {
+  override get text() {
     return Message.msg`the toy needs another word`;
   }
 }
@@ -24,7 +24,7 @@ class ToyUsage extends CliKitError.usage(
 class ToyRefused extends CliKitError.refused(
   Schema.TaggedError<ToyRefused, { readonly brand: unique symbol }>()("ToyRefused", {}),
 ) {
-  get text() {
+  override get text() {
     return Message.msg`the toy won't`;
   }
 }
@@ -32,7 +32,7 @@ class ToyRefused extends CliKitError.refused(
 class ToyFailed extends CliKitError.failed(
   Schema.TaggedError<ToyFailed, { readonly brand: unique symbol }>()("ToyFailed", {}),
 ) {
-  get text() {
+  override get text() {
     return Message.msg`the toy's battery is flat`;
   }
 }

@@ -218,15 +218,15 @@ importers:
 
   .:
     devDependencies:
+      '@camocado/oxlint':
+        specifier: workspace:*
+        version: link:packages/oxlint-plugin
+      '@camocado/repokit':
+        specifier: workspace:*
+        version: link:packages/repokit
       '@effect/tsgo':
         specifier: catalog:tooling
         version: 0.76.0
-      '@repo/oxlint-plugin':
-        specifier: workspace:*
-        version: link:packages/oxlint-plugin
-      '@repo/repokit':
-        specifier: workspace:*
-        version: link:packages/repokit
       '@types/node':
         specifier: catalog:tooling
         version: 26.6.11
@@ -267,14 +267,27 @@ importers:
         specifier: catalog:tooling
         version: 1.9.0(@types/node@26.6.11)(@vitest/ui@5.1.2)(typescript@7.0.2)
 
-  packages/repokit:
+  packages/release-check:
     dependencies:
+      effect:
+        specifier: catalog:effect
+        version: 4.2.1
+    devDependencies:
       '@effect/platform-node':
         specifier: catalog:effect
         version: 4.2.1(effect@4.2.1)(redis@6.3.1)
-      '@repo/clikit':
+      '@effect/vitest':
+        specifier: catalog:effect
+        version: 4.2.1(effect@4.2.1)(vitest@5.1.2)
+
+  packages/repokit:
+    dependencies:
+      '@camocado/clikit':
         specifier: workspace:*
         version: link:../clikit
+      '@effect/platform-node':
+        specifier: catalog:effect
+        version: 4.2.1(effect@4.2.1)(redis@6.3.1)
       effect:
         specifier: catalog:effect
         version: 4.2.1

@@ -1,14 +1,14 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Context, Data, Effect, Layer, Schema, SchemaGetter } from "effect";
 import { CliError } from "effect/cli";
-import { rk } from "@repo/repokit";
-import * as CliKit from "@repo/clikit/CliKit";
-import * as Plan from "@repo/repokit/Plan";
-import * as RepoError from "@repo/repokit/RepoError";
-import * as Settings from "@repo/repokit/Settings";
-import * as Snapshot from "@repo/repokit/Snapshot";
-import * as Repo from "@repo/repokit/Repo";
-import * as Testing from "@repo/clikit/Testing";
+import { rk } from "@camocado/repokit";
+import * as CliKit from "@camocado/clikit/CliKit";
+import * as Plan from "@camocado/repokit/Plan";
+import * as RepoError from "@camocado/repokit/RepoError";
+import * as Settings from "@camocado/repokit/Settings";
+import * as Snapshot from "@camocado/repokit/Snapshot";
+import * as Repo from "@camocado/repokit/Repo";
+import * as Testing from "@camocado/clikit/Testing";
 
 /**
  * The CLI as `bin.ts` runs it, over a stub repo, so these test its own
@@ -24,7 +24,7 @@ import * as Testing from "@repo/clikit/Testing";
  * resolves at runtime.
  */
 // @ts-expect-error internals are not importable across the package boundary
-export type BoundaryGuard = typeof import("@repo/repokit/internal/commands/pkg");
+export type BoundaryGuard = typeof import("@camocado/repokit/internal/commands/pkg");
 
 const root = "/repo";
 

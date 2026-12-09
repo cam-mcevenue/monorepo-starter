@@ -1,4 +1,4 @@
-import * as NoRelativePackageImports from "@repo/oxlint-plugin/NoRelativePackageImports";
+import * as NoRelativePackageImports from "@camocado/oxlint/NoRelativePackageImports";
 import { inFixture, tester } from "./tester.ts";
 
 const appFile = inFixture("app", "src", "index.ts");

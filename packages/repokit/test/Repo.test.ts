@@ -1,11 +1,11 @@
 import { NodeServices } from "@effect/platform-node";
 import { describe, expect, layer } from "@effect/vitest";
 import { Effect, FileSystem, Layer, Path, Ref } from "effect";
-import type { JsonObject } from "@repo/repokit/Manifest";
-import * as Model from "@repo/repokit/Model";
-import * as Plan from "@repo/repokit/Plan";
-import * as Toolchain from "@repo/repokit/Toolchain";
-import * as Repo from "@repo/repokit/Repo";
+import type { JsonObject } from "@camocado/repokit/Manifest";
+import * as Model from "@camocado/repokit/Model";
+import * as Plan from "@camocado/repokit/Plan";
+import * as Toolchain from "@camocado/repokit/Toolchain";
+import * as Repo from "@camocado/repokit/Repo";
 
 /**
  * The service against a real directory, with the toolchain faked: members are
@@ -292,8 +292,8 @@ layer(NodeServices.layer)("Repo", (it) => {
               private: true,
               repokit: { protectedPackages: ["clikit", "repokit"] },
             },
-            "packages/repokit/package.json": { name: "@repo/repokit", private: true },
-            "packages/clikit/package.json": { name: "@repo/clikit", private: true },
+            "packages/repokit/package.json": { name: "@camocado/repokit", private: true },
+            "packages/clikit/package.json": { name: "@camocado/clikit", private: true },
             "packages/b/package.json": { name: "@repo/b", private: true },
             "packages/a/package.json": { name: "@acme/a" },
           },

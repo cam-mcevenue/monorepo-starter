@@ -1,7 +1,7 @@
 import { Context, Effect, Layer, Schema, Stdio } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import * as CliKitError from "@repo/clikit/CliKitError";
-import * as Process from "@repo/clikit/Process";
+import * as CliKitError from "@camocado/clikit/CliKitError";
+import * as Process from "@camocado/clikit/Process";
 
 /**
  * The repo's own tools, as the CLI calls them: pnpm to list the repo's packages,
@@ -26,7 +26,9 @@ export interface Service {
   readonly install: (root: string) => Effect.Effect<void, Process.Failed>;
 }
 
-export class Toolchain extends Context.Service<Toolchain, Service>()("@repo/repokit/Toolchain") {}
+export class Toolchain extends Context.Service<Toolchain, Service>()(
+  "@camocado/repokit/Toolchain",
+) {}
 
 const PnpmProjects = Schema.fromJsonString(Schema.Array(Schema.Struct({ path: Schema.String })));
 

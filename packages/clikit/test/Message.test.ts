@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import * as Message from "@repo/clikit/Message";
+import * as Message from "@camocado/clikit/Message";
 
 describe("message", () => {
   it("keeps emphasised parts apart, flattening nested messages and lists", () => {

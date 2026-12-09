@@ -1,10 +1,10 @@
 import { Effect, Option } from "effect";
 import * as Model from "../../../Model.ts";
-import * as Message from "@repo/clikit/Message";
+import * as Message from "@camocado/clikit/Message";
 import * as RepoError from "../../../RepoError.ts";
 import * as Repo from "../../../Repo.ts";
-import * as Interaction from "@repo/clikit/Interaction";
-import * as Output from "@repo/clikit/Output";
+import * as Interaction from "@camocado/clikit/Interaction";
+import * as Output from "@camocado/clikit/Output";
 import * as Settings from "../../../Settings.ts";
 
 /**
