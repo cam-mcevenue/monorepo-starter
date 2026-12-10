@@ -198,7 +198,7 @@ export interface Committed extends Plan.ToolRuns {
  * const add = Effect.gen(function* () {
  *   const repo = yield* Repo.Repo
  *   const template = yield* repo.template("pkg-effect")
- *   const name = yield* Model.decodePackageName("widget")
+ *   const name = yield* Model.decodeNewPackageName("widget")
  *   const plan = yield* repo.planCreate({ template, name, visibility: "private" })
  *   const committed = yield* repo.commit(plan, { install: true })
  *   return committed.written
