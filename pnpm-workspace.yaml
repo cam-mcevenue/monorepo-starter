@@ -28,11 +28,11 @@ catalogs:
     "@alchemy.run/doppler": 2.0.0-beta.85
     alchemy: 2.0.0-beta.85
   tooling:
-    "@effect/tsgo": 0.76.0
-    "@types/node": 26.6.11
-    tsrs: 7.1.0-rc.1
-    vite: npm:@voidzero-dev/vite-plus-core@8.4.0
-    vite-plus: 1.9.0
+    "@effect/tsgo": 0.76.2
+    "@types/node": 26.6.12
+    tsrs: 7.1.0-rc.3
+    vite: npm:@voidzero-dev/vite-plus-core@8.4.2000
+    vite-plus: 1.10.0
     vitest: 5.1.0
 
 overrides:
