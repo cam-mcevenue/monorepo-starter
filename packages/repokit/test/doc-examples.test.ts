@@ -98,7 +98,7 @@ describe("failuresIn", () => {
         output,
         resolve,
         written,
-        project: "/repo/pkg/.rk-docs-x/tsconfig.json",
+        config: "/repo/pkg/tsconfig.json",
       }),
     ).toEqual([
       {
@@ -118,7 +118,7 @@ describe("failuresIn", () => {
     ]);
   });
 
-  it("keeps an error outside the examples where it is, and one with no file on the config", () => {
+  it("keeps an error outside the examples where it is, and one with no file on the package's config", () => {
     const output = [
       "src/B.ts(3,2): error TS1005: ';' expected.",
       "error TS5083: Cannot read file '/repo/pkg/tsconfig.json'.",
@@ -128,12 +128,12 @@ describe("failuresIn", () => {
         output,
         resolve,
         written,
-        project: "/repo/pkg/.rk-docs-x/tsconfig.json",
+        config: "/repo/pkg/tsconfig.json",
       }),
     ).toEqual([
       { path: "/repo/pkg/src/B.ts", line: 3, column: 2, code: "TS1005", message: "';' expected." },
       {
-        path: "/repo/pkg/.rk-docs-x/tsconfig.json",
+        path: "/repo/pkg/tsconfig.json",
         line: 1,
         column: 1,
         code: "TS5083",

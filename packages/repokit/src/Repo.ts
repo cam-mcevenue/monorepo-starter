@@ -8,7 +8,7 @@
  *
  * @since 1.0.0
  */
-import { Context, Duration, Effect, FileSystem, Layer, Path, PathFilter } from "effect";
+import { Context, Duration, Effect, FileSystem, Layer, Path, PathFilter, Schema } from "effect";
 import * as CliKit from "@camocado/clikit/CliKit";
 import { decodeText } from "./Manifest.ts";
 import * as Rename from "./internal/rename.ts";
@@ -136,6 +136,26 @@ export interface Service {
 }
 
 /**
+ * A package whose `src/` has examples in its doc comments, with how many.
+ *
+ * @category schemas
+ * @since 1.0.0
+ */
+export const PackageExamples = Schema.Struct({
+  packageName: Schema.String,
+  /** Absolute. */
+  packagePath: Schema.String,
+  examples: Schema.Int,
+});
+/**
+ * A package whose `src/` has examples in its doc comments, with how many.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface PackageExamples extends Schema.Schema.Type<typeof PackageExamples> {}
+
+/**
  * What `checkExamples` found: each package with examples, and every error in
  * them, in file and line order. No errors means every example typechecks.
  *
@@ -143,23 +163,12 @@ export interface Service {
  * @since 1.0.0
  */
 export interface ExamplesChecked {
-  /** Each package whose `src/` has examples, with how many. */
-  readonly packages: ReadonlyArray<{
-    readonly packageName: string;
-    readonly packagePath: string;
-    readonly examples: number;
-  }>;
+  readonly packages: ReadonlyArray<PackageExamples>;
   readonly failures: ReadonlyArray<RepoError.ExampleFailure>;
 }
 
-/**
- * The prefix of the directory `checkExamples` writes a package's examples
- * into, inside the package, and removes again.
- *
- * @category constants
- * @since 1.0.0
- */
-export const EXAMPLES_DIR_PREFIX = ".rk-docs-";
+/** The directory `checkExamples` writes a package's examples into, inside it. */
+const EXAMPLES_DIR_PREFIX = ".rk-docs-";
 
 /**
  * What a commit wrote, the tools it ran after, and the ones that are the
@@ -416,7 +425,7 @@ export const make = Effect.fnUntraced(function* (given: string) {
   const examplesFragment = path.join(fragmentsDir, "tsconfig.examples.json");
 
   /** The examples in one package's `src/`, checked; none when it has no `src/` or `tsconfig.json`. */
-  const checkPackageExamples = Effect.fnUntraced(function* (dir: string) {
+  const checkPackageExamples = Effect.fn("Repo.checkPackageExamples")(function* (dir: string) {
     const src = path.join(dir, "src");
     const config = path.join(dir, "tsconfig.json");
     const checkable =
@@ -460,19 +469,16 @@ export const make = Effect.fnUntraced(function* (given: string) {
         yield* fs
           .writeFileString(project, JSON.stringify(tsconfig, null, 2))
           .pipe(fileSystemFailed("write", project));
-        const { output, exitCode } = yield* toolchain.typecheck({ root, project });
+        const { output, exitCode, command } = yield* toolchain.typecheck({ root, project });
         const failures = DocExamples.failuresIn({
           output,
           resolve: (file) => path.resolve(root, file),
           written,
-          project,
+          config,
         });
         // A failed run that reported nothing we can read is a failure of the tool.
         if (exitCode !== 0 && failures.length === 0) {
-          return yield* new RepoError.ProcessExited({
-            command: "pnpm exec effect-tsgo tsrs",
-            exitCode,
-          });
+          return yield* new RepoError.ProcessExited({ command, exitCode });
         }
         return { examples: examples.length, failures };
       }),

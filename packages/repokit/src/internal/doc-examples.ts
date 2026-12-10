@@ -2,6 +2,7 @@
  * The `ts` examples in a source file's doc comments, and the compiler's
  * report on them, mapped back to the lines they came from.
  */
+import type * as RepoError from "../RepoError.ts";
 
 /**
  * One example: the code of a ` ```ts ` block in a doc comment, with the
@@ -71,24 +72,10 @@ export const examplesIn = (text: string): ReadonlyArray<Example> => {
 };
 
 /**
- * One error the compiler reported, where a person fixes it.
+ * An example as it was written for the compiler, and the source it came from.
  *
  * @internal
  */
-export interface Failure {
-  /** Absolute path of the file to fix: the source an example came from. */
-  readonly path: string;
-  /** From 1. */
-  readonly line: number;
-  /** From 1. */
-  readonly column: number;
-  /** Such as `TS2322`. */
-  readonly code: string;
-  /** The compiler's message, continuation lines included. */
-  readonly message: string;
-}
-
-/** An example as it was written for the compiler, and the source it came from. */
 export interface Written {
   /** Absolute path of the source file. */
   readonly source: string;
@@ -101,7 +88,7 @@ const unlocated = /^error (TS\d+): (.*)$/;
 /**
  * The errors in `output`, the compiler's report under `--pretty false`. An
  * error in a written example is moved to the line and column it came from;
- * any other stays where it is, and one naming no file is put on `project`.
+ * any other stays where it is, and one naming no file is put on `config`.
  *
  * @internal
  */
@@ -112,10 +99,10 @@ export const failuresIn = (options: {
   readonly resolve: (file: string) => string;
   /** Each example by the absolute path it was written to. */
   readonly written: ReadonlyMap<string, Written>;
-  /** Absolute path of the config the compiler ran. */
-  readonly project: string;
-}): ReadonlyArray<Failure> => {
-  const failures: Array<Failure> = [];
+  /** Absolute path of the package's own `tsconfig.json`, for an error that names no file. */
+  readonly config: string;
+}): ReadonlyArray<RepoError.ExampleFailure> => {
+  const failures: Array<RepoError.ExampleFailure> = [];
   for (const line of options.output.split("\n")) {
     const at = located.exec(line);
     const bare = at === null ? unlocated.exec(line) : null;
@@ -137,7 +124,7 @@ export const failuresIn = (options: {
       );
     } else if (bare !== null) {
       const [, code = "", message = ""] = bare;
-      failures.push({ path: options.project, line: 1, column: 1, code, message });
+      failures.push({ path: options.config, line: 1, column: 1, code, message });
     } else if (/^\s/.test(line) && line.trim() !== "" && failures.length > 0) {
       const last = failures.pop();
       if (last !== undefined) {

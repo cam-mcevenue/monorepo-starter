@@ -57,6 +57,8 @@ export interface Typechecked {
   readonly output: string;
   /** 0 when it found no errors. */
   readonly exitCode: number;
+  /** The command that ran, as a failure names it. */
+  readonly command: string;
 }
 
 /**
@@ -74,7 +76,7 @@ export interface Typechecked {
  *     listMembers: (root) => Effect.succeed([root, `${root}/packages/widget`]),
  *     format: () => Effect.void,
  *     install: () => Effect.void,
- *     typecheck: () => Effect.succeed({ output: "", exitCode: 0 })
+ *     typecheck: () => Effect.succeed({ output: "", exitCode: 0, command: "tsc" })
  *   })
  * )
  * ```
@@ -140,10 +142,13 @@ export const make = Effect.gen(function* () {
   }) {
     // Through pnpm, so it is the Repo's own effect-tsgo however rk was started.
     const args = ["exec", "effect-tsgo", "tsrs", "-p", options.project, "--pretty", "false"];
-    return yield* Process.outputAndExitCode({
-      command: ChildProcess.make("pnpm", args, { cwd: options.root }),
-      label: `pnpm ${args.join(" ")}`,
+    const command = `pnpm ${args.join(" ")}`;
+    // Errors come on stdout; anything on stderr is shown, so an unread pipe never stalls it.
+    const { output, exitCode } = yield* Process.outputAndExitCode({
+      command: ChildProcess.make("pnpm", args, { cwd: options.root, stderr: "inherit" }),
+      label: command,
     }).pipe(Effect.provideContext(context));
+    return { output, exitCode, command } satisfies Typechecked;
   });
 
   return Toolchain.of({ listMembers, format, install, typecheck });

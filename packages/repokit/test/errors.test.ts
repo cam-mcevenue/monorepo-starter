@@ -27,7 +27,7 @@ const samples: Record<string, Error> = {
     packageName: "@repo/x",
     dependents: [{ path: "/repo/packages/y/package.json", field: "dependencies" }],
   }),
-  ExamplesFail: new RepoError.ExamplesFail({
+  ExamplesDontTypecheck: new RepoError.ExamplesDontTypecheck({
     failures: [
       {
         path: "/repo/packages/a/src/A.ts",

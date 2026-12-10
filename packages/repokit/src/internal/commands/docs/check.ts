@@ -9,15 +9,9 @@ import * as PlanOutput from "../plan-output.ts";
 /** @internal */
 export const DocsCheckResult = Schema.Struct({
   /** How many examples were checked, in every package. */
-  checked: Schema.Finite,
+  checked: Schema.Int,
   /** Each package whose `src/` has examples, with how many. */
-  packages: Schema.Array(
-    Schema.Struct({
-      packageName: Schema.String,
-      packagePath: Schema.String,
-      examples: Schema.Finite,
-    }),
-  ),
+  packages: Schema.Array(Repo.PackageExamples),
 });
 /** @internal */
 export interface DocsCheckResult extends Schema.Schema.Type<typeof DocsCheckResult> {}
@@ -37,7 +31,7 @@ export const check = Command.make("check", {}, () =>
     const { packages, failures } = yield* repo.checkExamples;
     const checked = packages.reduce((sum, one) => sum + one.examples, 0);
     if (failures.length > 0) {
-      return yield* new RepoError.ExamplesFail({ failures, checked });
+      return yield* new RepoError.ExamplesDontTypecheck({ failures, checked });
     }
     return { checked, packages } satisfies DocsCheckResult;
   }).pipe(Output.command({ result: DocsCheckResult, text })),

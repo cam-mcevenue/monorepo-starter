@@ -509,9 +509,9 @@ export const ExampleFailure = Schema.Struct({
   /** Absolute path of the source file. */
   path: Schema.String,
   /** From 1. */
-  line: Schema.Finite,
+  line: Schema.Int,
   /** From 1. */
-  column: Schema.Finite,
+  column: Schema.Int,
   /** The compiler's code, such as `TS2322`. */
   code: Schema.String,
   /** The compiler's message, continuation lines included. */
@@ -532,14 +532,14 @@ export interface ExampleFailure extends Schema.Schema.Type<typeof ExampleFailure
  * @category errors
  * @since 1.0.0
  */
-export class ExamplesFail extends Schema.TaggedError<
-  ExamplesFail,
+export class ExamplesDontTypecheck extends Schema.TaggedError<
+  ExamplesDontTypecheck,
   { readonly brand: unique symbol }
->()("ExamplesFail", {
+>()("ExamplesDontTypecheck", {
   /** Each error, in file and line order. */
   failures: Schema.Array(ExampleFailure),
   /** How many examples were checked. */
-  checked: Schema.Finite,
+  checked: Schema.Int,
 }) {
   override get message() {
     const count = this.failures.length;
