@@ -110,13 +110,16 @@ export interface Service {
   ) => Effect.Effect<Plan.RemovePlan, LoadError | Effect.Error<ReturnType<typeof Plan.remove>>>;
   /**
    * Typecheck the `ts` examples in the doc comments of every package's
-   * `src/`, each as a file in its own package, with the package's
+   * `src/` with `compiler`, each as a file in its own package, with the package's
    * `tsconfig.json` and repokit's `tsconfig.examples.json` fragment. Writes
    * nothing that outlives the check.
    */
-  readonly checkExamples: Effect.Effect<
+  readonly checkExamples: (options: {
+    /** The Repo's tsc-compatible compiler, such as `["effect-tsgo", "tsrs"]`. */
+    readonly compiler: Toolchain.Compiler;
+  }) => Effect.Effect<
     ExamplesChecked,
-    LoadError | RepoError.FileSystemFailed | RepoError.ProcessFailed
+    LoadError | RepoError.FileSystemFailed | RepoError.ProcessNotStarted | RepoError.CompilerFailed
   >;
   /**
    * Carry out a plan's steps in order, then run the tools `Plan.toolRuns`
@@ -425,7 +428,10 @@ export const make = Effect.fnUntraced(function* (given: string) {
   const examplesFragment = path.join(fragmentsDir, "tsconfig.examples.json");
 
   /** The examples in one package's `src/`, checked; none when it has no `src/` or `tsconfig.json`. */
-  const checkPackageExamples = Effect.fn("Repo.checkPackageExamples")(function* (dir: string) {
+  const checkPackageExamples = Effect.fn("Repo.checkPackageExamples")(function* (
+    dir: string,
+    compiler: Toolchain.Compiler,
+  ) {
     const src = path.join(dir, "src");
     const config = path.join(dir, "tsconfig.json");
     const checkable =
@@ -469,7 +475,7 @@ export const make = Effect.fnUntraced(function* (given: string) {
         yield* fs
           .writeFileString(project, JSON.stringify(tsconfig, null, 2))
           .pipe(fileSystemFailed("write", project));
-        const { output, exitCode, command } = yield* toolchain.typecheck({ root, project });
+        const { output, exitCode } = yield* toolchain.typecheck({ root, project, compiler });
         const failures = DocExamples.failuresIn({
           output,
           resolve: (file) => path.resolve(root, file),
@@ -478,18 +484,24 @@ export const make = Effect.fnUntraced(function* (given: string) {
         });
         // A failed run that reported nothing we can read is a failure of the tool.
         if (exitCode !== 0 && failures.length === 0) {
-          return yield* new RepoError.ProcessExited({ command, exitCode });
+          return yield* new RepoError.CompilerFailed({ compiler: compiler.join(" "), exitCode });
         }
         return { examples: examples.length, failures };
       }),
     );
   });
 
-  const checkExamples = Effect.gen(function* () {
+  const checkExamples = Effect.fn("Repo.checkExamples")(function* (options: {
+    readonly compiler: Toolchain.Compiler;
+  }) {
     const snapshot = yield* load;
     const checked = yield* Effect.forEach(
       snapshot.members,
-      (member) => Effect.map(checkPackageExamples(member.dir), (result) => ({ member, ...result })),
+      (member) =>
+        Effect.map(checkPackageExamples(member.dir, options.compiler), (result) => ({
+          member,
+          ...result,
+        })),
       { concurrency: 4 },
     );
     const withExamples = checked.filter((one) => one.examples > 0);
@@ -509,7 +521,7 @@ export const make = Effect.fnUntraced(function* (given: string) {
             a.column - b.column,
         ),
     } satisfies ExamplesChecked;
-  }).pipe(Effect.withSpan("Repo.checkExamples"));
+  });
 
   const commit = Effect.fn("Repo.commit")(function* (
     plan: Plan.Plan,

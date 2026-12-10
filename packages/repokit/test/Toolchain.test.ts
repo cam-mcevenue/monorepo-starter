@@ -126,9 +126,9 @@ layer(NodeServices.layer)("Toolchain", (it) => {
         path.join(root, "node_modules/.bin/effect-tsgo"),
       );
 
-      const checked = yield* Effect.flatMap(Repo.Repo, (repo) => repo.checkExamples).pipe(
-        Effect.provide(Repo.layerAt(root).pipe(Layer.provide(Toolchain.layer))),
-      );
+      const checked = yield* Effect.flatMap(Repo.Repo, (repo) =>
+        repo.checkExamples({ compiler: ["effect-tsgo", "tsrs"] }),
+      ).pipe(Effect.provide(Repo.layerAt(root).pipe(Layer.provide(Toolchain.layer))));
       expect(checked.packages).toEqual([
         { packageName: "@acme/a", packagePath: path.join(root, "packages/a"), examples: 3 },
       ]);
@@ -165,13 +165,11 @@ layer(NodeServices.layer)("Toolchain", (it) => {
         yield* fs.makeDirectory(path.dirname(path.join(root, file)), { recursive: true });
         yield* fs.writeFileString(path.join(root, file), contents);
       }
-      // No node_modules: this Repo has no effect-tsgo, so pnpm exec fails before any check.
-      const error = yield* Effect.flatMap(Repo.Repo, (repo) => repo.checkExamples).pipe(
-        Effect.provide(Repo.layerAt(root).pipe(Layer.provide(Toolchain.layer))),
-        Effect.flip,
-      );
-      expect(error).toMatchObject({ _tag: "ProcessExited" });
-      expect(error.message).toContain("pnpm exec effect-tsgo tsrs");
+      // A compiler no Repo has, wherever the tests run: pnpm exec fails before any check.
+      const error = yield* Effect.flatMap(Repo.Repo, (repo) =>
+        repo.checkExamples({ compiler: ["no-such-compiler"] }),
+      ).pipe(Effect.provide(Repo.layerAt(root).pipe(Layer.provide(Toolchain.layer))), Effect.flip);
+      expect(error).toMatchObject({ _tag: "CompilerFailed", compiler: "no-such-compiler" });
       const left = yield* fs.readDirectory(path.join(root, "packages/a"));
       expect(left.filter((entry) => entry.startsWith(".rk-docs-"))).toEqual([]);
     }),

@@ -12,7 +12,10 @@ export const docs = Command.make("docs").pipe(
     "The API docs: the doc comments in each package's src/, not ai-docs/, which agents read",
   ),
   Options.examples([
-    { args: "check", description: "Typecheck every ts example in a doc comment" },
+    {
+      args: "check -- effect-tsgo tsrs",
+      description: "Typecheck every ts example in a doc comment with the Repo's compiler",
+    },
     {
       args: "check --json",
       description: "The packages checked, as JSON; failures still go to stderr",

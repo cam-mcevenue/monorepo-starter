@@ -158,13 +158,14 @@ const stub = Effect.fnUntraced(function* (
     removableDependencies: () => Effect.succeed([listedAt("@acme/b", "packages/b")]),
     planAddDependency: (input) => Effect.succeed(addDependencyPlan(input)),
     planRemoveDependency: (input) => Effect.succeed(removeDependencyPlan(input)),
-    checkExamples: Effect.succeed({
-      packages: [
-        { packageName: "@acme/a", packagePath: "/repo/packages/a", examples: 3 },
-        { packageName: "@acme/b", packagePath: "/repo/packages/b", examples: 1 },
-      ],
-      failures: [],
-    }),
+    checkExamples: () =>
+      Effect.succeed({
+        packages: [
+          { packageName: "@acme/a", packagePath: "/repo/packages/a", examples: 3 },
+          { packageName: "@acme/b", packagePath: "/repo/packages/b", examples: 1 },
+        ],
+        failures: [],
+      }),
     commit: (plan, { install }) =>
       Ref.update(commits, (all) => [...all, { plan, install }]).pipe(
         Effect.as({ written: [], ...Plan.toolRuns(plan, { install }) }),
@@ -1358,10 +1359,11 @@ describe("docs check", () => {
   const failing = (failures: Repo.ExamplesChecked["failures"]) =>
     stub({
       overrides: {
-        checkExamples: Effect.succeed({
-          packages: [{ packageName: "@acme/a", packagePath: "/repo/packages/a", examples: 3 }],
-          failures,
-        }),
+        checkExamples: () =>
+          Effect.succeed({
+            packages: [{ packageName: "@acme/a", packagePath: "/repo/packages/a", examples: 3 }],
+            failures,
+          }),
       },
     });
   const renamed = {
@@ -1371,6 +1373,41 @@ describe("docs check", () => {
     code: "TS2305",
     message: "Module '\"@acme/a/Greeter\"' has no exported member 'hello'.",
   };
+
+  it.effect("typechecks with the compiler after --, flags included, and tsc without one", () =>
+    Effect.gen(function* () {
+      const compilers: Array<ReadonlyArray<string>> = [];
+      const { repo } = yield* stub({
+        overrides: {
+          checkExamples: ({ compiler }) =>
+            Effect.sync(() => compilers.push(compiler)).pipe(
+              Effect.as({ packages: [], failures: [] }),
+            ),
+        },
+      });
+      expect(yield* run(repo, ["docs", "check", "--", "effect-tsgo", "tsrs", "--fast"])).toBe(0);
+      expect(yield* run(repo, ["docs", "check", "--json", "--", "tsgo"])).toBe(0);
+      expect(yield* run(repo, ["docs", "check"])).toBe(0);
+      expect(compilers).toEqual([["effect-tsgo", "tsrs", "--fast"], ["tsgo"], ["tsc"]]);
+    }),
+  );
+
+  it.effect("a compiler that can't run fails saying how to name the Repo's", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub({
+        overrides: {
+          checkExamples: ({ compiler }) =>
+            Effect.fail(
+              new RepoError.CompilerFailed({ compiler: compiler.join(" "), exitCode: 254 }),
+            ),
+        },
+      });
+      expect(yield* run(repo, ["docs", "check"])).toBe(1);
+      expect(yield* stderr).toContain(
+        "tsc exited 254 without reporting an error it found: is it installed? Pass the Repo's tsc-compatible compiler after --, such as -- effect-tsgo tsrs",
+      );
+    }),
+  );
 
   it.effect("says how many examples it checked in each package", () =>
     Effect.gen(function* () {
