@@ -259,14 +259,13 @@ importers:
         version: 4.2.1
 
   packages/oxlint-plugin:
-    dependencies:
-      effect:
-        specifier: catalog:effect
-        version: 4.2.1
     devDependencies:
       '@effect/vitest':
         specifier: catalog:effect
         version: 4.2.1(effect@4.2.1)(vitest@5.1.2)
+      effect:
+        specifier: catalog:effect
+        version: 4.2.1
       vite-plus:
         specifier: catalog:tooling
         version: 1.9.0(@types/node@26.6.11)(@vitest/ui@5.1.2)(typescript@7.0.2)
