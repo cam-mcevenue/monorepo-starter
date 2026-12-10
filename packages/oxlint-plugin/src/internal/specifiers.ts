@@ -1,6 +1,17 @@
 import type { ESTree } from "vite-plus/lint/plugins";
 
 /**
+ * The package a bare specifier names, such as `@camocado/clikit` for
+ * `@camocado/clikit/Style`, or `lodash` for `lodash/fp` and `lodash?raw`.
+ * Relative, absolute, `#` and protocol specifiers, `node:fs` included, name
+ * none.
+ *
+ * @internal
+ */
+export const packageNameOf = (specifier: string): string | undefined =>
+  /^(?:@[^/?]+\/[^/?]+|[^@./#?][^/:?]*)(?=[/?]|$)/.exec(specifier)?.[0];
+
+/**
  * Visitors that call `check` with every module specifier a file names as a
  * string literal: imports, re-exports, dynamic imports and `typeof import()`
  * types. `typeOnly` is true when the compiler erases the statement from what

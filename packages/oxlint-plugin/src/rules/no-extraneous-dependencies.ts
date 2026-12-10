@@ -25,23 +25,23 @@
  *   `devDependencies`. Tests and config files outside `src/` may import it as
  *   they like, and so may a package with `"private": true`, such as a Vite
  *   app: nobody installs it, and what it ships is its bundle.
+ * - A private package in a public package's `src/` is left to
+ *   `no-private-imports`, whose advice fits it: moving it to `dependencies`
+ *   would only trade this report for that one.
  *
  * @since 1.0.0
  */
 import { builtinModules } from "node:module";
 import * as path from "node:path";
 import { defineRule } from "vite-plus/lint/plugins";
-import { type PackageListing, listingOf, ownerOf } from "../internal/packages.ts";
-import { everySpecifier } from "../internal/specifiers.ts";
-
-/**
- * The package a bare specifier names, such as `@camocado/clikit` for
- * `@camocado/clikit/Style`, or `lodash` for `lodash/fp` and `lodash?raw`.
- * Relative, absolute, `#` and protocol specifiers, `node:fs` included, name
- * none.
- */
-const packageNameOf = (specifier: string) =>
-  /^(?:@[^/?]+\/[^/?]+|[^@./#?][^/:?]*)(?=[/?]|$)/.exec(specifier)?.[0];
+import {
+  type PackageListing,
+  linksPrivate,
+  listingOf,
+  ownerOf,
+  ships,
+} from "../internal/packages.ts";
+import { everySpecifier, packageNameOf } from "../internal/specifiers.ts";
 
 const builtins = new Set(builtinModules);
 
@@ -66,24 +66,25 @@ export const rule = defineRule({
     },
   },
   createOnce(context) {
+    let owner: string | undefined;
     let listing: PackageListing | undefined;
-    let ships = false;
+    let inShippedSrc = false;
     return everySpecifier({
       onFile: () => {
-        const owner = ownerOf(path.dirname(context.filename));
+        owner = ownerOf(path.dirname(context.filename));
         listing = owner === undefined ? undefined : listingOf(owner);
-        ships =
+        inShippedSrc =
           owner !== undefined &&
-          listing?.published === true &&
-          path.relative(owner, context.filename).startsWith(`src${path.sep}`);
+          listing !== undefined &&
+          ships({ owner, listing, filename: context.filename });
       },
       check: (specifier, node, typeOnly) => {
         const name = packageNameOf(specifier);
-        if (name === undefined || listing === undefined) return;
+        if (name === undefined || owner === undefined || listing === undefined) return;
         if (name === listing.name || builtins.has(name) || listing.shipped.has(name)) return;
         if (!listing.devOnly.has(name)) {
           context.report({ node, messageId: "unlisted", data: { specifier, name } });
-        } else if (ships && !typeOnly) {
+        } else if (inShippedSrc && !typeOnly && !linksPrivate({ owner, name })) {
           context.report({ node, messageId: "devOnly", data: { specifier, name } });
         }
       },

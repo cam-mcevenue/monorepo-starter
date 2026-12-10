@@ -23,13 +23,22 @@ export const inPackages = (...segments: ReadonlyArray<string>) =>
 
 /**
  * A package with `manifest` as its `package.json`, in a fresh directory, or
- * no `package.json` at all when `manifest` is `undefined`. Gives a path inside
- * it.
+ * no `package.json` at all when `manifest` is `undefined`. Each of `linked` is
+ * a package's manifest in its `node_modules`, where pnpm links what it lists.
+ * Gives a path inside it.
  */
-export const inPackage = (manifest: object | undefined) => {
+export const inPackage = (
+  manifest: object | undefined,
+  linked: Readonly<Record<string, object>> = {},
+) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "oxlint-plugin-"));
   if (manifest !== undefined) {
     fs.writeFileSync(path.join(dir, "package.json"), JSON.stringify(manifest));
+  }
+  for (const [name, linkedManifest] of Object.entries(linked)) {
+    const linkedDir = path.join(dir, "node_modules", name);
+    fs.mkdirSync(linkedDir, { recursive: true });
+    fs.writeFileSync(path.join(linkedDir, "package.json"), JSON.stringify(linkedManifest));
   }
   return (...segments: ReadonlyArray<string>) => path.join(dir, ...segments);
 };

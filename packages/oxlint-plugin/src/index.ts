@@ -1,8 +1,8 @@
 /**
  * repokit's lint rules, as the oxlint plugin `repokit`.
  *
- * Both rules keep packages apart: packages reach each other only by name, and
- * only when declared.
+ * The rules keep packages apart: packages reach each other only by name, only
+ * when declared, and a public package never through a private one.
  *
  * @since 1.0.0
  */
@@ -10,6 +10,7 @@ import { definePlugin } from "vite-plus/lint/plugins";
 import type { OxlintConfig } from "vite-plus/lint";
 import * as NoRelativePackageImports from "./rules/no-relative-package-imports.ts";
 import * as NoExtraneousDependencies from "./rules/no-extraneous-dependencies.ts";
+import * as NoPrivateImports from "./rules/no-private-imports.ts";
 
 /**
  * The `repokit` plugin, with its rules under their names.
@@ -26,6 +27,7 @@ export default definePlugin({
   meta: { name: "repokit" },
   rules: {
     "no-extraneous-dependencies": NoExtraneousDependencies.rule,
+    "no-private-imports": NoPrivateImports.rule,
     "no-relative-package-imports": NoRelativePackageImports.rule,
   },
 });
@@ -57,5 +59,7 @@ export const recommended = {
     // A file imports only packages its package.json lists, and a published package's src/
     // only those that install with it.
     "repokit/no-extraneous-dependencies": "error",
+    // A public package's src/ imports no private package: consumers can't install it.
+    "repokit/no-private-imports": "error",
   },
 } satisfies OxlintConfig;
