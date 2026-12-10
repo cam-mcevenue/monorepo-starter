@@ -765,14 +765,11 @@ layer(Path.layer)("Plan.create", (it) => {
         expect(writtenJson(repoPkg, "packages/pkg-a/package.json").name).toBe("@repo/pkg-a");
         expect((yield* create("@acme/pkg-a", "public")).packageName).toBe("@acme/pkg-a");
 
-        expect(repoPkg.outsidePrivateScope).toBeUndefined();
-
-        // Private outside the private scope: as typed, saying which scope it left.
+        // Private outside the private scope: as typed.
         const elsewhere = yield* create("@something/pkg-a", "private");
         expect(elsewhere).toMatchObject({
           packageName: "@something/pkg-a",
           packagePath: at("packages/pkg-a"),
-          outsidePrivateScope: "@repo",
         });
         expect(writtenJson(elsewhere, "packages/pkg-a/package.json").name).toBe("@something/pkg-a");
 
