@@ -18,7 +18,7 @@
  */
 import * as path from "node:path";
 import { defineRule } from "vite-plus/lint/plugins";
-import { linkedListingOf, listingOf, ownerOf, ships } from "../internal/packages.ts";
+import { linksPrivate, listingOf, ownerOf, ships } from "../internal/packages.ts";
 import { everySpecifier, packageNameOf } from "../internal/specifiers.ts";
 
 /**
@@ -52,7 +52,7 @@ export const rule = defineRule({
       check: (specifier, node) => {
         const name = packageNameOf(specifier);
         if (importer === undefined || name === undefined) return;
-        if (linkedListingOf({ owner: importer.owner, name })?.published === false) {
+        if (linksPrivate({ owner: importer.owner, name })) {
           context.report({ node, messageId: "private", data: { name, importer: importer.name } });
         }
       },

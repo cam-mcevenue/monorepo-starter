@@ -25,7 +25,7 @@
  *   `devDependencies`. Tests and config files outside `src/` may import it as
  *   they like, and so may a package with `"private": true`, such as a Vite
  *   app: nobody installs it, and what it ships is its bundle.
- * - A private package in a published package's `src/` is left to
+ * - A private package in a public package's `src/` is left to
  *   `no-private-imports`, whose advice fits it: moving it to `dependencies`
  *   would only trade this report for that one.
  *
@@ -36,7 +36,7 @@ import * as path from "node:path";
 import { defineRule } from "vite-plus/lint/plugins";
 import {
   type PackageListing,
-  linkedListingOf,
+  linksPrivate,
   listingOf,
   ownerOf,
   ships,
@@ -68,12 +68,12 @@ export const rule = defineRule({
   createOnce(context) {
     let owner: string | undefined;
     let listing: PackageListing | undefined;
-    let shipped = false;
+    let inShippedSrc = false;
     return everySpecifier({
       onFile: () => {
         owner = ownerOf(path.dirname(context.filename));
         listing = owner === undefined ? undefined : listingOf(owner);
-        shipped =
+        inShippedSrc =
           owner !== undefined &&
           listing !== undefined &&
           ships({ owner, listing, filename: context.filename });
@@ -84,7 +84,7 @@ export const rule = defineRule({
         if (name === listing.name || builtins.has(name) || listing.shipped.has(name)) return;
         if (!listing.devOnly.has(name)) {
           context.report({ node, messageId: "unlisted", data: { specifier, name } });
-        } else if (shipped && !typeOnly && linkedListingOf({ owner, name })?.published !== false) {
+        } else if (inShippedSrc && !typeOnly && !linksPrivate({ owner, name })) {
           context.report({ node, messageId: "devOnly", data: { specifier, name } });
         }
       },

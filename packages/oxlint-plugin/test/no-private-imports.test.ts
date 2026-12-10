@@ -1,7 +1,7 @@
 import * as NoPrivateImports from "@camocado/oxlint/rules/no-private-imports";
 import { inPackage, tester } from "./tester.ts";
 
-/** What pnpm links into a package's node_modules: private and public workspace packages, and one from npm. */
+/** What pnpm links into a package's node_modules: private and public Repo packages, and one from npm. */
 const linked = {
   "@repo/b": { name: "@repo/b", private: true },
   "@repo/tooling": { name: "@repo/tooling", private: true },
@@ -40,7 +40,7 @@ const fromTooling = { messageId: "private", data: { name: "@repo/tooling", impor
 
 tester.run("no-private-imports", NoPrivateImports.rule, {
   valid: [
-    // Public workspace packages and npm packages install with it.
+    // Public Repo packages and npm packages install with it.
     { code: `import * as C from "@acme/c";`, filename: shipped },
     { code: `import { Effect } from "effect";`, filename: shipped },
     { code: `import * as Schema from "effect/Schema";`, filename: nested },

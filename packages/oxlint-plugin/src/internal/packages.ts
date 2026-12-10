@@ -93,16 +93,17 @@ export const ships = (options: {
   path.relative(options.owner, options.filename).startsWith(`src${path.sep}`);
 
 /**
- * The listing of `name` as the package at `owner` resolves it: the
+ * Whether the package at `owner` resolves `name` to a private package: the
  * `package.json` in its `node_modules`, where pnpm links every package it
- * lists, in any field. `undefined` when nothing is linked under that name.
+ * lists in any field, has `"private": true`. False when nothing is linked
+ * under that name.
  *
  * @internal
  */
-export const linkedListingOf = (options: {
+export const linksPrivate = (options: {
   readonly owner: string;
   readonly name: string;
-}): PackageListing | undefined => {
+}): boolean => {
   const dir = path.join(options.owner, "node_modules", options.name);
-  return fs.existsSync(path.join(dir, "package.json")) ? listingOf(dir) : undefined;
+  return fs.existsSync(path.join(dir, "package.json")) && !listingOf(dir).published;
 };
