@@ -1,25 +1,26 @@
 /**
  * The `no-undeclared-workspace-imports` rule: a package imports another
- * workspace package only when its own `package.json` lists it, or when it
- * imports itself.
+ * package in the Repo only when its own `package.json` lists it as a Repo
+ * dependency, or when it imports itself.
  *
- * A workspace package is one named under the Repo's private or public scope, as
- * its settings give them. The root's devDependencies make some packages
- * resolvable from every directory, so resolving is no proof the import is
- * allowed.
+ * A package in the Repo is one its `pnpm-workspace.yaml` globs match, whatever
+ * its scope. The root's devDependencies make some packages resolvable from
+ * every directory, so resolving is no proof the import is allowed.
  *
  * @since 1.0.0
  */
 import * as path from "node:path";
 import { defineRule } from "vite-plus/lint/plugins";
-import { type PackageListing, listingOf, ownerOf, repoScopesOf } from "./internal/packages.ts";
+import { type PackageListing, listingOf, ownerOf, repoMembersOf } from "./internal/packages.ts";
 import { everySpecifier } from "./internal/specifiers.ts";
 
-/** The package a bare scoped specifier names, such as `@camocado/clikit` for `@camocado/clikit/Style`. */
-const scopedPackageOf = (specifier: string) => {
-  const match = /^(@[^/]+)\/([^/]+)/.exec(specifier);
-  return match === null ? undefined : { scope: match[1] ?? "", name: `${match[1]}/${match[2]}` };
-};
+/**
+ * The package a bare specifier names, such as `@camocado/clikit` for
+ * `@camocado/clikit/Style` or `tools` for `tools/bin`. Relative, absolute,
+ * `#` and protocol specifiers name none.
+ */
+const packageNameOf = (specifier: string) =>
+  /^(?:@[^/]+\/[^/]+|[^@./#][^/:]*)(?=\/|$)/.exec(specifier)?.[0];
 
 /**
  * The rule, for a plugin's `rules`.
@@ -30,7 +31,7 @@ const scopedPackageOf = (specifier: string) => {
 export const rule = defineRule({
   meta: {
     type: "problem",
-    docs: { description: "A workspace package is imported only by a package that lists it." },
+    docs: { description: "A package in the Repo is imported only by a package that lists it." },
     messages: {
       undeclared:
         "'{{specifier}}' is not in this package's dependencies: add {{name}} to its package.json, or don't import it.",
@@ -38,18 +39,17 @@ export const rule = defineRule({
   },
   createOnce(context) {
     let listing: PackageListing | undefined;
-    let scopes: ReadonlySet<string> = new Set();
+    let members: ReadonlySet<string> = new Set();
     return everySpecifier({
       onFile: () => {
         const dir = path.dirname(context.filename);
         const owner = ownerOf(dir);
         listing = owner === undefined ? undefined : listingOf(owner);
-        scopes = repoScopesOf(dir);
+        members = repoMembersOf(dir);
       },
       check: (specifier, node) => {
-        const scoped = scopedPackageOf(specifier);
-        if (scoped === undefined || listing === undefined || !scopes.has(scoped.scope)) return;
-        const { name } = scoped;
+        const name = packageNameOf(specifier);
+        if (name === undefined || listing === undefined || !members.has(name)) return;
         if (listing.name === name || listing.listed.has(name)) return;
         context.report({ node, messageId: "undeclared", data: { specifier, name } });
       },

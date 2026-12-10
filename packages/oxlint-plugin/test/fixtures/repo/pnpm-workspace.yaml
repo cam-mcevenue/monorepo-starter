@@ -1,2 +1,10 @@
+# Globs as a Repo writes them: bare, quoted, commented, recursive and excluded.
 packages:
-  - packages/*
+  - packages/* # every package
+  - "tools"
+
+  - "nested/**"
+  - "!packages/excluded"
+
+catalog:
+  tools-in-a-catalog: 1.0.0

@@ -54,7 +54,7 @@ export const recommended = {
   rules: {
     // A relative import never leaves its package: packages reach each other by name.
     "repokit/no-relative-package-imports": "error",
-    // A workspace package is imported only by a package whose package.json lists it.
+    // A package in the Repo is imported only by a package whose package.json lists it.
     "repokit/no-undeclared-workspace-imports": "error",
   },
 } satisfies OxlintConfig;
