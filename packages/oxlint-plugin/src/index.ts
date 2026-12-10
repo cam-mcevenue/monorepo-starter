@@ -9,7 +9,7 @@
 import { definePlugin } from "vite-plus/lint/plugins";
 import type { OxlintConfig } from "vite-plus/lint";
 import * as NoRelativePackageImports from "./rules/no-relative-package-imports.ts";
-import * as NoUndeclaredWorkspaceImports from "./rules/no-undeclared-workspace-imports.ts";
+import * as NoExtraneousDependencies from "./rules/no-extraneous-dependencies.ts";
 
 /**
  * The `repokit` plugin, with its rules under their names.
@@ -25,8 +25,8 @@ import * as NoUndeclaredWorkspaceImports from "./rules/no-undeclared-workspace-i
 export default definePlugin({
   meta: { name: "repokit" },
   rules: {
+    "no-extraneous-dependencies": NoExtraneousDependencies.rule,
     "no-relative-package-imports": NoRelativePackageImports.rule,
-    "no-undeclared-workspace-imports": NoUndeclaredWorkspaceImports.rule,
   },
 });
 
@@ -54,7 +54,7 @@ export const recommended = {
   rules: {
     // A relative import never leaves its package: packages reach each other by name.
     "repokit/no-relative-package-imports": "error",
-    // A package in the Repo is imported only by a package whose package.json lists it.
-    "repokit/no-undeclared-workspace-imports": "error",
+    // A file imports only packages its package.json lists, and src/ only those that install with it.
+    "repokit/no-extraneous-dependencies": "error",
   },
 } satisfies OxlintConfig;
