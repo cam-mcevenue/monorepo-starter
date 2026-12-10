@@ -146,4 +146,34 @@ layer(NodeServices.layer)("Toolchain", (it) => {
       expect(left.filter((entry) => entry.startsWith(".rk-docs-"))).toEqual([]);
     }),
   );
+
+  it.effect("when the compiler can't run, fails naming it, and still leaves nothing behind", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const root = yield* fs.realPath(
+        yield* fs.makeTempDirectoryScoped({ prefix: "repokit-docs-" }),
+      );
+      const files: Record<string, string> = {
+        "pnpm-workspace.yaml": "packages:\n  - packages/*\n",
+        "package.json": JSON.stringify({ name: "monorepo", private: true }),
+        "packages/a/package.json": JSON.stringify({ name: "@acme/a", type: "module" }),
+        "packages/a/tsconfig.json": JSON.stringify({ include: ["src/**/*.ts"] }),
+        "packages/a/src/A.ts": "/**\n * ```ts\n * const a = 1\n * ```\n */\nexport const a = 1;\n",
+      };
+      for (const [file, contents] of Object.entries(files)) {
+        yield* fs.makeDirectory(path.dirname(path.join(root, file)), { recursive: true });
+        yield* fs.writeFileString(path.join(root, file), contents);
+      }
+      // No node_modules: this Repo has no effect-tsgo, so pnpm exec fails before any check.
+      const error = yield* Effect.flatMap(Repo.Repo, (repo) => repo.checkExamples).pipe(
+        Effect.provide(Repo.layerAt(root).pipe(Layer.provide(Toolchain.layer))),
+        Effect.flip,
+      );
+      expect(error).toMatchObject({ _tag: "ProcessExited" });
+      expect(error.message).toContain("pnpm exec effect-tsgo tsrs");
+      const left = yield* fs.readDirectory(path.join(root, "packages/a"));
+      expect(left.filter((entry) => entry.startsWith(".rk-docs-"))).toEqual([]);
+    }),
+  );
 });
