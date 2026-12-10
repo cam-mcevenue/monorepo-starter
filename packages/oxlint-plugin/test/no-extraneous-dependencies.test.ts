@@ -14,6 +14,12 @@ const nested = app("src", "deep", "module.ts");
 const testFile = app("test", "index.test.ts");
 const configFile = app("vite.config.ts");
 
+/** A public package listing a private one for its tests: no-private-imports reports it in src/. */
+const withPrivateDev = inPackage(
+  { name: "@acme/a", devDependencies: { "@repo/tooling": "workspace:*" } },
+  { "@repo/tooling": { name: "@repo/tooling", private: true } },
+)("src", "index.ts");
+
 /** A private package, such as a Vite app, which nobody installs: what it ships is its bundle. */
 const web = inPackage({
   name: "@repo/web",
@@ -46,6 +52,8 @@ tester.run("no-extraneous-dependencies", NoExtraneousDependencies.rule, {
     { code: `export type Vitest = typeof import("vitest");`, filename: shipped },
     // A private package is never installed, so in its src/ a devDependency is listed enough.
     { code: `import { Effect } from "effect";`, filename: web },
+    // A private devDependency in src/ is no-private-imports' to report, with its own advice.
+    { code: `import * as Tooling from "@repo/tooling";`, filename: withPrivateDev },
     // A file in no package is left alone.
     { code: `import _ from "lodash";`, filename: inPackage(undefined)("src", "index.ts") },
   ],

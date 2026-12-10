@@ -76,3 +76,33 @@ export const listingOf = (dir: string): PackageListing => {
   listings.set(dir, listing);
   return listing;
 };
+
+/**
+ * Whether `filename`, in the package at `owner`, is part of what that package
+ * ships: a module in the `src/` of a package npm publishes. Tests and config
+ * files outside `src/` aren't, nor is anything in a `"private": true` package.
+ *
+ * @internal
+ */
+export const ships = (options: {
+  readonly owner: string;
+  readonly listing: PackageListing;
+  readonly filename: string;
+}): boolean =>
+  options.listing.published &&
+  path.relative(options.owner, options.filename).startsWith(`src${path.sep}`);
+
+/**
+ * The listing of `name` as the package at `owner` resolves it: the
+ * `package.json` in its `node_modules`, where pnpm links every package it
+ * lists, in any field. `undefined` when nothing is linked under that name.
+ *
+ * @internal
+ */
+export const linkedListingOf = (options: {
+  readonly owner: string;
+  readonly name: string;
+}): PackageListing | undefined => {
+  const dir = path.join(options.owner, "node_modules", options.name);
+  return fs.existsSync(path.join(dir, "package.json")) ? listingOf(dir) : undefined;
+};
