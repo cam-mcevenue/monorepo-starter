@@ -53,4 +53,97 @@ layer(NodeServices.layer)("Toolchain", (it) => {
       }).pipe(Effect.provide(repo));
     }),
   );
+
+  it.effect("checks each example in its package, maps errors back, and leaves nothing behind", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const root = yield* fs.realPath(
+        yield* fs.makeTempDirectoryScoped({ prefix: "repokit-docs-" }),
+      );
+      const greeter = [
+        "/**",
+        " * Greets.",
+        " *",
+        " * ```ts",
+        ' * import { greet } from "@acme/a/Greeter"',
+        " *",
+        ' * const unused = greet("a")',
+        " * ```",
+        " *",
+        " * ```ts",
+        ' * import { hello } from "@acme/a/Greeter"',
+        " * ```",
+        " *",
+        " * ```ts skip-check",
+        " * notChecked(",
+        " * ```",
+        " */",
+        "export const greet = (name: string): string => name;",
+        "",
+      ].join("\n");
+      const util = [
+        "/**",
+        " * ```ts",
+        ' * const n: number = "one"',
+        " * ```",
+        " */",
+        "export const util = 1;",
+        "",
+      ].join("\n");
+      const files: Record<string, string> = {
+        "pnpm-workspace.yaml": "packages:\n  - packages/*\n",
+        "package.json": JSON.stringify({ name: "monorepo", private: true }),
+        "packages/a/package.json": JSON.stringify({
+          name: "@acme/a",
+          type: "module",
+          exports: { "./*": "./src/*.ts" },
+        }),
+        "packages/a/tsconfig.json": JSON.stringify({
+          compilerOptions: {
+            strict: true,
+            noEmit: true,
+            module: "nodenext",
+            moduleResolution: "nodenext",
+            allowImportingTsExtensions: true,
+            noUnusedLocals: true,
+            types: [],
+          },
+          include: ["src/**/*.ts"],
+        }),
+        "packages/a/src/Greeter.ts": greeter,
+        "packages/a/src/deep/internal/Util.ts": util,
+        "packages/a/.rk-docs-old/example-1.ts": "left by a killed run",
+      };
+      for (const [file, contents] of Object.entries(files)) {
+        yield* fs.makeDirectory(path.dirname(path.join(root, file)), { recursive: true });
+        yield* fs.writeFileString(path.join(root, file), contents);
+      }
+      // As an install would link it: this Repo's own effect-tsgo, whose shim follows the link.
+      yield* fs.makeDirectory(path.join(root, "node_modules/.bin"), { recursive: true });
+      yield* fs.symlink(
+        path.resolve(import.meta.dirname, "../../../node_modules/.bin/effect-tsgo"),
+        path.join(root, "node_modules/.bin/effect-tsgo"),
+      );
+
+      const checked = yield* Effect.flatMap(Repo.Repo, (repo) => repo.checkExamples).pipe(
+        Effect.provide(Repo.layerAt(root).pipe(Layer.provide(Toolchain.layer))),
+      );
+      expect(checked.packages).toEqual([
+        { packageName: "@acme/a", packagePath: path.join(root, "packages/a"), examples: 3 },
+      ]);
+      expect(
+        checked.failures.map(({ path: file, line, code }) => ({
+          file: path.relative(root, file),
+          line,
+          code,
+        })),
+      ).toEqual([
+        { file: "packages/a/src/Greeter.ts", line: 11, code: "TS2305" },
+        { file: "packages/a/src/deep/internal/Util.ts", line: 3, code: "TS2322" },
+      ]);
+      const left = yield* fs.readDirectory(path.join(root, "packages/a"));
+      expect(left.filter((entry) => entry.startsWith(".rk-docs-"))).toEqual([]);
+    }),
+  );
 });

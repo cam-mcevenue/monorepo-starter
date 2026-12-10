@@ -79,6 +79,7 @@ const fakeToolchain = (options: {
               : Effect.void,
           ),
         ),
+      typecheck: () => Effect.succeed({ output: "", exitCode: 0 }),
       install: () =>
         Ref.update(options.observed.ran, (ran): ReadonlyArray<ToolCall> => [
           ...ran,

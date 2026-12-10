@@ -1,6 +1,7 @@
 /**
  * The Repo's own tools, as the CLI calls them: pnpm to list the Repo's packages,
- * and Vite+ to format and install.
+ * Vite+ to format and install, and the Effect-patched compiler `vpr check`
+ * typechecks with.
  *
  * A service, so tests can stand in a fixed member list rather than spawning
  * pnpm.
@@ -33,6 +34,29 @@ export interface Service {
   ) => Effect.Effect<void, RepoError.ProcessFailed>;
   /** Relink the repo's packages, with the install's output shown on stderr as it runs. */
   readonly install: (root: string) => Effect.Effect<void, RepoError.ProcessFailed>;
+  /**
+   * Typecheck the project `project` with the Repo's own Effect-patched
+   * compiler, writing nothing. Gives the compiler's report as `--pretty
+   * false` prints it, paths relative to `root`, and its exit code, which is
+   * not 0 when it found errors.
+   */
+  readonly typecheck: (options: {
+    readonly root: string;
+    readonly project: string;
+  }) => Effect.Effect<Typechecked, RepoError.ProcessNotStarted>;
+}
+
+/**
+ * What a typecheck reported.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface Typechecked {
+  /** The compiler's report, one error per line, continuation lines indented. */
+  readonly output: string;
+  /** 0 when it found no errors. */
+  readonly exitCode: number;
 }
 
 /**
@@ -49,7 +73,8 @@ export interface Service {
  *   Toolchain.Toolchain.of({
  *     listMembers: (root) => Effect.succeed([root, `${root}/packages/widget`]),
  *     format: () => Effect.void,
- *     install: () => Effect.void
+ *     install: () => Effect.void,
+ *     typecheck: () => Effect.succeed({ output: "", exitCode: 0 })
  *   })
  * )
  * ```
@@ -64,7 +89,8 @@ export class Toolchain extends Context.Service<Toolchain, Service>()(
 const PnpmProjects = Schema.fromJsonString(Schema.Array(Schema.Struct({ path: Schema.String })));
 
 /**
- * The toolchain over a child-process spawner, running `pnpm` and `vp`.
+ * The toolchain over a child-process spawner, running `pnpm`, `vp` and
+ * `effect-tsgo`.
  *
  * @category constructors
  * @since 1.0.0
@@ -108,7 +134,19 @@ export const make = Effect.gen(function* () {
     }).pipe(Effect.provideContext(context));
   });
 
-  return Toolchain.of({ listMembers, format, install });
+  const typecheck = Effect.fn("Toolchain.typecheck")(function* (options: {
+    readonly root: string;
+    readonly project: string;
+  }) {
+    // Through pnpm, so it is the Repo's own effect-tsgo however rk was started.
+    const args = ["exec", "effect-tsgo", "tsrs", "-p", options.project, "--pretty", "false"];
+    return yield* Process.outputAndExitCode({
+      command: ChildProcess.make("pnpm", args, { cwd: options.root }),
+      label: `pnpm ${args.join(" ")}`,
+    }).pipe(Effect.provideContext(context));
+  });
+
+  return Toolchain.of({ listMembers, format, install, typecheck });
 });
 
 /**

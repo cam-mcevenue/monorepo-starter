@@ -83,3 +83,31 @@ export const runToStderr = Effect.fn("Process.runToStderr")(function* ({ command
     label,
   );
 });
+
+/**
+ * Runs a process to completion and returns its exit code with its stdout,
+ * without failing on a non-zero exit.
+ *
+ * **When to use**
+ *
+ * Use for a process whose exit code is part of its answer, such as a
+ * compiler, which reports errors on stdout and exits non-zero.
+ *
+ * @internal
+ */
+export const outputAndExitCode = Effect.fn("Process.outputAndExitCode")(function* ({
+  command,
+  label,
+}: Run) {
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const [output, exitCode] = yield* Effect.scoped(
+    Effect.gen(function* () {
+      const handle = yield* spawner.spawn(command);
+      return yield* Effect.all(
+        [Stream.mkString(Stream.decodeText(handle.stdout)), handle.exitCode],
+        { concurrency: 2 },
+      );
+    }),
+  ).pipe(Effect.mapError((cause) => new RepoError.ProcessNotStarted({ command: label, cause })));
+  return { output, exitCode };
+});

@@ -27,6 +27,18 @@ const samples: Record<string, Error> = {
     packageName: "@repo/x",
     dependents: [{ path: "/repo/packages/y/package.json", field: "dependencies" }],
   }),
+  ExamplesFail: new RepoError.ExamplesFail({
+    failures: [
+      {
+        path: "/repo/packages/a/src/A.ts",
+        line: 3,
+        column: 1,
+        code: "TS2304",
+        message: "Cannot find name 'x'.",
+      },
+    ],
+    checked: 1,
+  }),
   ScopeUnset: new RepoError.ScopeUnset(),
   ScopeMismatch: new RepoError.ScopeMismatch({ configured: "@a", given: "@b" }),
   RefusedAlreadyPublic: new RepoError.RefusedAlreadyPublic({ dir: "/repo/packages/x" }),
