@@ -27,15 +27,20 @@ export const ownerOf = (dir: string): string | undefined => {
 };
 
 /**
- * What the rules read of a `package.json`: its name, and every package it lists.
+ * What the rules read of a `package.json`: its name, whether it is published,
+ * and the packages it lists, by whether they install with it.
  *
  * @internal
  */
 export interface PackageListing {
   /** The package's name, when its manifest has one. */
   readonly name: string | undefined;
-  /** Every package it lists, in any dependency field. */
-  readonly listed: ReadonlySet<string>;
+  /** False for `"private": true`, which npm never publishes, so nobody installs it. */
+  readonly published: boolean;
+  /** Packages that install with it: `dependencies`, `peerDependencies` and `optionalDependencies`. */
+  readonly shipped: ReadonlySet<string>;
+  /** Packages only in `devDependencies`, which install for its own development alone. */
+  readonly devOnly: ReadonlySet<string>;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -54,65 +59,20 @@ export const listingOf = (dir: string): PackageListing => {
   const json: unknown = JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8"));
   const fields = isRecord(json) ? json : {};
   const name = fields["name"];
-  const listing: PackageListing = {
-    name: typeof name === "string" ? name : undefined,
-    listed: new Set(
-      ["dependencies", "peerDependencies", "devDependencies"].flatMap((field) => {
+  const keysOf = (...names: ReadonlyArray<string>) =>
+    new Set(
+      names.flatMap((field) => {
         const dependencies = fields[field];
         return isRecord(dependencies) ? Object.keys(dependencies) : [];
       }),
-    ),
+    );
+  const shipped = keysOf("dependencies", "peerDependencies", "optionalDependencies");
+  const listing: PackageListing = {
+    name: typeof name === "string" ? name : undefined,
+    published: fields["private"] !== true,
+    shipped,
+    devOnly: new Set([...keysOf("devDependencies")].filter((dev) => !shipped.has(dev))),
   };
   listings.set(dir, listing);
   return listing;
-};
-
-const ROOT_MARKER = "pnpm-workspace.yaml";
-
-/** The private scope of a Repo whose settings name none, as repokit has it. */
-const DEFAULT_PRIVATE_SCOPE = "@repo";
-
-const roots = new Map<string, string | undefined>();
-
-const rootOf = (dir: string): string | undefined => {
-  if (roots.has(dir)) return roots.get(dir);
-  const parent = path.dirname(dir);
-  const root = fs.existsSync(path.join(dir, ROOT_MARKER))
-    ? dir
-    : parent === dir
-      ? undefined
-      : rootOf(parent);
-  roots.set(dir, root);
-  return root;
-};
-
-const scopesByRoot = new Map<string, ReadonlySet<string>>();
-
-/**
- * The scopes a Repo names its own packages under, read from its settings
- * (the `"repokit"` block of the root `package.json`): the private scope,
- * `@repo` unless set, and the public scope once set. Outside any Repo, only
- * the default private scope.
- *
- * @internal
- */
-export const repoScopesOf = (dir: string): ReadonlySet<string> => {
-  const root = rootOf(dir);
-  if (root === undefined) return new Set([DEFAULT_PRIVATE_SCOPE]);
-  const cached = scopesByRoot.get(root);
-  if (cached !== undefined) return cached;
-  const manifestFile = path.join(root, "package.json");
-  const json: unknown = fs.existsSync(manifestFile)
-    ? JSON.parse(fs.readFileSync(manifestFile, "utf8"))
-    : {};
-  const block = isRecord(json) ? json["repokit"] : undefined;
-  const settings = isRecord(block) ? block : {};
-  const privateScope = settings["privateScope"];
-  const publicScope = settings["publicScope"];
-  const scopes = new Set([
-    typeof privateScope === "string" ? privateScope : DEFAULT_PRIVATE_SCOPE,
-    ...(typeof publicScope === "string" ? [publicScope] : []),
-  ]);
-  scopesByRoot.set(root, scopes);
-  return scopes;
 };

@@ -218,10 +218,7 @@ export interface PackageTarget extends Schema.Schema.Type<typeof PackageTarget> 
  * @category models
  * @since 1.0.0
  */
-export interface CreatePlan extends Plan, PackageTarget {
-  /** The Repo's private scope, when the new private package was named outside it. */
-  readonly outsidePrivateScope?: string | undefined;
-}
+export interface CreatePlan extends Plan, PackageTarget {}
 
 /**
  * The plan `makePublic` returns, with the package name before and after the
@@ -758,7 +755,6 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
   const draft = makeDraft(snapshot, path);
   const privateScope = SettingsBlock.privateScope(Packages.settingsOf(snapshot));
   let namedInto: Settings.Scope;
-  let outsidePrivateScope: Settings.Scope | undefined;
   if (visibility === "public") {
     namedInto = yield* resolvePublicScope(draft, path, scope);
     // Every public package is in the public scope: sync reports any other.
@@ -774,7 +770,6 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
   } else {
     // A private package may be named anywhere; nothing records the private scope it left.
     namedInto = nameScope;
-    outsidePrivateScope = privateScope;
   }
   const packageName = `${namedInto}/${name}`;
 
@@ -838,7 +833,6 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
     relinks: true,
     packageName,
     packagePath,
-    ...(outsidePrivateScope === undefined ? {} : { outsidePrivateScope }),
   } satisfies CreatePlan;
 });
 

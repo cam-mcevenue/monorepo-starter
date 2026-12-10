@@ -1,7 +1,0 @@
-{
-  "name": "custom",
-  "private": true,
-  "repokit": {
-    "privateScope": "@internal"
-  }
-}

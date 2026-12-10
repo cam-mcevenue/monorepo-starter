@@ -1,23 +1,35 @@
+import * as fs from "node:fs";
+import * as os from "node:os";
 import * as path from "node:path";
 import { describe, it } from "@effect/vitest";
 import { RuleTester } from "vite-plus/lint/plugins-dev";
 
 /**
- * The rule tester, on vitest, and paths inside two fixture Repos. In `repo`,
- * whose settings give the public scope `@acme` and leave the private scope
- * at `@repo`: `app` lists `@repo/lib` in dependencies, `other` lists it in
- * devDependencies, and `lib` lists nothing. In `custom`, whose private scope
- * is `@internal`: `app` lists nothing. Only the `package.json` and
- * `pnpm-workspace.yaml` files exist; the rules read nothing else from disk,
- * so a test's file needs no file behind it.
+ * The rule tester, on vitest, and two ways to place a test's file. The rules
+ * read only `package.json` files from disk, so a test's file needs no file
+ * behind it.
  */
 RuleTester.describe = describe;
 RuleTester.it = it;
 
 export const tester = new RuleTester();
 
-export const inFixture = (...segments: ReadonlyArray<string>) =>
+/**
+ * A path inside one of the fixture's packages: `app` and `lib`, side by side
+ * in `fixtures/repo/packages`.
+ */
+export const inPackages = (...segments: ReadonlyArray<string>) =>
   path.join(import.meta.dirname, "fixtures", "repo", "packages", ...segments);
 
-export const inCustomFixture = (...segments: ReadonlyArray<string>) =>
-  path.join(import.meta.dirname, "fixtures", "custom", "packages", ...segments);
+/**
+ * A package with `manifest` as its `package.json`, in a fresh directory, or
+ * no `package.json` at all when `manifest` is `undefined`. Gives a path inside
+ * it.
+ */
+export const inPackage = (manifest: object | undefined) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "oxlint-plugin-"));
+  if (manifest !== undefined) {
+    fs.writeFileSync(path.join(dir, "package.json"), JSON.stringify(manifest));
+  }
+  return (...segments: ReadonlyArray<string>) => path.join(dir, ...segments);
+};

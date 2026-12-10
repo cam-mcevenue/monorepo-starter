@@ -13,8 +13,8 @@
  */
 import * as path from "node:path";
 import { defineRule } from "vite-plus/lint/plugins";
-import { ownerOf } from "./internal/packages.ts";
-import { everySpecifier } from "./internal/specifiers.ts";
+import { listingOf, ownerOf } from "../internal/packages.ts";
+import { everySpecifier } from "../internal/specifiers.ts";
 
 const isRelative = (specifier: string) => /^\.\.?(?:\/|$)/.test(specifier);
 
@@ -30,7 +30,7 @@ export const rule = defineRule({
     docs: { description: "A relative import never leaves the package it is written in." },
     messages: {
       leavesPackage:
-        "'{{specifier}}' leaves this package for {{target}}: import it by its package name instead.",
+        "'{{specifier}}' leaves this package for {{target}}: import it by its package name instead{{name}}.",
     },
   },
   createOnce(context) {
@@ -44,12 +44,15 @@ export const rule = defineRule({
         const resolved = path.resolve(path.dirname(context.filename), specifier);
         const target = ownerOf(path.dirname(resolved));
         if (target === from) return;
+        // Read only here, on the way to a report, so an import that stays costs nothing.
+        const name = target === undefined ? undefined : listingOf(target).name;
         context.report({
           node,
           messageId: "leavesPackage",
           data: {
             specifier,
             target: target === undefined ? "outside any package" : path.relative(from, target),
+            name: name === undefined ? "" : ` (${name})`,
           },
         });
       },

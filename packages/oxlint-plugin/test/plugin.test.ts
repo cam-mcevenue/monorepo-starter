@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import plugin, { recommended } from "@camocado/oxlint";
 
-const RULES = ["no-relative-package-imports", "no-undeclared-workspace-imports"];
+const RULES = ["no-extraneous-dependencies", "no-relative-package-imports"];
 
 describe("the repokit plugin", () => {
   it("is named repokit and carries both rules", () => {
