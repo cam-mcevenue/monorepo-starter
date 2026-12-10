@@ -35,6 +35,11 @@ tester.run("no-undeclared-workspace-imports", NoUndeclaredWorkspaceImports.rule,
       code: `import * as Lib from "@repo/lib";`,
       filename: inImporter({ "lib/package.json": manifest("@repo/lib") }),
     },
+    // An empty pnpm-workspace.yaml globs no packages.
+    {
+      code: `import * as Lib from "lib";`,
+      filename: inImporter({ "pnpm-workspace.yaml": "", "lib/package.json": manifest("lib") }),
+    },
     // pnpm finds no package under node_modules, bower_components or a dot directory.
     {
       code: `import * as A from "a"; import * as B from "b"; import * as C from "c";`,

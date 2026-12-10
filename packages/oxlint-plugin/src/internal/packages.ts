@@ -7,6 +7,8 @@
  */
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { Result, Schema } from "effect";
+import { Yaml } from "effect/encoding";
 
 const owners = new Map<string, string | undefined>();
 
@@ -84,47 +86,32 @@ const rootOf = (dir: string): string | undefined => {
   return root;
 };
 
-/** One glob of a `packages:` list: of directories it adds, or, after a `!`, removes. */
-type WorkspaceGlob =
-  | { readonly kind: "include"; readonly glob: string }
-  | { readonly kind: "exclude"; readonly glob: string };
+/**
+ * What the rule reads of a `pnpm-workspace.yaml`: its `packages:` globs. An
+ * empty file is YAML's `null`.
+ */
+const WorkspaceFile = Schema.NullOr(
+  Schema.Struct({ packages: Schema.optionalKey(Schema.Array(Schema.String)) }),
+);
 
 /**
- * The glob of one `packages:` item: double-quoted, single-quoted with `''`
- * for a quote, or bare up to a comment, which starts at a `#` after whitespace.
+ * The `packages:` globs of the `pnpm-workspace.yaml` at `file`: those that
+ * add directories, and, written after a `!`, those that remove them. A file
+ * that isn't YAML, or whose list isn't of strings, throws, as pnpm would
+ * refuse it.
  */
-const globOf = (item: string): WorkspaceGlob => {
-  const quoted = /^(?:"([^"]*)"|'((?:[^']|'')*)')/.exec(item);
-  const text =
-    quoted === null
-      ? item.replace(/\s+#.*$/, "")
-      : (quoted[1] ?? (quoted[2] ?? "").replaceAll("''", "'"));
-  return text.startsWith("!")
-    ? { kind: "exclude", glob: text.slice(1) }
-    : { kind: "include", glob: text };
-};
-
-/**
- * The globs of a `pnpm-workspace.yaml`'s `packages:` list, read as a Repo
- * writes it: a block list of quoted or bare globs, indented or not, with
- * comments and blank lines allowed, or a one-line flow list. The list ends at
- * the next top-level key.
- */
-const globsOf = (yaml: string): ReadonlyArray<WorkspaceGlob> => {
-  const globs: Array<WorkspaceGlob> = [];
-  let inList = false;
-  for (const line of yaml.split(/\r?\n/)) {
-    const item = /^\s*-\s+(.*)$/.exec(line);
-    if (item !== null) {
-      if (inList) globs.push(globOf((item[1] ?? "").trim()));
-    } else if (/^[^\s#]/.test(line)) {
-      const key = /^packages\s*:\s*(?:\[(.*)\])?\s*(?:#.*)?$/.exec(line);
-      inList = key !== null && key[1] === undefined;
-      const flow = key?.[1]?.trim() ?? "";
-      if (flow !== "") globs.push(...flow.split(",").map((glob) => globOf(glob.trim())));
-    }
+const globsOf = (file: string) => {
+  const decoded = Yaml.parse(fs.readFileSync(file, "utf8")).pipe(
+    Result.flatMap(Schema.decodeUnknownResult(WorkspaceFile)),
+  );
+  if (Result.isFailure(decoded)) {
+    throw new Error(`${file} has no readable packages: list: ${String(decoded.failure)}`);
   }
-  return globs;
+  const globs = decoded.success?.packages ?? [];
+  return {
+    include: globs.filter((glob) => !glob.startsWith("!")),
+    exclude: globs.flatMap((glob) => (glob.startsWith("!") ? [glob.slice(1)] : [])),
+  };
 };
 
 const SKIPPED = new Set(["node_modules", "bower_components"]);
@@ -157,12 +144,10 @@ export const repoMembersOf = (dir: string): ReadonlySet<string> => {
   if (root === undefined) return new Set();
   const cached = membersByRoot.get(root);
   if (cached !== undefined) return cached;
-  const globs = globsOf(fs.readFileSync(path.join(root, ROOT_MARKER), "utf8"));
-  const matching = (kind: WorkspaceGlob["kind"]) =>
-    globs.flatMap((glob) => (glob.kind === kind ? [glob.glob] : []));
-  const excluded = new Set(packageDirsOf(root, matching("exclude")));
+  const globs = globsOf(path.join(root, ROOT_MARKER));
+  const excluded = new Set(packageDirsOf(root, globs.exclude));
   const members = new Set(
-    packageDirsOf(root, matching("include"))
+    packageDirsOf(root, globs.include)
       .filter((dir) => !excluded.has(dir))
       .flatMap((member) => {
         const { name } = listingOf(member);

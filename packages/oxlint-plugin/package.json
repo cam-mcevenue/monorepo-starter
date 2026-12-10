@@ -40,6 +40,9 @@
   "scripts": {
     "build": "tsrs -b tsconfig.build.json"
   },
+  "dependencies": {
+    "effect": "catalog:effect"
+  },
   "devDependencies": {
     "@effect/vitest": "catalog:effect",
     "vite-plus": "catalog:tooling"
