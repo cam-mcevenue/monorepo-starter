@@ -856,33 +856,28 @@ layer(Path.layer)("Plan.remove", (it) => {
     }),
   );
 
-  it.effect("refuses a package the Repo's settings protect, whatever depends on it", () =>
+  it.effect("ignores a protectedPackages list left in the settings, which no longer protects", () =>
     Effect.gen(function* () {
       const { snapshot: snap } = repoOf(
         { "packages/kit/package.json": { name: "@repo/kit", private: true } },
-        { name: "monorepo", private: true, repokit: { protectedPackages: ["kit"] } },
+        { name: "monorepo", private: true, repokit: { protectedPackages: ["kit", "@repo/kit"] } },
       );
-      const error = yield* Effect.flip(Plan.remove({ snapshot: snap, name: ref("@repo/kit") }));
-      expect(error._tag).toBe("ProtectedPackage");
-      expect(error.message).toContain('"repokit": { "protectedPackages" }');
+      const plan = yield* Plan.remove({ snapshot: snap, name: ref("@repo/kit") });
+      expect(plan.packageName).toBe("@repo/kit");
     }),
   );
 
-  it.effect(
-    "protects nothing the settings don't name, and refuses a name no package has, folders included",
-    () =>
-      Effect.gen(function* () {
-        const { snapshot: snap } = repoOf({
-          "packages/kit/package.json": { name: "@repo/kit", private: true },
-        });
-        const plan = yield* Plan.remove({ snapshot: snap, name: ref("@repo/kit") });
-        expect(plan.packageName).toBe("@repo/kit");
-        // Named by its package.json name, never its folder.
-        const byFolder = yield* Effect.flip(Plan.remove({ snapshot: snap, name: ref("kit") }));
-        expect(byFolder.message).toBe(
-          "no package in packages/ is named kit. Available: @repo/kit (packages/kit)",
-        );
-      }),
+  it.effect("refuses a name no package has, folders included", () =>
+    Effect.gen(function* () {
+      const { snapshot: snap } = repoOf({
+        "packages/kit/package.json": { name: "@repo/kit", private: true },
+      });
+      // Named by its package.json name, never its folder.
+      const byFolder = yield* Effect.flip(Plan.remove({ snapshot: snap, name: ref("kit") }));
+      expect(byFolder.message).toBe(
+        "no package in packages/ is named kit. Available: @repo/kit (packages/kit)",
+      );
+    }),
   );
 });
 

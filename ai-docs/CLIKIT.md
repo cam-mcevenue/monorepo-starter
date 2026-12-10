@@ -14,7 +14,7 @@ Designed in issue #12; built by its sub-issues #13–#20. Made a package of its 
 
 repokit (`packages/repokit`, `@camocado/repokit`) is the CLI built on it: the `rk` bin, the repo model, the `pkg` commands, and the templates and fragments they copy. It runs `pnpm` and `vp` itself, and its child-process and filesystem errors are in its `RepoError`: running child processes isn't a CLI concern (ADR-0005). The root lists it as a devDependency, so pnpm links `rk` and the `rk` task runs it as an install would. It runs from `src/` because the workspace link resolves outside `node_modules`, where Node strips types; installed from npm it runs the built JavaScript in `dist/`, which the release check (`packages/release-check`) runs from a packed tarball.
 
-repokit reads a Repo's settings from the `"repokit"` block of the root `package.json`, owned by its `Settings` module: `privateScope` (the **private scope**, `@repo` unless set), `publicScope` (the **public scope**, recorded the first time one is given) and `protectedPackages` (each a **protected package**, set by hand). A command that uses an unset scope records the value it used. The lint plugin reads neither.
+repokit reads a Repo's settings from the `"repokit"` block of the root `package.json`, owned by its `Settings` module: `privateScope` (the **private scope**, `@repo` unless set) and `publicScope` (the **public scope**, recorded the first time one is given). A command that uses an unset scope records the value it used. The lint plugin reads neither.
 
 `CliKitError` holds only CliKit's own errors. An application's errors live with the domain that raises them, as repokit's do in `RepoError`, its filesystem and process failures included.
 

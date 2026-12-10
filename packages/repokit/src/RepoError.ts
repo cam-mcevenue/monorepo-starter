@@ -182,32 +182,6 @@ export class AlreadyExists extends Schema.TaggedError<
 }
 
 /**
- * A package the Repo's settings protect.
- *
- * **Details**
- *
- * `pkg rm` refuses it whatever depends on it, until it is taken out of
- * `protectedPackages`.
- *
- * @category errors
- * @since 1.0.0
- */
-export class ProtectedPackage extends Schema.TaggedError<
-  ProtectedPackage,
-  { readonly brand: unique symbol }
->()("ProtectedPackage", {
-  /** The protected package's directory. */
-  dir: Schema.String,
-}) {
-  override get message() {
-    return `${this.dir} is protected by ${SettingsBlock.asWrittenInRoot("protectedPackages")}: take it out of that list first, or delete it by hand`;
-  }
-  override get [CliError.userMessage]() {
-    return this.message;
-  }
-}
-
-/**
  * A package that other manifests still list as a dependency, so `pkg rm`
  * refuses it.
  *

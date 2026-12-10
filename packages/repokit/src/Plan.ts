@@ -854,8 +854,8 @@ export interface RemoveInput {
  *
  * **Details**
  *
- * It refuses a name no package in `packages/` has, a protected package, and a
- * package any member still depends on.
+ * It refuses a name no package in `packages/` has, and a package any member
+ * still depends on.
  *
  * @category constructors
  * @since 1.0.0
@@ -863,12 +863,8 @@ export interface RemoveInput {
 export const remove = Effect.fn("Plan.remove")(function* (input: RemoveInput) {
   const { snapshot } = input;
   const path = yield* Path.Path;
-  const { member: target, folder } = yield* findInPackages({ snapshot, path, input: input.name });
+  const { member: target } = yield* findInPackages({ snapshot, path, input: input.name });
   const packagePath = target.dir;
-  const settings = Packages.settingsOf(snapshot);
-  if (SettingsBlock.isProtected(settings, folder)) {
-    return yield* new RepoError.ProtectedPackage({ dir: packagePath });
-  }
   const packageName: string = input.name;
   const dependents = dependentsOf(snapshot, packageName, path);
   if (dependents.length > 0) {

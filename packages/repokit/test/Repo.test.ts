@@ -547,7 +547,7 @@ layer(NodeServices.layer)("Repo", (it) => {
   });
 
   describe("removablePackages and privatePackages", () => {
-    it.effect("offer packages/<name> members; rm never offers a protected one", () =>
+    it.effect("offer packages/<name> members; rm offers every one", () =>
       Effect.gen(function* () {
         const [removable, publishable] = yield* inRepo(
           {
@@ -563,7 +563,12 @@ layer(NodeServices.layer)("Repo", (it) => {
           },
           (repo) => Effect.all([repo.removablePackages, repo.privatePackages]),
         );
-        expect(names(removable)).toEqual(["@acme/a", "@repo/b"]);
+        expect(names(removable)).toEqual([
+          "@acme/a",
+          "@camocado/clikit",
+          "@camocado/repokit",
+          "@repo/b",
+        ]);
         expect(names(publishable)).toEqual(["@camocado/clikit", "@camocado/repokit", "@repo/b"]);
       }),
     );

@@ -1,7 +1,6 @@
 /**
  * The Repo's settings for repokit, in the `repokit` block of the root
- * manifest: the scopes packages are named under, and the packages `pkg rm`
- * refuses.
+ * manifest: the scopes packages are named under.
  *
  * **Example** (The block in the root `package.json`)
  *
@@ -9,8 +8,7 @@
  * {
  *   "repokit": {
  *     "privateScope": "@repo",
- *     "publicScope": "@acme",
- *     "protectedPackages": ["release-check"]
+ *     "publicScope": "@acme"
  *   }
  * }
  * ```
@@ -74,8 +72,6 @@ export const Settings = Schema.Struct({
   privateScope: Schema.optional(Scope),
   /** The scope public packages publish under. */
   publicScope: Schema.optional(Scope),
-  /** The directory names under `packages/` that `pkg rm` refuses. */
-  protectedPackages: Schema.optional(Schema.Array(Schema.String)),
 });
 /**
  * The decoded settings block.

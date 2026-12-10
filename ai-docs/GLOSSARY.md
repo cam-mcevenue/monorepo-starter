@@ -44,10 +44,6 @@ _Avoid_: published package, external package
 One new version of every Public package, staged on npm by CI and live only once the operator approves it.
 _Avoid_: publish, deploy
 
-**Protected package**:
-A package the Repo's settings name so that `pkg rm` refuses it, whether or not anything depends on it.
-_Avoid_: reserved package, locked package
-
 **Run mode**:
 How one run behaves whatever its command: whether it prints JSON (`--json`) and whether it may prompt (`--no-input`).
 _Avoid_: global flags, output mode
