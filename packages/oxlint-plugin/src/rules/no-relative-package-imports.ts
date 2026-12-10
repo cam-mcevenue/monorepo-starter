@@ -13,8 +13,8 @@
  */
 import * as path from "node:path";
 import { defineRule } from "vite-plus/lint/plugins";
-import { ownerOf } from "./internal/packages.ts";
-import { everySpecifier } from "./internal/specifiers.ts";
+import { ownerOf } from "../internal/packages.ts";
+import { everySpecifier } from "../internal/specifiers.ts";
 
 const isRelative = (specifier: string) => /^\.\.?(?:\/|$)/.test(specifier);
 

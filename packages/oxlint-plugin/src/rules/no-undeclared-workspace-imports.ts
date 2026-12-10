@@ -11,8 +11,8 @@
  */
 import * as path from "node:path";
 import { defineRule } from "vite-plus/lint/plugins";
-import { type PackageListing, listingOf, ownerOf, repoMembersOf } from "./internal/packages.ts";
-import { everySpecifier } from "./internal/specifiers.ts";
+import { type PackageListing, listingOf, ownerOf, repoMembersOf } from "../internal/packages.ts";
+import { everySpecifier } from "../internal/specifiers.ts";
 
 /**
  * The package a bare specifier names, such as `@camocado/clikit` for
