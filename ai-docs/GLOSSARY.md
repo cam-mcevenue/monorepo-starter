@@ -12,6 +12,26 @@ _Avoid_: dev CLI, repo CLI
 The base a command-line tool is built on: how a run starts, prints, prompts and fails, whatever its commands do.
 _Avoid_: CLI core, framework, CLI base
 
+**Extension**:
+A package that builds on CliKit for one kind of work, such as changing files or working in a Repo, which a CLI adds alongside it.
+_Avoid_: plugin, add-on, module
+
+**Draft**:
+The changes a command has made to files but not yet written: a dry run shows it, a commit writes it.
+_Avoid_: plan, changeset, diff, staging
+
+**After-commit action**:
+A step a command runs once its Draft is committed, such as an install or a format, and lists in a dry run.
+_Avoid_: follow-up, hook, post-hook
+
+**Finding**:
+Something a check found out of place, at a location: one the command can fix itself, or one that needs a decision.
+_Avoid_: issue, diagnostic
+
+**Check**:
+A run that changes nothing and fails listing every Finding, so CI can run it.
+_Avoid_: lint, verify
+
 **Invocation**:
 The words a person types to start the tool, such as `vpr rk`, which every suggested command begins with.
 _Avoid_: binary name, prefix
