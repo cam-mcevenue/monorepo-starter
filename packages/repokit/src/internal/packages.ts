@@ -89,18 +89,12 @@ export const privatePackages = (snapshot: Snapshot.Snapshot) => packagesWhere(sn
 
 /**
  * The `packages/<name>` members that `pkg rm` may delete, sorted by name:
- * every one the settings don't protect.
+ * every one.
  *
  * @internal
  */
-export const removablePackages = Effect.fnUntraced(function* (snapshot: Snapshot.Snapshot) {
-  const path = yield* Path.Path;
-  const settings = settingsOf(snapshot);
-  return yield* packagesWhere(
-    snapshot,
-    (member) => !SettingsBlock.isProtected(settings, path.basename(member.dir)),
-  );
-});
+export const removablePackages = (snapshot: Snapshot.Snapshot) =>
+  packagesWhere(snapshot, () => true);
 
 /**
  * A package found by its `package.json` name, with its folder.

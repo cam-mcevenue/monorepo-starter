@@ -23,7 +23,6 @@ const samples: Record<string, Error> = {
   }),
   PackageNotFound: new RepoError.PackageNotFound({ dir: "/repo/packages/x" }),
   AlreadyExists: new RepoError.AlreadyExists({ dir: "/repo/packages/x" }),
-  ProtectedPackage: new RepoError.ProtectedPackage({ dir: "/repo/packages/repokit" }),
   HasDependents: new RepoError.HasDependents({
     packageName: "@repo/x",
     dependents: [{ path: "/repo/packages/y/package.json", field: "dependencies" }],

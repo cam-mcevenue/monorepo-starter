@@ -26,14 +26,6 @@ export const publicScope = (settings: Settings.Settings): Settings.Scope | undef
   settings.publicScope;
 
 /**
- * Checks whether `pkg rm` refuses `packages/<name>`, whatever depends on it.
- *
- * @internal
- */
-export const isProtected = (settings: Settings.Settings, name: string): boolean =>
-  settings.protectedPackages?.includes(name) ?? false;
-
-/**
  * The settings a command records when it uses one that is unset.
  *
  * @internal
