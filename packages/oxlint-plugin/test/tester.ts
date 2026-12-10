@@ -24,14 +24,23 @@ export const inRepo = (...segments: ReadonlyArray<string>) =>
   path.join(import.meta.dirname, "fixtures", "repo", ...segments);
 
 /** A path inside one of the fixture Repo's `packages/`. */
-export const inFixture = (...segments: ReadonlyArray<string>) => inRepo("packages", ...segments);
+export const inPackages = (...segments: ReadonlyArray<string>) => inRepo("packages", ...segments);
 
 /**
- * A path inside a package named `@repo/app`, listing nothing, in a fresh
- * directory outside any Repo.
+ * A fresh directory holding `files`, each path mapped to its text, with a
+ * `package.json` named `@repo/importer` that lists nothing at `importer/`.
+ * Gives a path inside that package. Without a `pnpm-workspace.yaml` among
+ * `files`, it is outside any Repo.
  */
-export const outsideAnyRepo = (...segments: ReadonlyArray<string>) => {
+export const inImporter = (files: Readonly<Record<string, string>>) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "oxlint-plugin-"));
-  fs.writeFileSync(path.join(dir, "package.json"), JSON.stringify({ name: "@repo/app" }));
-  return path.join(dir, ...segments);
+  const all = { ...files, "importer/package.json": JSON.stringify({ name: "@repo/importer" }) };
+  for (const [file, text] of Object.entries(all)) {
+    fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+    fs.writeFileSync(path.join(dir, file), text);
+  }
+  return path.join(dir, "importer", "src", "index.ts");
 };
+
+/** A `package.json` named `name`. */
+export const manifest = (name: string) => JSON.stringify({ name });

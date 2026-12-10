@@ -1,21 +1,21 @@
 import * as NoUndeclaredWorkspaceImports from "@camocado/oxlint/NoUndeclaredWorkspaceImports";
-import { inFixture, inRepo, outsideAnyRepo, tester } from "./tester.ts";
+import { inImporter, inPackages, inRepo, manifest, tester } from "./tester.ts";
 
-const libFile = inFixture("lib", "src", "Lib.ts");
+const libFile = inPackages("lib", "src", "Lib.ts");
 
 tester.run("no-undeclared-workspace-imports", NoUndeclaredWorkspaceImports.rule, {
   valid: [
     {
       code: `import * as Lib from "@repo/lib/Lib";`,
-      filename: inFixture("app", "src", "index.ts"),
+      filename: inPackages("app", "src", "index.ts"),
     },
     {
       code: `import * as Lib from "@repo/lib";`,
-      filename: inFixture("other", "test", "lib.test.ts"),
+      filename: inPackages("other", "test", "lib.test.ts"),
     },
     {
       code: `import * as Lib from "@repo/lib/Lib";`,
-      filename: inFixture("lib", "test", "Lib.test.ts"),
+      filename: inPackages("lib", "test", "Lib.test.ts"),
     },
     { code: `import * as Tools from "tools/bin";`, filename: inRepo("tools", "src", "index.ts") },
     { code: `import { Effect } from "effect";`, filename: libFile },
@@ -30,9 +30,20 @@ tester.run("no-undeclared-workspace-imports", NoUndeclaredWorkspaceImports.rule,
     { code: `import * as Excluded from "@repo/excluded";`, filename: libFile },
     // A catalog entry under the packages: list is not a glob.
     { code: `import * as Catalog from "tools-in-a-catalog";`, filename: libFile },
+    // Outside any Repo, a package that would be in one is not reported.
     {
       code: `import * as Lib from "@repo/lib";`,
-      filename: outsideAnyRepo("src", "index.ts"),
+      filename: inImporter({ "lib/package.json": manifest("@repo/lib") }),
+    },
+    // pnpm finds no package under node_modules, bower_components or a dot directory.
+    {
+      code: `import * as A from "a"; import * as B from "b"; import * as C from "c";`,
+      filename: inImporter({
+        "pnpm-workspace.yaml": `packages:\n  - "pk/**"\n`,
+        "pk/node_modules/a/package.json": manifest("a"),
+        "pk/bower_components/b/package.json": manifest("b"),
+        "pk/.c/package.json": manifest("c"),
+      }),
     },
   ],
   invalid: [
@@ -73,6 +84,39 @@ tester.run("no-undeclared-workspace-imports", NoUndeclaredWorkspaceImports.rule,
       errors: [
         { messageId: "undeclared", data: { specifier: "@repo/inner", name: "@repo/inner" } },
       ],
+    },
+    {
+      code: `import * as A from "a";`,
+      filename: inImporter({
+        "pnpm-workspace.yaml": `packages:\n- pk/*\n`,
+        "pk/a/package.json": manifest("a"),
+      }),
+      errors: [{ messageId: "undeclared", data: { specifier: "a", name: "a" } }],
+    },
+    {
+      code: `import * as B from "b";`,
+      filename: inImporter({
+        "pnpm-workspace.yaml": `packages: [pk/a, "pk/b"] # flow\n`,
+        "pk/b/package.json": manifest("b"),
+      }),
+      errors: [{ messageId: "undeclared", data: { specifier: "b", name: "b" } }],
+    },
+    {
+      code: `import * as A from "a"; import * as B from "b";`,
+      filename: inImporter({
+        "pnpm-workspace.yaml": `packages:\n  - "{x,y}/[ab]"\n`,
+        "x/a/package.json": manifest("a"),
+        "y/b/package.json": manifest("b"),
+      }),
+      errors: [{ messageId: "undeclared" }, { messageId: "undeclared" }],
+    },
+    {
+      code: `import * as Its from "its";`,
+      filename: inImporter({
+        "pnpm-workspace.yaml": `packages:\n  - 'it''s/*'\n`,
+        "it's/its/package.json": manifest("its"),
+      }),
+      errors: [{ messageId: "undeclared", data: { specifier: "its", name: "its" } }],
     },
     {
       code: `export type App = typeof import("@repo/app");`,

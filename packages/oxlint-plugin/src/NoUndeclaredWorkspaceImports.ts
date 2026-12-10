@@ -1,7 +1,7 @@
 /**
  * The `no-undeclared-workspace-imports` rule: a package imports another
- * package in the Repo only when its own `package.json` lists it as a Repo
- * dependency, or when it imports itself.
+ * package in the Repo only when its own `package.json` lists it, or when it
+ * imports itself.
  *
  * A package in the Repo is one its `pnpm-workspace.yaml` globs match, whatever
  * its scope. The root's devDependencies make some packages resolvable from

@@ -84,77 +84,64 @@ const rootOf = (dir: string): string | undefined => {
   return root;
 };
 
+/** One glob of a `packages:` list: of directories it adds, or, after a `!`, removes. */
+type WorkspaceGlob =
+  | { readonly kind: "include"; readonly glob: string }
+  | { readonly kind: "exclude"; readonly glob: string };
+
 /**
- * One glob of a `packages:` item: quoted, or bare up to a comment, which
- * starts at a `#` after whitespace.
+ * The glob of one `packages:` item: double-quoted, single-quoted with `''`
+ * for a quote, or bare up to a comment, which starts at a `#` after whitespace.
  */
-const globOf = (item: string) => {
-  const quoted = /^(["'])(.*?)\1/.exec(item);
-  return quoted === null ? item.replace(/\s+#.*$/, "") : (quoted[2] ?? "");
+const globOf = (item: string): WorkspaceGlob => {
+  const quoted = /^(?:"([^"]*)"|'((?:[^']|'')*)')/.exec(item);
+  const text =
+    quoted === null
+      ? item.replace(/\s+#.*$/, "")
+      : (quoted[1] ?? (quoted[2] ?? "").replaceAll("''", "'"));
+  return text.startsWith("!")
+    ? { kind: "exclude", glob: text.slice(1) }
+    : { kind: "include", glob: text };
 };
 
 /**
  * The globs of a `pnpm-workspace.yaml`'s `packages:` list, read as a Repo
- * writes it: a block list of quoted or bare globs, with comments and blank
- * lines allowed. The list ends at the next unindented key.
+ * writes it: a block list of quoted or bare globs, indented or not, with
+ * comments and blank lines allowed, or a one-line flow list. The list ends at
+ * the next top-level key.
  */
-const globsOf = (yaml: string): ReadonlyArray<string> => {
-  const globs: Array<string> = [];
+const globsOf = (yaml: string): ReadonlyArray<WorkspaceGlob> => {
+  const globs: Array<WorkspaceGlob> = [];
   let inList = false;
   for (const line of yaml.split(/\r?\n/)) {
-    if (/^[^\s#]/.test(line)) {
-      inList = /^packages\s*:\s*(?:#.*)?$/.test(line);
-      continue;
+    const item = /^\s*-\s+(.*)$/.exec(line);
+    if (item !== null) {
+      if (inList) globs.push(globOf((item[1] ?? "").trim()));
+    } else if (/^[^\s#]/.test(line)) {
+      const key = /^packages\s*:\s*(?:\[(.*)\])?\s*(?:#.*)?$/.exec(line);
+      inList = key !== null && key[1] === undefined;
+      const flow = key?.[1]?.trim() ?? "";
+      if (flow !== "") globs.push(...flow.split(",").map((glob) => globOf(glob.trim())));
     }
-    const item = /^\s+-\s+(.*)$/.exec(line);
-    if (inList && item !== null) globs.push(globOf((item[1] ?? "").trim()));
   }
   return globs;
 };
 
-/** One path segment of a glob as a pattern: `*` is any run of characters, `?` any one. */
-const segmentPattern = (segment: string) =>
-  new RegExp(
-    `^${segment
-      .replace(/[.+^${}()|[\]\\]/g, "\\$&")
-      .replaceAll("*", ".*")
-      .replaceAll("?", ".")}$`,
-  );
-
-/** Directories a glob never walks into, as pnpm leaves them out. */
-const isSkipped = (name: string) => name === "node_modules" || name.startsWith(".");
-
-const subdirectoriesOf = (dir: string) =>
-  fs
-    .readdirSync(dir, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory() && !isSkipped(entry.name))
-    .map((entry) => path.join(dir, entry.name));
+const SKIPPED = new Set(["node_modules", "bower_components"]);
 
 /**
- * Every directory under `root` that `glob` matches, with pnpm's meaning: `**`
- * is any number of levels, none included, and any other segment one level.
+ * Every package directory under `root` that `globs` match, as pnpm finds
+ * them: each glob names directories whose `package.json` it matches, `**` is
+ * any number of levels, and dot directories, `node_modules` and
+ * `bower_components` are skipped.
  */
-const expand = (root: string, glob: string): ReadonlyArray<string> => {
-  const walk = (dir: string, segments: ReadonlyArray<string>): ReadonlyArray<string> => {
-    const [segment, ...rest] = segments;
-    if (segment === undefined) return [dir];
-    if (segment === "**") {
-      return [...walk(dir, rest), ...subdirectoriesOf(dir).flatMap((sub) => walk(sub, segments))];
-    }
-    if (!/[*?]/.test(segment)) {
-      const next = path.join(dir, segment);
-      return fs.existsSync(next) && fs.statSync(next).isDirectory() ? walk(next, rest) : [];
-    }
-    const pattern = segmentPattern(segment);
-    return subdirectoriesOf(dir)
-      .filter((sub) => pattern.test(path.basename(sub)))
-      .flatMap((sub) => walk(sub, rest));
-  };
-  return walk(
-    root,
-    glob.split("/").filter((segment) => segment !== "" && segment !== "."),
-  );
-};
+const packageDirsOf = (root: string, globs: ReadonlyArray<string>) =>
+  fs
+    .globSync(
+      globs.map((glob) => path.posix.join(glob, "package.json")),
+      { cwd: root, exclude: (entry) => SKIPPED.has(path.basename(entry)) },
+    )
+    .map((manifest) => path.join(root, path.dirname(manifest)));
 
 const membersByRoot = new Map<string, ReadonlySet<string>>();
 
@@ -171,15 +158,12 @@ export const repoMembersOf = (dir: string): ReadonlySet<string> => {
   const cached = membersByRoot.get(root);
   if (cached !== undefined) return cached;
   const globs = globsOf(fs.readFileSync(path.join(root, ROOT_MARKER), "utf8"));
-  const included = new Set(
-    globs.filter((glob) => !glob.startsWith("!")).flatMap((glob) => expand(root, glob)),
-  );
-  for (const glob of globs.filter((glob) => glob.startsWith("!"))) {
-    for (const excluded of expand(root, glob.slice(1))) included.delete(excluded);
-  }
+  const matching = (kind: WorkspaceGlob["kind"]) =>
+    globs.flatMap((glob) => (glob.kind === kind ? [glob.glob] : []));
+  const excluded = new Set(packageDirsOf(root, matching("exclude")));
   const members = new Set(
-    [...included]
-      .filter((member) => fs.existsSync(path.join(member, "package.json")))
+    packageDirsOf(root, matching("include"))
+      .filter((dir) => !excluded.has(dir))
       .flatMap((member) => {
         const { name } = listingOf(member);
         return name === undefined ? [] : [name];

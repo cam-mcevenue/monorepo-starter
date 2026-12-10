@@ -1,7 +1,7 @@
 import * as NoRelativePackageImports from "@camocado/oxlint/NoRelativePackageImports";
-import { inFixture, tester } from "./tester.ts";
+import { inPackages, tester } from "./tester.ts";
 
-const appFile = inFixture("app", "src", "index.ts");
+const appFile = inPackages("app", "src", "index.ts");
 
 tester.run("no-relative-package-imports", NoRelativePackageImports.rule, {
   valid: [
@@ -9,7 +9,7 @@ tester.run("no-relative-package-imports", NoRelativePackageImports.rule, {
     { code: `import pkg from "../package.json" with { type: "json" };`, filename: appFile },
     {
       code: `import * as Deep from "../../app/src/internal/deep.ts";`,
-      filename: inFixture("app", "src", "nested", "file.ts"),
+      filename: inPackages("app", "src", "nested", "file.ts"),
     },
     { code: `import * as Lib from "@repo/lib/Lib";`, filename: appFile },
     { code: `import * as fs from "node:fs";`, filename: appFile },
