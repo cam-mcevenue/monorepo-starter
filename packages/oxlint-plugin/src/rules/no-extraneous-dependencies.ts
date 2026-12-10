@@ -1,7 +1,7 @@
 /**
  * The `no-extraneous-dependencies` rule: a file imports only packages its
- * package's `package.json` lists, and what `src/` imports must install with
- * the package.
+ * package's `package.json` lists, and what a published package's `src/`
+ * imports must install with it.
  *
  * REMOVE when oxlint ships `import/no-extraneous-dependencies`: turn that on
  * in `recommended` instead, and delete this module and its test. Oxlint had no
@@ -18,10 +18,13 @@
  * - Every package a file imports is in its package's `package.json`, in any
  *   field. A file in no package, the package itself, and Node's built-ins are
  *   left alone.
- * - In `src/`, which ships, a package only in `devDependencies` may be
- *   imported for its types alone: `import type`, `export type` or
- *   `typeof import()`, which the compiler erases. Tests and config files
- *   outside `src/` may import it as they like.
+ * - In a published package's `src/`, a package only in `devDependencies` may
+ *   be imported for its types alone: `import type`, `export type` or
+ *   `typeof import()`, which the compiler erases. Whoever installs the
+ *   package gets its `dependencies` and `peerDependencies`, never its
+ *   `devDependencies`. Tests and config files outside `src/` may import it as
+ *   they like, and so may a package with `"private": true`, such as a Vite
+ *   app: nobody installs it, and what it ships is its bundle.
  *
  * @since 1.0.0
  */
@@ -53,7 +56,7 @@ export const rule = defineRule({
     type: "problem",
     docs: {
       description:
-        "A file imports only packages its package.json lists, and src/ only those that install with it.",
+        "A file imports only packages its package.json lists, and a published package's src/ only those that install with it.",
     },
     messages: {
       unlisted:
@@ -71,6 +74,7 @@ export const rule = defineRule({
         listing = owner === undefined ? undefined : listingOf(owner);
         ships =
           owner !== undefined &&
+          listing?.published === true &&
           path.relative(owner, context.filename).startsWith(`src${path.sep}`);
       },
       check: (specifier, node, typeOnly) => {

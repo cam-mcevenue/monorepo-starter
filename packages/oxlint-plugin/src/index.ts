@@ -54,7 +54,8 @@ export const recommended = {
   rules: {
     // A relative import never leaves its package: packages reach each other by name.
     "repokit/no-relative-package-imports": "error",
-    // A file imports only packages its package.json lists, and src/ only those that install with it.
+    // A file imports only packages its package.json lists, and a published package's src/
+    // only those that install with it.
     "repokit/no-extraneous-dependencies": "error",
   },
 } satisfies OxlintConfig;

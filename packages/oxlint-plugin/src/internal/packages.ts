@@ -27,14 +27,16 @@ export const ownerOf = (dir: string): string | undefined => {
 };
 
 /**
- * What the rules read of a `package.json`: its name, and the packages it
- * lists, by whether they install with it.
+ * What the rules read of a `package.json`: its name, whether it is published,
+ * and the packages it lists, by whether they install with it.
  *
  * @internal
  */
 export interface PackageListing {
   /** The package's name, when its manifest has one. */
   readonly name: string | undefined;
+  /** False for `"private": true`, which npm never publishes, so nobody installs it. */
+  readonly published: boolean;
   /** Packages that install with it: `dependencies`, `peerDependencies` and `optionalDependencies`. */
   readonly shipped: ReadonlySet<string>;
   /** Packages only in `devDependencies`, which install for its own development alone. */
@@ -67,6 +69,7 @@ export const listingOf = (dir: string): PackageListing => {
   const shipped = keysOf("dependencies", "peerDependencies", "optionalDependencies");
   const listing: PackageListing = {
     name: typeof name === "string" ? name : undefined,
+    published: fields["private"] !== true,
     shipped,
     devOnly: new Set([...keysOf("devDependencies")].filter((dev) => !shipped.has(dev))),
   };

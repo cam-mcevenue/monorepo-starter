@@ -14,6 +14,13 @@ const nested = app("src", "deep", "module.ts");
 const testFile = app("test", "index.test.ts");
 const configFile = app("vite.config.ts");
 
+/** A private package, such as a Vite app, which nobody installs: what it ships is its bundle. */
+const web = inPackage({
+  name: "@repo/web",
+  private: true,
+  devDependencies: { effect: "catalog:effect" },
+})("src", "main.ts");
+
 tester.run("no-extraneous-dependencies", NoExtraneousDependencies.rule, {
   valid: [
     // Listed for what src/ ships, in any of the shipped fields, by subpath too.
@@ -37,10 +44,17 @@ tester.run("no-extraneous-dependencies", NoExtraneousDependencies.rule, {
     { code: `export type { TestContext } from "vitest";`, filename: shipped },
     { code: `export type * from "vitest";`, filename: shipped },
     { code: `export type Vitest = typeof import("vitest");`, filename: shipped },
+    // A private package is never installed, so in its src/ a devDependency is listed enough.
+    { code: `import { Effect } from "effect";`, filename: web },
     // A file in no package is left alone.
     { code: `import _ from "lodash";`, filename: inPackage(undefined)("src", "index.ts") },
   ],
   invalid: [
+    {
+      code: `import _ from "lodash";`,
+      filename: web,
+      errors: [{ messageId: "unlisted", data: { specifier: "lodash", name: "lodash" } }],
+    },
     {
       code: `import _ from "lodash";`,
       filename: shipped,
