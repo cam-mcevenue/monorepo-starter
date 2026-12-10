@@ -88,18 +88,36 @@ const packagesWhere = Effect.fnUntraced(function* (
 export const privatePackages = (snapshot: Snapshot.Snapshot) => packagesWhere(snapshot, isPrivate);
 
 /**
- * The `packages/<name>` members that `pkg rm` may delete, sorted by name:
- * every one the settings don't protect.
+ * The `packages/<name>` members the settings don't protect, sorted by name:
+ * those `pkg rm` may delete and `pkg protect` may protect.
  *
  * @internal
  */
-export const removablePackages = Effect.fnUntraced(function* (snapshot: Snapshot.Snapshot) {
-  const path = yield* Path.Path;
+export const unprotectedPackages = (snapshot: Snapshot.Snapshot) => {
   const settings = settingsOf(snapshot);
-  return yield* packagesWhere(
+  return packagesWhere(
     snapshot,
-    (member) => !SettingsBlock.isProtected(settings, path.basename(member.dir)),
+    (member) =>
+      member.manifest.name === undefined ||
+      !SettingsBlock.isProtected(settings, member.manifest.name),
   );
+};
+
+/**
+ * The `protectedPackages` entries, sorted, each with the directory of the
+ * package in `packages/` that has its name, or none when no package does.
+ *
+ * @internal
+ */
+export const protectedEntries = Effect.fnUntraced(function* (snapshot: Snapshot.Snapshot) {
+  const path = yield* Path.Path;
+  const there = inDirs({ snapshot, path, dirs: [PACKAGES_DIR] });
+  return [...SettingsBlock.protectedPackages(settingsOf(snapshot))]
+    .sort()
+    .map((packageName): Model.ListedPackage => ({
+      packageName,
+      packagePath: there.find((member) => member.manifest.name === packageName)?.dir,
+    }));
 });
 
 /**

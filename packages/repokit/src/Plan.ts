@@ -334,6 +334,25 @@ const outsideScope = (name: string, scope: string): string => {
     : `public package ${name} has no scope, but ${setting} sets one; rename it to ${renamed}`;
 };
 
+/**
+ * Each `protectedPackages` entry no package in `packages/` is named, such as
+ * one renamed or removed by hand: only a person knows which it was.
+ */
+const staleProtections = (snapshot: Snapshot.Snapshot, path: Path.Path): ReadonlyArray<Finding> => {
+  const named = new Set(
+    Packages.inDirs({ snapshot, path, dirs: [Packages.PACKAGES_DIR] }).flatMap((member) =>
+      member.manifest.name === undefined ? [] : [member.manifest.name],
+    ),
+  );
+  return SettingsBlock.protectedPackages(Packages.settingsOf(snapshot))
+    .filter((name) => !named.has(name))
+    .map((name) => ({
+      path: path.join(snapshot.root, "package.json"),
+      problem: `protectedPackages has ${name}, which no package in ${Packages.PACKAGES_DIR}/ is named; unprotect it or fix the name`,
+      fixable: false,
+    }));
+};
+
 /** `sync` with the path service in hand, for the draft to run mid-plan. */
 const syncWith = (snapshot: Snapshot.Snapshot, path: Path.Path): Plan => {
   const byName = new Map(
@@ -427,6 +446,7 @@ const syncWith = (snapshot: Snapshot.Snapshot, path: Path.Path): Plan => {
       });
     }
   }
+  findings.push(...staleProtections(snapshot, path));
   const anyPublic = snapshot.members.some((m) => m.kind !== "root" && !Packages.isPrivate(m));
   if (anyPublic && scope === undefined) {
     findings.push({
@@ -562,10 +582,11 @@ const makeDraft = (initial: Snapshot.Snapshot, path: Path.Path) => {
 
 type Draft = ReturnType<typeof makeDraft>;
 
-const recordSettings = Effect.fnUntraced(function* (
+/** Write the root manifest as `update` gives it, from its contents as the draft has them. */
+const updateRoot = Effect.fnUntraced(function* (
   draft: Draft,
   path: Path.Path,
-  recorded: SettingsBlock.Recorded,
+  update: (json: Schema.JsonObject) => Schema.JsonObject,
 ) {
   const root = draft.snapshot().members.find((member) => member.kind === "root");
   if (root === undefined) {
@@ -575,8 +596,15 @@ const recordSettings = Effect.fnUntraced(function* (
   // Read through the draft: an earlier step may already have written the root manifest.
   const current = draft.read(file);
   const json = current === undefined ? root.json : (yield* Manifest.decodeText(current, file)).json;
-  yield* draft.write(file, Json.serialize(SettingsBlock.record(json, recorded)));
+  yield* draft.write(file, Json.serialize(update(json)));
 });
+
+const recordSettings = (draft: Draft, path: Path.Path, recorded: SettingsBlock.Recorded) =>
+  updateRoot(draft, path, (json) => SettingsBlock.record(json, recorded));
+
+/** Set the protected packages to `names`, as the draft's settings now have them plus or minus. */
+const writeProtected = (draft: Draft, path: Path.Path, names: ReadonlyArray<string>) =>
+  updateRoot(draft, path, (json) => SettingsBlock.withProtectedPackages(json, names));
 
 /**
  * The scope a public package is named into: the repo's own, or `given` when
@@ -727,6 +755,8 @@ export interface CreateInput {
   readonly visibility: Model.Visibility;
   /** Names a scope for a repo that has none yet; the plan then records it. */
   readonly scope?: Settings.Scope | undefined;
+  /** Also list the new package in `protectedPackages`, so `pkg rm` refuses it. */
+  readonly protect?: boolean | undefined;
 }
 
 /**
@@ -739,7 +769,8 @@ export interface CreateInput {
  * as it is copied, then published exactly as `makePublic` would. It refuses a
  * directory that is already there, and a public package named outside the
  * public scope. A private package named in a scope of its own keeps it, and
- * the plan says which private scope it left.
+ * the plan says which private scope it left. With `protect`, the same plan
+ * lists the package in `protectedPackages`.
  *
  * @category constructors
  * @since 1.0.0
@@ -827,6 +858,10 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
   if (visibility === "public") {
     yield* publish(draft, packagePath, path);
   }
+  if (input.protect === true) {
+    const current = SettingsBlock.protectedPackages(Packages.settingsOf(draft.snapshot()));
+    yield* writeProtected(draft, path, [...current, packageName]);
+  }
   return {
     steps: draft.steps(),
     findings: [],
@@ -863,13 +898,12 @@ export interface RemoveInput {
 export const remove = Effect.fn("Plan.remove")(function* (input: RemoveInput) {
   const { snapshot } = input;
   const path = yield* Path.Path;
-  const { member: target, folder } = yield* findInPackages({ snapshot, path, input: input.name });
+  const { member: target } = yield* findInPackages({ snapshot, path, input: input.name });
   const packagePath = target.dir;
-  const settings = Packages.settingsOf(snapshot);
-  if (SettingsBlock.isProtected(settings, folder)) {
-    return yield* new RepoError.ProtectedPackage({ dir: packagePath });
-  }
   const packageName: string = input.name;
+  if (SettingsBlock.isProtected(Packages.settingsOf(snapshot), packageName)) {
+    return yield* new RepoError.ProtectedPackage({ packageName, invocation: "rk" });
+  }
   const dependents = dependentsOf(snapshot, packageName, path);
   if (dependents.length > 0) {
     return yield* new RepoError.HasDependents({ packageName, dependents });
@@ -886,6 +920,110 @@ export const remove = Effect.fn("Plan.remove")(function* (input: RemoveInput) {
     packagePath,
     wasPublic: !Packages.isPrivate(target),
   } satisfies RemovePlan;
+});
+
+/**
+ * The plan `protect` or `unprotect` returns, with the names it changes and
+ * those already as asked, each sorted.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface ProtectionPlan extends Plan {
+  /** The names the plan adds to, or removes from, `protectedPackages`. */
+  readonly changed: ReadonlyArray<string>;
+  /** The names that were already protected, or already not. */
+  readonly unchanged: ReadonlyArray<string>;
+}
+
+/**
+ * The input to `protect` and `unprotect`.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface ProtectionInput {
+  /** The Repo as it is now. */
+  readonly snapshot: Snapshot.Snapshot;
+  /** The packages' `package.json` names. */
+  readonly names: ReadonlyArray<Model.PackageRef>;
+}
+
+/** `names` split by whether each is a change, both deduplicated and sorted. */
+const splitNames = (names: ReadonlyArray<string>, isChange: (name: string) => boolean) => {
+  const unique = [...new Set(names)].sort();
+  return {
+    changed: unique.filter(isChange),
+    unchanged: unique.filter((name) => !isChange(name)),
+  };
+};
+
+/**
+ * Plans adding packages to the Repo's protected packages, which `pkg rm`
+ * refuses.
+ *
+ * **Details**
+ *
+ * It writes only the root manifest, keeping the list sorted. It refuses a
+ * name no package in `packages/` has. A name already protected is reported
+ * unchanged; when every one is, the plan has no steps.
+ *
+ * @category constructors
+ * @since 1.0.0
+ */
+export const protect = Effect.fn("Plan.protect")(function* (input: ProtectionInput) {
+  const { snapshot } = input;
+  const path = yield* Path.Path;
+  for (const name of input.names) {
+    yield* findInPackages({ snapshot, path, input: name });
+  }
+  const current = SettingsBlock.protectedPackages(Packages.settingsOf(snapshot));
+  const { changed, unchanged } = splitNames(input.names, (name) => !current.includes(name));
+  const draft = makeDraft(snapshot, path);
+  if (changed.length > 0) {
+    yield* writeProtected(draft, path, [...current, ...changed]);
+  }
+  return {
+    steps: draft.steps(),
+    findings: [],
+    relinks: false,
+    changed,
+    unchanged,
+  } satisfies ProtectionPlan;
+});
+
+/**
+ * Plans taking packages out of the Repo's protected packages.
+ *
+ * **Details**
+ *
+ * It writes only the root manifest. A name no package has is removed like any
+ * other, so a stale entry can be cleaned. A name not protected is reported
+ * unchanged; when none is, the plan has no steps.
+ *
+ * @category constructors
+ * @since 1.0.0
+ */
+export const unprotect = Effect.fn("Plan.unprotect")(function* (input: ProtectionInput) {
+  const { snapshot } = input;
+  const path = yield* Path.Path;
+  const current = SettingsBlock.protectedPackages(Packages.settingsOf(snapshot));
+  const { changed, unchanged } = splitNames(input.names, (name) => current.includes(name));
+  const draft = makeDraft(snapshot, path);
+  if (changed.length > 0) {
+    yield* writeProtected(
+      draft,
+      path,
+      current.filter((name) => !changed.includes(name)),
+    );
+  }
+  return {
+    steps: draft.steps(),
+    findings: [],
+    relinks: false,
+    changed,
+    unchanged,
+  } satisfies ProtectionPlan;
 });
 
 /**

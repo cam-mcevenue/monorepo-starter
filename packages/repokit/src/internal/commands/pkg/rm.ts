@@ -2,7 +2,9 @@ import { Effect, Path, Schema } from "effect";
 import { Command } from "effect/cli";
 import * as Plan from "../../../Plan.ts";
 import * as Repo from "../../../Repo.ts";
+import * as CliKit from "@camocado/clikit/CliKit";
 import * as Output from "@camocado/clikit/Output";
+import * as RepoError from "../../../RepoError.ts";
 import * as PlanOutput from "../plan-output.ts";
 import * as Apply from "../apply.ts";
 import * as Choices from "../choices.ts";
@@ -68,9 +70,14 @@ export const rm = Command.make(
       });
 
       // Planned before asking, so a "yes" is never followed by a refusal.
-      const plan = yield* repo
-        .planRemove(name)
-        .pipe(Choices.listingAvailable(repo.removablePackages));
+      const invocation = yield* CliKit.Invocation;
+      const plan = yield* repo.planRemove(name).pipe(
+        Choices.listingAvailable(repo.removablePackages),
+        // The planner can't know how this CLI is run: the command to unprotect starts with it.
+        Effect.catchTag("ProtectedPackage", (error) =>
+          Effect.fail(new RepoError.ProtectedPackage({ ...error, invocation })),
+        ),
+      );
       const target = { packageName: plan.packageName, packagePath: plan.packagePath };
       const message = `Delete ${plan.packageName} (${path.relative(repo.root, plan.packagePath)})?`;
       if (!(yield* Options.confirmed({ ...options, message }))) {

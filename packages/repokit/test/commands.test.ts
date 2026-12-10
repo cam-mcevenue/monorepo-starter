@@ -100,6 +100,25 @@ const removeDependencyPlan = (
   change: Plan.RemoveChange.cases.Removed.make({ fields: ["dependencies"] }),
 });
 
+/**
+ * What `pkg protect` and `pkg unprotect` plan by default: every name changes
+ * except `@repo/kit`, which is already as asked. A plan that changes nothing
+ * writes nothing.
+ */
+const protectionPlan = (names: ReadonlyArray<string>): Plan.ProtectionPlan => {
+  const changed = names.filter((name) => name !== "@repo/kit");
+  return {
+    steps:
+      changed.length === 0
+        ? []
+        : [Plan.Step.Update({ path: "/repo/package.json", contents: "{}" })],
+    findings: [],
+    relinks: false,
+    changed,
+    unchanged: names.filter((name) => name === "@repo/kit"),
+  };
+};
+
 /** A package as the stub Repo lists it, in `dir` under the root. */
 const listedAt = (packageName: string, dir: string): Model.ListedPackage => ({
   packageName,
@@ -142,6 +161,13 @@ const stub = Effect.fnUntraced(function* (
     ),
     privatePackages: Effect.succeed([]),
     removablePackages: Effect.succeed([listedAt("@repo/foo", "packages/foo")]),
+    protectablePackages: Effect.succeed([listedAt("@repo/foo", "packages/foo")]),
+    protectedPackages: Effect.succeed([
+      { packageName: "@repo/gone", packagePath: undefined },
+      listedAt("@repo/kit", "packages/kit"),
+    ]),
+    planProtect: (names) => Effect.succeed(protectionPlan(names)),
+    planUnprotect: (names) => Effect.succeed(protectionPlan(names)),
     planSync: unused,
     planCreate: ({ scope, name }) =>
       Ref.update(scopes, (all) => [...all, scope]).pipe(
@@ -488,6 +514,175 @@ describe("pkg rm", () => {
   );
 });
 
+describe("pkg protect", () => {
+  it.effect("protects each name, saying which were already protected, and formats", () =>
+    Effect.gen(function* () {
+      const { commits, repo } = yield* stub();
+      expect(yield* run(repo, ["pkg", "protect", "@repo/a", "@repo/kit"])).toBe(0);
+      expect(yield* stdoutLines).toEqual([
+        "[Protected] @repo/a",
+        "[Unchanged] @repo/kit is already protected",
+      ]);
+      expect(yield* stderrLines).toEqual([]);
+      expect((yield* commits).map((commit) => commit.plan.steps.length)).toEqual([1]);
+    }),
+  );
+
+  it.effect("all already protected: succeeds, commits nothing, and never asks", () =>
+    Effect.gen(function* () {
+      const { commits, repo } = yield* stub();
+      expect(yield* run(repo, ["pkg", "protect", "@repo/kit"], { terminal: true })).toBe(0);
+      expect(yield* stdoutLines).toEqual(["[Unchanged] @repo/kit is already protected"]);
+      expect(yield* commits).toEqual([]);
+    }),
+  );
+
+  it.effect("--dry-run lists what it would write, and commits nothing", () =>
+    Effect.gen(function* () {
+      const { commits, repo } = yield* stub();
+      expect(yield* run(repo, ["pkg", "protect", "@repo/a", "@repo/kit", "--dry-run"])).toBe(0);
+      expect(yield* stdoutLines).toEqual([
+        "[Dry run] nothing written. Would:",
+        "  update package.json",
+        "  run    vp fmt",
+        "[Unchanged] @repo/kit is already protected",
+      ]);
+      expect(yield* commits).toEqual([]);
+    }),
+  );
+
+  it.effect("--json gives the Result", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub();
+      expect(yield* run(repo, ["pkg", "protect", "@repo/a", "@repo/kit", "--json"])).toBe(0);
+      expect(yield* json).toEqual({
+        dryRun: false,
+        changes: [{ _tag: "Update", path: "/repo/package.json" }],
+        runs: ["vp fmt"],
+        userRuns: [],
+        changed: ["@repo/a"],
+        unchanged: ["@repo/kit"],
+      });
+    }),
+  );
+
+  it.effect("with no names and nobody to ask, names <name>, listing what it could protect", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub();
+      expect(yield* run(repo, ["pkg", "protect"])).toBe(1);
+      expect(yield* stderr).toContain(
+        "so pass <name>. Available: @repo/foo (packages/foo)\n  vpr rk pkg protect <name>",
+      );
+    }),
+  );
+
+  it.effect("with every package protected, fails saying there is none to choose from", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub({ overrides: { protectablePackages: Effect.succeed([]) } });
+      expect(yield* run(repo, ["pkg", "protect"], { terminal: true })).toBe(1);
+      expect(yield* stderr).toContain("No unprotected packages in packages/ found");
+    }),
+  );
+});
+
+describe("pkg unprotect", () => {
+  it.effect("without --yes and without a terminal, refuses with the command to run", () =>
+    Effect.gen(function* () {
+      const { commits, repo } = yield* stub();
+      expect(yield* run(repo, ["pkg", "unprotect", "@repo/a", "@repo/b"])).toBe(1);
+      expect(yield* stderr).toContain("vpr rk pkg unprotect @repo/a @repo/b --yes");
+      expect(yield* stdoutLines).toEqual([]);
+      expect(yield* commits).toEqual([]);
+    }),
+  );
+
+  it.effect("--yes unprotects each name, saying which weren't protected", () =>
+    Effect.gen(function* () {
+      const { commits, repo } = yield* stub();
+      expect(yield* run(repo, ["pkg", "unprotect", "@repo/gone", "@repo/kit", "-y"])).toBe(0);
+      expect(yield* stdoutLines).toEqual([
+        "[Unprotected] @repo/gone",
+        "[Unchanged] @repo/kit isn't protected",
+      ]);
+      expect(yield* commits).toHaveLength(1);
+    }),
+  );
+
+  it.effect("Ctrl-C at the confirmation interrupts, unprotecting nothing", () =>
+    Effect.gen(function* () {
+      const { commits, repo } = yield* stub();
+      expect(
+        yield* run(repo, ["pkg", "unprotect", "@repo/a"], { terminal: true, cancelled: true }),
+      ).toBe(130);
+      expect(yield* commits).toEqual([]);
+    }),
+  );
+
+  it.effect("--dry-run never asks: it lists what would change, and commits nothing", () =>
+    Effect.gen(function* () {
+      const { commits, repo } = yield* stub();
+      expect(yield* run(repo, ["pkg", "unprotect", "@repo/a", "--dry-run"])).toBe(0);
+      expect(yield* stdoutLines).toContain("  update package.json");
+      expect(yield* commits).toEqual([]);
+    }),
+  );
+
+  it.effect("none protected: succeeds without asking, commits nothing and says so", () =>
+    Effect.gen(function* () {
+      const { commits, repo } = yield* stub();
+      expect(yield* run(repo, ["pkg", "unprotect", "@repo/kit"])).toBe(0);
+      expect(yield* stdoutLines).toEqual(["[Unchanged] @repo/kit isn't protected"]);
+      expect(yield* commits).toEqual([]);
+    }),
+  );
+
+  it.effect("--json gives the Result", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub();
+      expect(yield* run(repo, ["pkg", "unprotect", "@repo/a", "--yes", "--json"])).toBe(0);
+      expect(yield* json).toEqual({
+        _tag: "Unprotected",
+        dryRun: false,
+        changes: [{ _tag: "Update", path: "/repo/package.json" }],
+        runs: ["vp fmt"],
+        userRuns: [],
+        changed: ["@repo/a"],
+        unchanged: [],
+      });
+    }),
+  );
+
+  it.effect(
+    "with no names and nobody to ask, lists the protected entries, a stale one by name",
+    () =>
+      Effect.gen(function* () {
+        const { repo } = yield* stub();
+        expect(yield* run(repo, ["pkg", "unprotect"])).toBe(1);
+        expect(yield* stderr).toContain(
+          "so pass <name>. Available: @repo/gone, @repo/kit (packages/kit)\n  vpr rk pkg unprotect <name>",
+        );
+      }),
+  );
+});
+
+describe("pkg rm of a protected package", () => {
+  it.effect("refuses by its name, pointing to pkg unprotect with the invocation", () =>
+    Effect.gen(function* () {
+      const { commits, repo } = yield* stub({
+        overrides: {
+          planRemove: (name) =>
+            Effect.fail(new RepoError.ProtectedPackage({ packageName: name, invocation: "rk" })),
+        },
+      });
+      expect(yield* run(repo, ["pkg", "rm", "@repo/foo", "--yes"])).toBe(1);
+      expect(yield* stderr).toContain(
+        "@repo/foo is protected; unprotect it first with vpr rk pkg unprotect @repo/foo, or delete it by hand",
+      );
+      expect(yield* commits).toEqual([]);
+    }),
+  );
+});
+
 describe("pkg add", () => {
   const args = ["pkg", "add", "@repo/widget", "--template", "pkg-effect"];
 
@@ -567,6 +762,21 @@ describe("pkg add", () => {
       expect(yield* stderrLines).toEqual([
         "[Next] run vp install to relink the repo's packages, then vp fmt to format what it wrote",
       ]);
+    }),
+  );
+
+  it.effect("--protect plans the package protected; without it, not", () =>
+    Effect.gen(function* () {
+      const asked: Array<boolean | undefined> = [];
+      const { repo } = yield* stub({
+        overrides: {
+          planCreate: (input) =>
+            Effect.sync(() => asked.push(input.protect)).pipe(Effect.as(createPlan)),
+        },
+      });
+      expect(yield* run(repo, [...args, "--protect"])).toBe(0);
+      expect(yield* run(repo, args)).toBe(0);
+      expect(asked).toEqual([true, false]);
     }),
   );
 

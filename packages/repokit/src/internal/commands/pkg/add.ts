@@ -43,6 +43,10 @@ export const add = Command.make(
       ),
       Flag.withDefault("private"),
     ),
+    protect: Flag.Boolean("protect").pipe(
+      Flag.withDescription("Also protect it, so pkg rm refuses it until pkg unprotect"),
+      Flag.withDefault(false),
+    ),
     dryRun: Options.dryRunFlag,
     publicScope: Options.publicScopeFlag,
     install: Options.installFlag,
@@ -72,7 +76,13 @@ export const add = Command.make(
             })
           : undefined;
 
-      const plan = yield* repo.planCreate({ template, name, visibility, scope });
+      const plan = yield* repo.planCreate({
+        template,
+        name,
+        visibility,
+        scope,
+        protect: options.protect,
+      });
       const outcome = yield* applyPlan(plan, options);
       return {
         ...outcome,

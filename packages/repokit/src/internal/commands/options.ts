@@ -12,6 +12,15 @@ export const nameArgument = Argument.String("name").pipe(
   CliKit.prompted,
 );
 
+/** @internal */
+export const namesArgument = Argument.String("name").pipe(
+  Argument.withDescription(
+    "Each package's package.json name, scope included, e.g. @repo/widget (prompts when omitted)",
+  ),
+  Argument.variadic(),
+  CliKit.prompted,
+);
+
 /**
  * Skips a command's confirmation; asked for when nobody passed it and someone can answer.
  *

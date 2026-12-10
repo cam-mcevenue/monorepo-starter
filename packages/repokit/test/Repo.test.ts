@@ -554,7 +554,7 @@ layer(NodeServices.layer)("Repo", (it) => {
             "package.json": {
               name: "monorepo",
               private: true,
-              repokit: { protectedPackages: ["clikit", "repokit"] },
+              repokit: { protectedPackages: ["@camocado/clikit", "@camocado/repokit"] },
             },
             "packages/repokit/package.json": { name: "@camocado/repokit", private: true },
             "packages/clikit/package.json": { name: "@camocado/clikit", private: true },
@@ -565,6 +565,56 @@ layer(NodeServices.layer)("Repo", (it) => {
         );
         expect(names(removable)).toEqual(["@acme/a", "@repo/b"]);
         expect(names(publishable)).toEqual(["@camocado/clikit", "@camocado/repokit", "@repo/b"]);
+      }),
+    );
+
+    it.effect(
+      "protectedPackages lists each entry, by its path, or its name alone when none has it",
+      () =>
+        Effect.gen(function* () {
+          const listed = yield* inRepo(
+            {
+              "package.json": {
+                name: "monorepo",
+                private: true,
+                repokit: { protectedPackages: ["@repo/gone", "@repo/kit"] },
+              },
+              "packages/kit/package.json": { name: "@repo/kit", private: true },
+            },
+            (repo, root) =>
+              Effect.map(repo.protectedPackages, (all) =>
+                all.map((one) => ({
+                  ...one,
+                  packagePath: one.packagePath?.slice(root.length + 1),
+                })),
+              ),
+          );
+          expect(listed).toEqual([
+            { packageName: "@repo/gone", packagePath: undefined },
+            { packageName: "@repo/kit", packagePath: "packages/kit" },
+          ]);
+        }),
+    );
+
+    it.effect("planProtect and planUnprotect plan over the Repo as it is now", () =>
+      Effect.gen(function* () {
+        const [protecting, unprotecting] = yield* inRepo(
+          {
+            "package.json": {
+              name: "monorepo",
+              private: true,
+              repokit: { protectedPackages: ["@repo/gone"] },
+            },
+            "packages/kit/package.json": { name: "@repo/kit", private: true },
+          },
+          (repo) =>
+            Effect.all([
+              repo.planProtect([Model.PackageRef.make("@repo/kit")]),
+              repo.planUnprotect([Model.PackageRef.make("@repo/gone")]),
+            ]),
+        );
+        expect(protecting.changed).toEqual(["@repo/kit"]);
+        expect(unprotecting.changed).toEqual(["@repo/gone"]);
       }),
     );
   });

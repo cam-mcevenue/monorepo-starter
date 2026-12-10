@@ -32,9 +32,9 @@
   "repokit": {
     "privateScope": "@repo",
     "protectedPackages": [
-      "clikit",
-      "oxlint-plugin",
-      "repokit"
+      "@camocado/clikit",
+      "@camocado/oxlint",
+      "@camocado/repokit"
     ],
     "publicScope": "@camocado"
   }

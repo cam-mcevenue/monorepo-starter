@@ -497,6 +497,28 @@ describe("Plan.sync", () => {
     ]);
     expect(findingsOf(snapshot(synced))).toEqual([]);
   });
+
+  it("reports a protected entry no package in packages/ is named, as needing a decision", () => {
+    const snap = withRoot(snapshot(publicPackage("packages/kit")), {
+      name: "monorepo",
+      private: true,
+      repokit: { publicScope: "@acme", protectedPackages: ["@acme/kit", "@repo/gone", "kit"] },
+    });
+    expect(findingsFromRoot(synced(snap).findings.filter((finding) => !finding.fixable))).toEqual([
+      {
+        path: "package.json",
+        problem:
+          "protectedPackages has @repo/gone, which no package in packages/ is named; unprotect it or fix the name",
+        fixable: false,
+      },
+      {
+        path: "package.json",
+        problem:
+          "protectedPackages has kit, which no package in packages/ is named; unprotect it or fix the name",
+        fixable: false,
+      },
+    ]);
+  });
 });
 
 /**
@@ -535,6 +557,12 @@ const repoOf = (
 
 /** An existing package as a person names it: its package.json name. */
 const ref = (value: string) => Model.PackageRef.make(value);
+/** A root manifest protecting `names`, in the Repo `repoOf` builds by default. */
+const protecting = (...names: ReadonlyArray<string>): Manifest.JsonObject => ({
+  name: "monorepo",
+  private: true,
+  repokit: { publicScope: "@acme", protectedPackages: names },
+});
 /** A new package's package.json name, decoded as `pkg add` decodes it. */
 const newName = (value: string) => Effect.runSync(Model.decodeNewPackageName(value));
 
@@ -680,6 +708,20 @@ layer(Path.layer)("Plan.makePublic", (it) => {
       });
     }),
   );
+
+  it.effect("keeps a protected package protected under its new name", () =>
+    Effect.gen(function* () {
+      const { snapshot: snap, sources } = repoOf(
+        { "packages/kit/package.json": { name: "@repo/kit", private: true } },
+        protecting("@repo/kit", "@repo/other"),
+      );
+      const plan = yield* Plan.makePublic({ snapshot: snap, sources, name: ref("@repo/kit") });
+      expect(writtenJson(plan, "package.json").repokit.protectedPackages).toEqual([
+        "@acme/kit",
+        "@repo/other",
+      ]);
+    }),
+  );
 });
 
 layer(Path.layer)("Plan.create", (it) => {
@@ -721,6 +763,33 @@ layer(Path.layer)("Plan.create", (it) => {
       // Unchanged by the copy, so not rewritten.
       expect(written(plan, "packages/widget/src/index.ts")).toBeUndefined();
       expect(written(plan, "packages/widget/tsconfig.build.json")).toBeUndefined();
+    }),
+  );
+
+  it.effect("protect: lists the new package in protectedPackages in the same plan", () =>
+    Effect.gen(function* () {
+      const { snapshot: snap } = repoOf({}, protecting("@repo/kit"));
+      const plan = yield* Plan.create({
+        snapshot: snap,
+        template,
+        name: newName("@repo/widget"),
+        visibility: "private",
+        protect: true,
+      });
+      expect(writtenJson(plan, "package.json").repokit).toEqual({
+        publicScope: "@acme",
+        privateScope: "@repo",
+        protectedPackages: ["@repo/kit", "@repo/widget"],
+      });
+      const unprotected = yield* Plan.create({
+        snapshot: snap,
+        template,
+        name: newName("@repo/widget"),
+        visibility: "private",
+      });
+      expect(writtenJson(unprotected, "package.json").repokit.protectedPackages).toEqual([
+        "@repo/kit",
+      ]);
     }),
   );
 
@@ -860,11 +929,20 @@ layer(Path.layer)("Plan.remove", (it) => {
     Effect.gen(function* () {
       const { snapshot: snap } = repoOf(
         { "packages/kit/package.json": { name: "@repo/kit", private: true } },
-        { name: "monorepo", private: true, repokit: { protectedPackages: ["kit"] } },
+        protecting("@repo/kit"),
       );
       const error = yield* Effect.flip(Plan.remove({ snapshot: snap, name: ref("@repo/kit") }));
       expect(error._tag).toBe("ProtectedPackage");
-      expect(error.message).toContain('"repokit": { "protectedPackages" }');
+      expect(error.message).toBe(
+        "@repo/kit is protected; unprotect it first with rk pkg unprotect @repo/kit, or delete it by hand",
+      );
+      // By its package name: an entry naming its folder protects nothing.
+      const byFolder = repoOf(
+        { "packages/kit/package.json": { name: "@repo/kit", private: true } },
+        protecting("kit"),
+      );
+      const plan = yield* Plan.remove({ snapshot: byFolder.snapshot, name: ref("@repo/kit") });
+      expect(plan.packageName).toBe("@repo/kit");
     }),
   );
 
@@ -990,6 +1068,120 @@ layer(Path.layer)("the private scope", (it) => {
       );
       expect(plan.packageName).toBe("@internal/widget");
       expect(written(plan, "package.json")).toBeUndefined();
+    }),
+  );
+});
+
+layer(Path.layer)("Plan.protect", (it) => {
+  it.effect("adds each name, sorted, writing only the root manifest", () =>
+    Effect.gen(function* () {
+      const { snapshot: snap } = repoOf(
+        {
+          "packages/a/package.json": { name: "@repo/a", private: true },
+          "packages/b/package.json": { name: "@repo/b", private: true },
+          "packages/c/package.json": { name: "@repo/c", private: true },
+        },
+        protecting("@repo/b"),
+      );
+      const plan = yield* Plan.protect({ snapshot: snap, names: [ref("@repo/c"), ref("@repo/a")] });
+      expect(plan).toMatchObject({
+        changed: ["@repo/a", "@repo/c"],
+        unchanged: [],
+        relinks: false,
+      });
+      expect(plan.steps.map((step) => fromRoot(Plan.fileWritten(step)?.path ?? ""))).toEqual([
+        "package.json",
+      ]);
+      expect(writtenJson(plan, "package.json")).toEqual(
+        protecting("@repo/a", "@repo/b", "@repo/c"),
+      );
+    }),
+  );
+
+  it.effect("keeps protectedPackages where it was in the settings block", () =>
+    Effect.gen(function* () {
+      const { snapshot: snap } = repoOf(
+        { "packages/a/package.json": { name: "@repo/a", private: true } },
+        { name: "monorepo", repokit: { protectedPackages: ["@repo/gone"], publicScope: "@acme" } },
+      );
+      const plan = yield* Plan.protect({ snapshot: snap, names: [ref("@repo/a")] });
+      expect(Object.keys(writtenJson(plan, "package.json").repokit)).toEqual([
+        "protectedPackages",
+        "publicScope",
+      ]);
+    }),
+  );
+
+  it.effect("reports a name already protected as unchanged, and writes nothing when all are", () =>
+    Effect.gen(function* () {
+      const { snapshot: snap } = repoOf(
+        {
+          "packages/a/package.json": { name: "@repo/a", private: true },
+          "packages/b/package.json": { name: "@repo/b", private: true },
+        },
+        protecting("@repo/b"),
+      );
+      const some = yield* Plan.protect({ snapshot: snap, names: [ref("@repo/b"), ref("@repo/a")] });
+      expect(some).toMatchObject({ changed: ["@repo/a"], unchanged: ["@repo/b"] });
+      const none = yield* Plan.protect({ snapshot: snap, names: [ref("@repo/b"), ref("@repo/b")] });
+      expect(none).toMatchObject({ steps: [], changed: [], unchanged: ["@repo/b"] });
+    }),
+  );
+
+  it.effect("refuses a name no package in packages/ has, listing those that are there", () =>
+    Effect.gen(function* () {
+      const { snapshot: snap } = repoOf({
+        "packages/a/package.json": { name: "@repo/a", private: true },
+        "apps/web/package.json": { name: "@repo/web", private: true },
+      });
+      for (const name of ["@repo/gone", "@repo/web", "a"]) {
+        const refused = yield* Effect.flip(
+          Plan.protect({ snapshot: snap, names: [ref("@repo/a"), ref(name)] }),
+        );
+        expect(refused).toMatchObject({
+          _tag: "UnknownPackage",
+          packageName: name,
+          available: ["@repo/a (packages/a)"],
+        });
+      }
+    }),
+  );
+});
+
+layer(Path.layer)("Plan.unprotect", (it) => {
+  it.effect("removes each name, an entry no package has too, writing only the root manifest", () =>
+    Effect.gen(function* () {
+      const { snapshot: snap } = repoOf(
+        { "packages/a/package.json": { name: "@repo/a", private: true } },
+        protecting("@repo/a", "@repo/gone", "@repo/kept"),
+      );
+      const plan = yield* Plan.unprotect({
+        snapshot: snap,
+        names: [ref("@repo/gone"), ref("@repo/a"), ref("@repo/never")],
+      });
+      expect(plan).toMatchObject({
+        changed: ["@repo/a", "@repo/gone"],
+        unchanged: ["@repo/never"],
+        relinks: false,
+      });
+      expect(plan.steps.map((step) => fromRoot(Plan.fileWritten(step)?.path ?? ""))).toEqual([
+        "package.json",
+      ]);
+      expect(writtenJson(plan, "package.json")).toEqual(protecting("@repo/kept"));
+    }),
+  );
+
+  it.effect("drops the key once the list is empty, and writes nothing when none is protected", () =>
+    Effect.gen(function* () {
+      const { snapshot: snap } = repoOf({}, protecting("@repo/a"));
+      const plan = yield* Plan.unprotect({ snapshot: snap, names: [ref("@repo/a")] });
+      expect(writtenJson(plan, "package.json")).toEqual({
+        name: "monorepo",
+        private: true,
+        repokit: { publicScope: "@acme" },
+      });
+      const none = yield* Plan.unprotect({ snapshot: snap, names: [ref("@repo/b")] });
+      expect(none).toMatchObject({ steps: [], changed: [], unchanged: ["@repo/b"] });
     }),
   );
 });

@@ -10,7 +10,7 @@
  *   "repokit": {
  *     "privateScope": "@repo",
  *     "publicScope": "@acme",
- *     "protectedPackages": ["release-check"]
+ *     "protectedPackages": ["@repo/release-check"]
  *   }
  * }
  * ```
@@ -74,7 +74,7 @@ export const Settings = Schema.Struct({
   privateScope: Schema.optional(Scope),
   /** The scope public packages publish under. */
   publicScope: Schema.optional(Scope),
-  /** The directory names under `packages/` that `pkg rm` refuses. */
+  /** The `package.json` names of the packages in `packages/` that `pkg rm` refuses, sorted. */
   protectedPackages: Schema.optional(Schema.Array(Schema.String)),
 });
 /**

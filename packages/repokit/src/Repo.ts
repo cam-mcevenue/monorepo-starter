@@ -63,8 +63,15 @@ export interface Service {
   readonly publicScope: Effect.Effect<Settings.Scope | undefined, LoadError>;
   /** Private `packages/<name>` members `pkg make-public` may convert. */
   readonly privatePackages: Effect.Effect<ReadonlyArray<Model.ListedPackage>, LoadError>;
-  /** `packages/<name>` members `pkg rm` may delete. */
+  /** `packages/<name>` members `pkg rm` may delete: those not protected. */
   readonly removablePackages: Effect.Effect<ReadonlyArray<Model.ListedPackage>, LoadError>;
+  /** `packages/<name>` members `pkg protect` may protect: those not protected yet. */
+  readonly protectablePackages: Effect.Effect<ReadonlyArray<Model.ListedPackage>, LoadError>;
+  /**
+   * The `protectedPackages` entries, sorted, each with the directory of the
+   * package in `packages/` it names, or none when no package there has it.
+   */
+  readonly protectedPackages: Effect.Effect<ReadonlyArray<Model.ListedPackage>, LoadError>;
   /** The packages `dep add` and `dep rm` may change: those in `apps/` and `packages/`. */
   readonly dependencyTargets: Effect.Effect<ReadonlyArray<Model.ListedPackage>, LoadError>;
   /** What `dep add` offers as a dependency of `target` in `field`, by name. */
@@ -102,6 +109,20 @@ export interface Service {
   ) => Effect.Effect<
     Plan.MakePublicPlan,
     LoadError | Effect.Error<ReturnType<typeof Plan.makePublic>>
+  >;
+  /** `Plan.protect` over the Repo as it is now. */
+  readonly planProtect: (
+    names: ReadonlyArray<Model.PackageRef>,
+  ) => Effect.Effect<
+    Plan.ProtectionPlan,
+    LoadError | Effect.Error<ReturnType<typeof Plan.protect>>
+  >;
+  /** `Plan.unprotect` over the Repo as it is now. */
+  readonly planUnprotect: (
+    names: ReadonlyArray<Model.PackageRef>,
+  ) => Effect.Effect<
+    Plan.ProtectionPlan,
+    LoadError | Effect.Error<ReturnType<typeof Plan.unprotect>>
   >;
   /** `Plan.remove` over the Repo as it is now. */
   readonly planRemove: (
@@ -348,6 +369,18 @@ export const make = Effect.fnUntraced(function* (given: string) {
     return yield* Plan.remove({ snapshot: yield* load, name }).pipe(withPath);
   });
 
+  const planProtectIn = Effect.fn("Repo.planProtect")(function* (
+    names: ReadonlyArray<Model.PackageRef>,
+  ) {
+    return yield* Plan.protect({ snapshot: yield* load, names }).pipe(withPath);
+  });
+
+  const planUnprotectIn = Effect.fn("Repo.planUnprotect")(function* (
+    names: ReadonlyArray<Model.PackageRef>,
+  ) {
+    return yield* Plan.unprotect({ snapshot: yield* load, names }).pipe(withPath);
+  });
+
   const addableDependenciesIn = Effect.fn("Repo.addableDependencies")(function* (input: {
     readonly target: Model.PackageRef;
     readonly field: Plan.AddableField;
@@ -425,7 +458,9 @@ export const make = Effect.fnUntraced(function* (given: string) {
       SettingsBlock.publicScope(Packages.settingsOf(snapshot)),
     ),
     privatePackages: load.pipe(Effect.flatMap(Packages.privatePackages), withPath),
-    removablePackages: load.pipe(Effect.flatMap(Packages.removablePackages), withPath),
+    removablePackages: load.pipe(Effect.flatMap(Packages.unprotectedPackages), withPath),
+    protectablePackages: load.pipe(Effect.flatMap(Packages.unprotectedPackages), withPath),
+    protectedPackages: load.pipe(Effect.flatMap(Packages.protectedEntries), withPath),
     dependencyTargets: Effect.map(load, (snapshot) =>
       RepoDependencies.candidates({ snapshot, path, side: "target" }).map(
         ({ member, name }): Model.ListedPackage => ({ packageName: name, packagePath: member.dir }),
@@ -439,6 +474,8 @@ export const make = Effect.fnUntraced(function* (given: string) {
     planCreate: planCreateIn,
     planMakePublic: planMakePublicIn,
     planRemove: planRemoveIn,
+    planProtect: planProtectIn,
+    planUnprotect: planUnprotectIn,
     commit,
   });
 });

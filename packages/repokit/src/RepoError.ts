@@ -186,8 +186,8 @@ export class AlreadyExists extends Schema.TaggedError<
  *
  * **Details**
  *
- * `pkg rm` refuses it whatever depends on it, until it is taken out of
- * `protectedPackages`.
+ * `pkg rm` refuses it whatever depends on it, until `pkg unprotect` takes it
+ * out of `protectedPackages`.
  *
  * @category errors
  * @since 1.0.0
@@ -196,11 +196,16 @@ export class ProtectedPackage extends Schema.TaggedError<
   ProtectedPackage,
   { readonly brand: unique symbol }
 >()("ProtectedPackage", {
-  /** The protected package's directory. */
-  dir: Schema.String,
+  /** The protected package's `package.json` name. */
+  packageName: Schema.String,
+  /**
+   * What the command to run starts with: `rk` as a planner raises it, and the
+   * CLI's invocation once a command sets it.
+   */
+  invocation: Schema.String,
 }) {
   override get message() {
-    return `${this.dir} is protected by ${SettingsBlock.asWrittenInRoot("protectedPackages")}: take it out of that list first, or delete it by hand`;
+    return `${this.packageName} is protected; unprotect it first with ${this.invocation} pkg unprotect ${this.packageName}, or delete it by hand`;
   }
   override get [CliError.userMessage]() {
     return this.message;
