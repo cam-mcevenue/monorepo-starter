@@ -1,7 +1,14 @@
 import * as NoRelativePackageImports from "@camocado/oxlint/rules/no-relative-package-imports";
-import { inPackages, tester } from "./tester.ts";
+import * as path from "node:path";
+import { inPackage, inPackages, tester } from "./tester.ts";
 
 const appFile = inPackages("app", "src", "index.ts");
+
+/** A package whose package.json has no name, and a directory in no package, beside it. */
+const nameless = inPackage({})("src", "index.ts");
+const outside = inPackage(undefined)("outside.ts");
+const relativeTo = (file: string) => path.relative(path.dirname(nameless), file);
+const fromApp = (file: string) => path.relative(path.dirname(appFile), file);
 
 tester.run("no-relative-package-imports", NoRelativePackageImports.rule, {
   valid: [
@@ -18,7 +25,30 @@ tester.run("no-relative-package-imports", NoRelativePackageImports.rule, {
     {
       code: `import * as Lib from "../../lib/src/Lib.ts";`,
       filename: appFile,
-      errors: [{ messageId: "leavesPackage" }],
+      errors: [
+        {
+          message:
+            "'../../lib/src/Lib.ts' leaves this package for ../lib: import it by its package name instead (@repo/lib).",
+        },
+      ],
+    },
+    {
+      code: `import * as Outside from "${relativeTo(outside)}";`,
+      filename: nameless,
+      errors: [
+        {
+          message: `'${relativeTo(outside)}' leaves this package for outside any package: import it by its package name instead.`,
+        },
+      ],
+    },
+    {
+      code: `import * as Nameless from "${fromApp(nameless)}";`,
+      filename: appFile,
+      errors: [
+        {
+          message: `'${fromApp(nameless)}' leaves this package for ${path.relative(inPackages("app"), path.dirname(path.dirname(nameless)))}: import it by its package name instead.`,
+        },
+      ],
     },
     {
       code: `export * from "../../lib/src/Lib.ts";`,
