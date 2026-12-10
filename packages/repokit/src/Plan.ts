@@ -172,7 +172,7 @@ export interface ToolRuns extends Schema.Schema.Type<typeof ToolRuns> {}
  * import * as Plan from "@camocado/repokit/Plan"
  *
  * const plan: Plan.Plan = {
- *   steps: [Plan.Step.Write({ path: "/repo/packages/widget/package.json", contents: "{}" })],
+ *   steps: [Plan.Step.Create({ path: "/repo/packages/widget/package.json", contents: "{}" })],
  *   findings: [],
  *   relinks: true
  * }

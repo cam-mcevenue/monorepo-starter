@@ -8,7 +8,7 @@
  *
  * @since 1.0.0
  */
-import { Context, Duration, Effect, FileSystem, Layer, Path, PathFilter } from "effect";
+import { Context, Duration, Effect, FileSystem, Layer, Path, PathFilter, Schema } from "effect";
 import * as CliKit from "@camocado/clikit/CliKit";
 import { decodeText } from "./Manifest.ts";
 import * as Rename from "./internal/rename.ts";
@@ -20,6 +20,7 @@ import * as Snapshot from "./Snapshot.ts";
 import * as Toolchain from "./Toolchain.ts";
 import * as Settings from "./Settings.ts";
 import { fileSystemFailed } from "./internal/file-system.ts";
+import * as DocExamples from "./internal/doc-examples.ts";
 import * as Packages from "./internal/packages.ts";
 import * as RepoDependencies from "./internal/repo-dependencies.ts";
 import * as SettingsBlock from "./internal/settings-block.ts";
@@ -108,6 +109,19 @@ export interface Service {
     name: Model.PackageRef,
   ) => Effect.Effect<Plan.RemovePlan, LoadError | Effect.Error<ReturnType<typeof Plan.remove>>>;
   /**
+   * Typecheck the `ts` examples in the doc comments of every package's
+   * `src/` with `compiler`, each as a file in its own package, with the package's
+   * `tsconfig.json` and repokit's `tsconfig.examples.json` fragment. Writes
+   * nothing that outlives the check.
+   */
+  readonly checkExamples: (options: {
+    /** The Repo's tsc-compatible compiler, such as `["effect-tsgo", "tsrs"]`. */
+    readonly compiler: Toolchain.Compiler;
+  }) => Effect.Effect<
+    ExamplesChecked,
+    LoadError | RepoError.FileSystemFailed | RepoError.ProcessNotStarted | RepoError.CompilerFailed
+  >;
+  /**
    * Carry out a plan's steps in order, then run the tools `Plan.toolRuns`
    * names for it, in its order.
    *
@@ -123,6 +137,41 @@ export interface Service {
     },
   ) => Effect.Effect<Committed, RepoError.FileSystemFailed | RepoError.ProcessFailed>;
 }
+
+/**
+ * A package whose `src/` has examples in its doc comments, with how many.
+ *
+ * @category schemas
+ * @since 1.0.0
+ */
+export const PackageExamples = Schema.Struct({
+  packageName: Schema.String,
+  /** Absolute. */
+  packagePath: Schema.String,
+  examples: Schema.Int,
+});
+/**
+ * A package whose `src/` has examples in its doc comments, with how many.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface PackageExamples extends Schema.Schema.Type<typeof PackageExamples> {}
+
+/**
+ * What `checkExamples` found: each package with examples, and every error in
+ * them, in file and line order. No errors means every example typechecks.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface ExamplesChecked {
+  readonly packages: ReadonlyArray<PackageExamples>;
+  readonly failures: ReadonlyArray<RepoError.ExampleFailure>;
+}
+
+/** The directory `checkExamples` writes a package's examples into, inside it. */
+const EXAMPLES_DIR_PREFIX = ".rk-docs-";
 
 /**
  * What a commit wrote, the tools it ran after, and the ones that are the
@@ -149,7 +198,7 @@ export interface Committed extends Plan.ToolRuns {
  * const add = Effect.gen(function* () {
  *   const repo = yield* Repo.Repo
  *   const template = yield* repo.template("pkg-effect")
- *   const name = yield* Model.decodePackageName("widget")
+ *   const name = yield* Model.decodeNewPackageName("widget")
  *   const plan = yield* repo.planCreate({ template, name, visibility: "private" })
  *   const committed = yield* repo.commit(plan, { install: true })
  *   return committed.written
@@ -231,8 +280,11 @@ export const make = Effect.fnUntraced(function* (given: string) {
     return snapshot;
   });
 
-  /** `{a,b}`: one glob segment matching any of `names`. */
-  const anyOf = (names: Iterable<string>) => `{${[...names].join(",")}}`;
+  /** `{a,b}`: one glob segment matching any of `names`; a single name as itself, which braces don't expand. */
+  const anyOf = (names: Iterable<string>) => {
+    const all = [...names];
+    return all.length === 1 ? (all[0] ?? "") : `{${all.join(",")}}`;
+  };
 
   /**
    * The text of each file under `dir` with one of `extensions`, keyed by its
@@ -373,6 +425,104 @@ export const make = Effect.fnUntraced(function* (given: string) {
     return yield* Plan.removeDependency({ ...input, snapshot: yield* load }).pipe(withPath);
   });
 
+  const examplesFragment = path.join(fragmentsDir, "tsconfig.examples.json");
+
+  /** The examples in one package's `src/`, checked; none when it has no `src/` or `tsconfig.json`. */
+  const checkPackageExamples = Effect.fn("Repo.checkPackageExamples")(function* (
+    dir: string,
+    compiler: Toolchain.Compiler,
+  ) {
+    const src = path.join(dir, "src");
+    const config = path.join(dir, "tsconfig.json");
+    const checkable =
+      (yield* fs.exists(src).pipe(fileSystemFailed("stat", src))) &&
+      (yield* fs.exists(config).pipe(fileSystemFailed("stat", config)));
+    if (!checkable) {
+      return { examples: 0, failures: [] };
+    }
+    // A run killed outright never removed its directory: this one does.
+    for (const entry of yield* fs.readDirectory(dir).pipe(fileSystemFailed("read", dir))) {
+      if (entry.startsWith(EXAMPLES_DIR_PREFIX)) {
+        const left = path.join(dir, entry);
+        yield* fs
+          .remove(left, { recursive: true, force: true })
+          .pipe(fileSystemFailed("remove", left));
+      }
+    }
+    const sources = yield* collect(src, new Set(["node_modules"]), [".ts"]);
+    const examples = [...sources].flatMap(([file, text]) =>
+      DocExamples.examplesIn(text).map((example): DocExamples.Written => ({
+        source: path.join(src, file),
+        example,
+      })),
+    );
+    if (examples.length === 0) {
+      return { examples: 0, failures: [] };
+    }
+    return yield* Effect.scoped(
+      Effect.gen(function* () {
+        const tmp = yield* fs
+          .makeTempDirectoryScoped({ directory: dir, prefix: EXAMPLES_DIR_PREFIX })
+          .pipe(fileSystemFailed("write", dir));
+        const written = new Map<string, DocExamples.Written>();
+        for (const [index, one] of examples.entries()) {
+          const file = path.join(tmp, `example-${index + 1}.ts`);
+          yield* fs.writeFileString(file, one.example.code).pipe(fileSystemFailed("write", file));
+          written.set(file, one);
+        }
+        const project = path.join(tmp, "tsconfig.json");
+        const tsconfig = { extends: [config, examplesFragment], include: ["example-*.ts"] };
+        yield* fs
+          .writeFileString(project, JSON.stringify(tsconfig, null, 2))
+          .pipe(fileSystemFailed("write", project));
+        const { output, exitCode } = yield* toolchain.typecheck({ root, project, compiler });
+        const failures = DocExamples.failuresIn({
+          output,
+          resolve: (file) => path.resolve(root, file),
+          written,
+          config,
+        });
+        // A failed run that reported nothing we can read is a failure of the tool.
+        if (exitCode !== 0 && failures.length === 0) {
+          return yield* new RepoError.CompilerFailed({ compiler: compiler.join(" "), exitCode });
+        }
+        return { examples: examples.length, failures };
+      }),
+    );
+  });
+
+  const checkExamples = Effect.fn("Repo.checkExamples")(function* (options: {
+    readonly compiler: Toolchain.Compiler;
+  }) {
+    const snapshot = yield* load;
+    const checked = yield* Effect.forEach(
+      snapshot.members,
+      (member) =>
+        Effect.map(checkPackageExamples(member.dir, options.compiler), (result) => ({
+          member,
+          ...result,
+        })),
+      { concurrency: 4 },
+    );
+    const withExamples = checked.filter((one) => one.examples > 0);
+    return {
+      packages: withExamples.map(({ member, examples }) => ({
+        packageName: member.manifest.name ?? path.relative(root, member.dir),
+        packagePath: member.dir,
+        examples,
+      })),
+      failures: withExamples
+        .flatMap((one) => one.failures)
+        // By code point, not locale, so the order is the same on every machine.
+        .sort(
+          (a, b) =>
+            (a.path < b.path ? -1 : a.path > b.path ? 1 : 0) ||
+            a.line - b.line ||
+            a.column - b.column,
+        ),
+    } satisfies ExamplesChecked;
+  });
+
   const commit = Effect.fn("Repo.commit")(function* (
     plan: Plan.Plan,
     options: { readonly install: boolean },
@@ -439,6 +589,7 @@ export const make = Effect.fnUntraced(function* (given: string) {
     planCreate: planCreateIn,
     planMakePublic: planMakePublicIn,
     planRemove: planRemoveIn,
+    checkExamples,
     commit,
   });
 });

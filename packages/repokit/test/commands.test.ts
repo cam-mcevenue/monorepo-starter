@@ -158,6 +158,14 @@ const stub = Effect.fnUntraced(function* (
     removableDependencies: () => Effect.succeed([listedAt("@acme/b", "packages/b")]),
     planAddDependency: (input) => Effect.succeed(addDependencyPlan(input)),
     planRemoveDependency: (input) => Effect.succeed(removeDependencyPlan(input)),
+    checkExamples: () =>
+      Effect.succeed({
+        packages: [
+          { packageName: "@acme/a", packagePath: "/repo/packages/a", examples: 3 },
+          { packageName: "@acme/b", packagePath: "/repo/packages/b", examples: 1 },
+        ],
+        failures: [],
+      }),
     commit: (plan, { install }) =>
       Ref.update(commits, (all) => [...all, { plan, install }]).pipe(
         Effect.as({ written: [], ...Plan.toolRuns(plan, { install }) }),
@@ -1346,6 +1354,130 @@ describe("dep rm", () => {
   );
 });
 
+describe("docs check", () => {
+  /** A Repo whose examples have `failures`. */
+  const failing = (failures: Repo.ExamplesChecked["failures"]) =>
+    stub({
+      overrides: {
+        checkExamples: () =>
+          Effect.succeed({
+            packages: [{ packageName: "@acme/a", packagePath: "/repo/packages/a", examples: 3 }],
+            failures,
+          }),
+      },
+    });
+  const renamed = {
+    path: "/repo/packages/a/src/Greeter.ts",
+    line: 11,
+    column: 12,
+    code: "TS2305",
+    message: "Module '\"@acme/a/Greeter\"' has no exported member 'hello'.",
+  };
+
+  it.effect("typechecks with the compiler after --, flags included, and tsc without one", () =>
+    Effect.gen(function* () {
+      const compilers: Array<ReadonlyArray<string>> = [];
+      const { repo } = yield* stub({
+        overrides: {
+          checkExamples: ({ compiler }) =>
+            Effect.sync(() => compilers.push(compiler)).pipe(
+              Effect.as({ packages: [], failures: [] }),
+            ),
+        },
+      });
+      expect(yield* run(repo, ["docs", "check", "--", "effect-tsgo", "tsrs", "--fast"])).toBe(0);
+      expect(yield* run(repo, ["docs", "check", "--json", "--", "tsgo"])).toBe(0);
+      expect(yield* run(repo, ["docs", "check"])).toBe(0);
+      expect(compilers).toEqual([["effect-tsgo", "tsrs", "--fast"], ["tsgo"], ["tsc"]]);
+    }),
+  );
+
+  it.effect("a compiler that can't run fails saying how to name the Repo's", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub({
+        overrides: {
+          checkExamples: ({ compiler }) =>
+            Effect.fail(
+              new RepoError.CompilerFailed({ compiler: compiler.join(" "), exitCode: 254 }),
+            ),
+        },
+      });
+      expect(yield* run(repo, ["docs", "check"])).toBe(1);
+      expect(yield* stderr).toContain(
+        "tsc exited 254 without reporting an error it found: is it installed? Pass the Repo's tsc-compatible compiler after --, such as -- effect-tsgo tsrs",
+      );
+    }),
+  );
+
+  it.effect("says how many examples it checked in each package", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub();
+      expect(yield* run(repo, ["docs", "check"])).toBe(0);
+      expect(yield* stdoutLines).toEqual([
+        "[Checked] 3 examples in @acme/a",
+        "[Checked] 1 example in @acme/b",
+      ]);
+      expect(yield* stderrLines).toEqual([]);
+    }),
+  );
+
+  it.effect("--json gives the Result, paths absolute", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub();
+      expect(yield* run(repo, ["docs", "check", "--json"])).toBe(0);
+      expect(yield* json).toEqual({
+        checked: 4,
+        packages: [
+          { packageName: "@acme/a", packagePath: "/repo/packages/a", examples: 3 },
+          { packageName: "@acme/b", packagePath: "/repo/packages/b", examples: 1 },
+        ],
+      });
+    }),
+  );
+
+  it.effect("fails listing each error at its source line, paths from the root, exit 1", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* failing([renamed]);
+      expect(yield* run(repo, ["docs", "check"])).toBe(1);
+      expect(yield* stdoutLines).toEqual([]);
+      expect(yield* stderr).toContain(
+        "[packages/a/src/Greeter.ts:11:12]: TS2305 Module '\"@acme/a/Greeter\"' has no exported member 'hello'.\n  docs check: 1 error in 3 examples",
+      );
+    }),
+  );
+
+  it.effect("indents a message's continuation lines under their error", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* failing([
+        { ...renamed, message: "Type 'a' is not assignable.\n  Type 'b' is missing 'c'." },
+      ]);
+      expect(yield* run(repo, ["docs", "check"])).toBe(1);
+      expect(yield* stderr).toContain(
+        "TS2305 Type 'a' is not assignable.\n      Type 'b' is missing 'c'.\n  docs check:",
+      );
+    }),
+  );
+
+  it.effect("under --json, failures leave stdout empty and go to stderr", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* failing([renamed]);
+      expect(yield* run(repo, ["docs", "check", "--json"])).toBe(1);
+      expect(yield* stdoutLines).toEqual([]);
+      expect(yield* stderr).toContain("docs check: 1 error in 3 examples");
+    }),
+  );
+
+  it.effect("docs --help tells the API docs in doc comments from ai-docs", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub();
+      expect(yield* run(repo, ["docs", "--help"])).toBe(0);
+      const help = (yield* stdoutLines).join("\n");
+      expect(help).toContain("The API docs: the doc comments in each package's src/, not ai-docs/");
+      expect(help).toContain("check");
+    }),
+  );
+});
+
 describe("a group with no command", () => {
   it.effect.each([
     { args: ["pkg"], lists: "make-public" },
@@ -1367,6 +1499,7 @@ describe("a group with no command", () => {
           listMembers: () => unused,
           format: () => unused,
           install: () => unused,
+          typecheck: () => unused,
         }),
       );
       const repo = Repo.layer.pipe(Layer.provide(toolchain));

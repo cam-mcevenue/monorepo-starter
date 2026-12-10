@@ -499,6 +499,91 @@ export class OutOfSync extends Schema.TaggedError<OutOfSync, { readonly brand: u
 }
 
 /**
+ * An error the compiler found in an example in a doc comment, at the line and
+ * column of the source it came from.
+ *
+ * @category schemas
+ * @since 1.0.0
+ */
+export const ExampleFailure = Schema.Struct({
+  /** Absolute path of the source file. */
+  path: Schema.String,
+  /** From 1. */
+  line: Schema.Int,
+  /** From 1. */
+  column: Schema.Int,
+  /** The compiler's code, such as `TS2322`. */
+  code: Schema.String,
+  /** The compiler's message, continuation lines included. */
+  message: Schema.String,
+});
+/**
+ * An error the compiler found in an example in a doc comment.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface ExampleFailure extends Schema.Schema.Type<typeof ExampleFailure> {}
+
+/**
+ * `docs check` found examples in doc comments that don't typecheck. Its
+ * message lists each as `[<file>:<line>:<column>]: <code> <message>`.
+ *
+ * @category errors
+ * @since 1.0.0
+ */
+export class ExamplesDontTypecheck extends Schema.TaggedError<
+  ExamplesDontTypecheck,
+  { readonly brand: unique symbol }
+>()("ExamplesDontTypecheck", {
+  /** Each error, in file and line order. */
+  failures: Schema.Array(ExampleFailure),
+  /** How many examples were checked. */
+  checked: Schema.Int,
+}) {
+  override get message() {
+    const count = this.failures.length;
+    return [
+      ...this.failures.map(
+        (failure) =>
+          // Continuation lines sit deeper than the next error's, so each reads as one.
+          `[${failure.path}:${failure.line}:${failure.column}]: ${failure.code} ${failure.message.replaceAll("\n", "\n    ")}`,
+      ),
+      `docs check: ${count} error${count === 1 ? "" : "s"} in ${this.checked} example${this.checked === 1 ? "" : "s"}`,
+    ].join("\n  ");
+  }
+
+  override get [CliError.userMessage]() {
+    return this.message;
+  }
+}
+
+/**
+ * The compiler `docs check` ran failed without reporting an error it found,
+ * such as one the Repo doesn't have installed.
+ *
+ * @category errors
+ * @since 1.0.0
+ */
+export class CompilerFailed extends Schema.TaggedError<
+  CompilerFailed,
+  { readonly brand: unique symbol }
+>()("CompilerFailed", {
+  /** The compiler as it was given, such as `effect-tsgo tsrs`. */
+  compiler: Schema.String,
+  /** Its exit code. */
+  exitCode: Schema.Int,
+}) {
+  override get message() {
+    return `${this.compiler} exited ${this.exitCode} without reporting an error it found: is it installed? Pass the Repo's tsc-compatible compiler after --, such as -- effect-tsgo tsrs`;
+  }
+
+  override get [CliError.userMessage]() {
+    return this.message;
+  }
+}
+
+/**
  * A name that no package in the places a command looks has as its
  * `package.json` name.
  *

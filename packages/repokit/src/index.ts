@@ -1,17 +1,19 @@
 /**
  * repokit's CLI, `rk`, which manages a Repo: its packages, their manifests and
- * build configs, and the settings in the root manifest.
+ * build configs, the settings in the root manifest, and the examples in its
+ * doc comments.
  *
  * @since 1.0.0
  */
 import { Command } from "effect/cli";
 import * as Options from "./internal/commands/options.ts";
 import { dep } from "./internal/commands/dep.ts";
+import { docs } from "./internal/commands/docs.ts";
 import { pkg } from "./internal/commands/pkg.ts";
 
 /**
  * repokit's root command, `rk`, with its commands noun before verb (`rk pkg add`,
- * `rk dep add` and their siblings).
+ * `rk dep add`, `rk docs check` and their siblings).
  *
  * **When to use**
  *
@@ -26,6 +28,7 @@ export const rk = Command.make("rk").pipe(
   Options.examples([
     { args: "pkg --help", description: "The commands for packages in packages/" },
     { args: "dep --help", description: "The commands for packages that depend on each other" },
+    { args: "docs --help", description: "The commands for the API docs in doc comments" },
   ]),
-  Command.withSubcommands([pkg, dep]),
+  Command.withSubcommands([pkg, dep, docs]),
 );
