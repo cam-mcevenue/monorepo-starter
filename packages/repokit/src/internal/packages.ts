@@ -109,16 +109,18 @@ export const unprotectedPackages = (snapshot: Snapshot.Snapshot) => {
  *
  * @internal
  */
-export const protectedEntries = Effect.fnUntraced(function* (snapshot: Snapshot.Snapshot) {
-  const path = yield* Path.Path;
-  const there = inDirs({ snapshot, path, dirs: [PACKAGES_DIR] });
-  return [...SettingsBlock.protectedPackages(settingsOf(snapshot))]
+export const protectedEntries = (options: {
+  readonly snapshot: Snapshot.Snapshot;
+  readonly path: Path.Path;
+}): ReadonlyArray<Model.ListedPackage> => {
+  const there = inDirs({ ...options, dirs: [PACKAGES_DIR] });
+  return [...SettingsBlock.protectedPackages(settingsOf(options.snapshot))]
     .sort()
-    .map((packageName): Model.ListedPackage => ({
+    .map((packageName) => ({
       packageName,
       packagePath: there.find((member) => member.manifest.name === packageName)?.dir,
     }));
-});
+};
 
 /**
  * A package found by its `package.json` name, with its folder.

@@ -63,9 +63,9 @@ export interface Service {
   readonly publicScope: Effect.Effect<Settings.Scope | undefined, LoadError>;
   /** Private `packages/<name>` members `pkg make-public` may convert. */
   readonly privatePackages: Effect.Effect<ReadonlyArray<Model.ListedPackage>, LoadError>;
-  /** `packages/<name>` members `pkg rm` may delete: those not protected. */
+  /** `packages/<name>` members `pkg rm` may delete: those not protected, as `protectablePackages`. */
   readonly removablePackages: Effect.Effect<ReadonlyArray<Model.ListedPackage>, LoadError>;
-  /** `packages/<name>` members `pkg protect` may protect: those not protected yet. */
+  /** `packages/<name>` members `pkg protect` may protect: those not protected yet, as `removablePackages`. */
   readonly protectablePackages: Effect.Effect<ReadonlyArray<Model.ListedPackage>, LoadError>;
   /**
    * The `protectedPackages` entries, sorted, each with the directory of the
@@ -460,7 +460,9 @@ export const make = Effect.fnUntraced(function* (given: string) {
     privatePackages: load.pipe(Effect.flatMap(Packages.privatePackages), withPath),
     removablePackages: load.pipe(Effect.flatMap(Packages.unprotectedPackages), withPath),
     protectablePackages: load.pipe(Effect.flatMap(Packages.unprotectedPackages), withPath),
-    protectedPackages: load.pipe(Effect.flatMap(Packages.protectedEntries), withPath),
+    protectedPackages: Effect.map(load, (snapshot) =>
+      Packages.protectedEntries({ snapshot, path }),
+    ),
     dependencyTargets: Effect.map(load, (snapshot) =>
       RepoDependencies.candidates({ snapshot, path, side: "target" }).map(
         ({ member, name }): Model.ListedPackage => ({ packageName: name, packagePath: member.dir }),

@@ -19,7 +19,11 @@ export type UnprotectResult = typeof UnprotectResult.Type;
 
 const text = UnprotectResult.match({
   Unprotected: (result) =>
-    protectionText(result, { changed: "Unprotected", unchanged: "isn't protected" }),
+    protectionText(result, {
+      verb: "unprotect",
+      done: "Unprotected",
+      unchanged: "isn't protected",
+    }),
   Aborted: () =>
     Effect.map(PlanOutput.show, (show) => [
       `${show.tag("Aborted", "caution")} nothing unprotected`,

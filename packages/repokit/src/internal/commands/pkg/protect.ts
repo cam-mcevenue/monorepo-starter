@@ -24,23 +24,28 @@ export const ProtectionOutcome = Schema.Struct({
 export interface ProtectionOutcome extends Schema.Schema.Type<typeof ProtectionOutcome> {}
 
 /**
- * A protection Result as text: the dry run or a line per name changed, then a
- * line per name already as asked.
+ * A protection Result as text: under a dry run what it would write, then a
+ * line per name changed, or that would be, then one per name already as asked.
  *
  * @internal
  */
 export const protectionText = (
   result: ProtectionOutcome,
-  words: { readonly changed: string; readonly unchanged: string },
+  words: {
+    /** The verb for a name changed, such as `protect`. */
+    readonly verb: string;
+    /** The tag for a name changed, such as `Protected`. */
+    readonly done: string;
+    /** What follows a name already as asked, such as `is already protected`. */
+    readonly unchanged: string;
+  },
 ) =>
   Effect.map(PlanOutput.show, (show) => [
-    ...(result.dryRun
-      ? result.changes.length === 0
-        ? []
-        : PlanOutput.dryRunLines(show, result)
-      : result.changed.map(
-          (name) => `${show.tag(words.changed, "alteration")} ${show.style.code(name)}`,
-        )),
+    ...(result.dryRun && result.changes.length > 0 ? PlanOutput.dryRunLines(show, result) : []),
+    ...result.changed.map(
+      (name) =>
+        `${show.tag(result.dryRun ? `Would ${words.verb}` : words.done, "alteration")} ${show.style.code(name)}`,
+    ),
     ...result.unchanged.map(
       (name) => `${show.tag("Unchanged", "info")} ${show.style.code(name)} ${words.unchanged}`,
     ),
@@ -67,7 +72,11 @@ export const protect = Command.make(
       Output.command({
         result: ProtectionOutcome,
         text: (result) =>
-          protectionText(result, { changed: "Protected", unchanged: "is already protected" }),
+          protectionText(result, {
+            verb: "protect",
+            done: "Protected",
+            unchanged: "is already protected",
+          }),
         advice: PlanOutput.advice,
       }),
     ),

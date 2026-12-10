@@ -545,6 +545,7 @@ describe("pkg protect", () => {
         "[Dry run] nothing written. Would:",
         "  update package.json",
         "  run    vp fmt",
+        "[Would protect] @repo/a",
         "[Unchanged] @repo/kit is already protected",
       ]);
       expect(yield* commits).toEqual([]);
@@ -623,6 +624,7 @@ describe("pkg unprotect", () => {
       const { commits, repo } = yield* stub();
       expect(yield* run(repo, ["pkg", "unprotect", "@repo/a", "--dry-run"])).toBe(0);
       expect(yield* stdoutLines).toContain("  update package.json");
+      expect(yield* stdoutLines).toContain("[Would unprotect] @repo/a");
       expect(yield* commits).toEqual([]);
     }),
   );

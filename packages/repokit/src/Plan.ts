@@ -338,20 +338,14 @@ const outsideScope = (name: string, scope: string): string => {
  * Each `protectedPackages` entry no package in `packages/` is named, such as
  * one renamed or removed by hand: only a person knows which it was.
  */
-const staleProtections = (snapshot: Snapshot.Snapshot, path: Path.Path): ReadonlyArray<Finding> => {
-  const named = new Set(
-    Packages.inDirs({ snapshot, path, dirs: [Packages.PACKAGES_DIR] }).flatMap((member) =>
-      member.manifest.name === undefined ? [] : [member.manifest.name],
-    ),
-  );
-  return SettingsBlock.protectedPackages(Packages.settingsOf(snapshot))
-    .filter((name) => !named.has(name))
-    .map((name) => ({
+const staleProtections = (snapshot: Snapshot.Snapshot, path: Path.Path): ReadonlyArray<Finding> =>
+  Packages.protectedEntries({ snapshot, path })
+    .filter((entry) => entry.packagePath === undefined)
+    .map((entry) => ({
       path: path.join(snapshot.root, "package.json"),
-      problem: `protectedPackages has ${name}, which no package in ${Packages.PACKAGES_DIR}/ is named; unprotect it or fix the name`,
+      problem: `protectedPackages has ${entry.packageName}, which no package in ${Packages.PACKAGES_DIR}/ is named; unprotect it or fix the name`,
       fixable: false,
     }));
-};
 
 /** `sync` with the path service in hand, for the draft to run mid-plan. */
 const syncWith = (snapshot: Snapshot.Snapshot, path: Path.Path): Plan => {
