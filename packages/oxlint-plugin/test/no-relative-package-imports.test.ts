@@ -1,4 +1,4 @@
-import * as NoRelativePackageImports from "@camocado/oxlint/NoRelativePackageImports";
+import * as NoRelativePackageImports from "@camocado/oxlint/no-relative-package-imports";
 import { inPackages, tester } from "./tester.ts";
 
 const appFile = inPackages("app", "src", "index.ts");

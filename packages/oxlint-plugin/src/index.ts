@@ -8,8 +8,8 @@
  */
 import { definePlugin } from "vite-plus/lint/plugins";
 import type { OxlintConfig } from "vite-plus/lint";
-import * as NoRelativePackageImports from "./NoRelativePackageImports.ts";
-import * as NoUndeclaredWorkspaceImports from "./NoUndeclaredWorkspaceImports.ts";
+import * as NoRelativePackageImports from "./no-relative-package-imports.ts";
+import * as NoUndeclaredWorkspaceImports from "./no-undeclared-workspace-imports.ts";
 
 /**
  * The `repokit` plugin, with its rules under their names.

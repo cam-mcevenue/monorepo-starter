@@ -1,4 +1,4 @@
-import * as NoUndeclaredWorkspaceImports from "@camocado/oxlint/NoUndeclaredWorkspaceImports";
+import * as NoUndeclaredWorkspaceImports from "@camocado/oxlint/no-undeclared-workspace-imports";
 import { inImporter, inPackages, inRepo, manifest, tester } from "./tester.ts";
 
 const libFile = inPackages("lib", "src", "Lib.ts");
