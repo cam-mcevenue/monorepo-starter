@@ -48,11 +48,11 @@ export const make = (options: {
   readonly invocation: string;
   readonly reading: Pick<Arguments.Reading, "commandPath" | "pathPositions">;
   readonly args: ReadonlyArray<string>;
-  readonly replaced?: ReadonlyArray<number>;
+  readonly replaced: ReadonlyArray<number>;
   readonly missing?: ReadonlyArray<string>;
 }): string => {
   const { before, after } = Arguments.splitAtEnd(options.args);
-  const omitted = new Set([...options.reading.pathPositions, ...(options.replaced ?? [])]);
+  const omitted = new Set([...options.reading.pathPositions, ...options.replaced]);
   return [
     options.invocation,
     ...options.reading.commandPath.slice(1),

@@ -221,7 +221,7 @@ export class Ask extends Context.Service<Ask, Service>()("@camocado/clikit/Ask")
  * })
  * ```
  *
- * @category questions
+ * @category constructors
  * @since 1.0.0
  */
 export const Prompt = Effect.fn("Ask.Prompt")(function* <A, R = never>(
@@ -323,7 +323,7 @@ const effectOptions = <
  * const name = Ask.String({ param: nameArgument, provided: given, message: "Package name?" })
  * ```
  *
- * @category questions
+ * @category constructors
  * @since 1.0.0
  */
 export const String = Effect.fn("Ask.String")(function* <R = never>(options: StringOptions<R>) {
@@ -439,7 +439,7 @@ const givenOrPicked = Effect.fnUntraced(function* <B, A, E, R>(
  * })
  * ```
  *
- * @category questions
+ * @category constructors
  * @since 1.0.0
  */
 export const Select = Effect.fn("Ask.Select")(function* <E = never, R = never>(
@@ -525,7 +525,7 @@ const valuesExpected = (bound: "at least" | "at most", limit: number) =>
  * })
  * ```
  *
- * @category questions
+ * @category constructors
  * @since 1.0.0
  */
 export const MultiSelect = Effect.fn("Ask.MultiSelect")(function* <E = never, R = never>(
@@ -586,7 +586,7 @@ export interface ConfirmOptions<R = never>
  * const confirmed = Ask.Confirm({ param: autoConfirm, provided: given, message: "Remove it?" })
  * ```
  *
- * @category questions
+ * @category constructors
  * @since 1.0.0
  */
 export const Confirm = Effect.fn("Ask.Confirm")(function* <R = never>(options: ConfirmOptions<R>) {
@@ -634,7 +634,7 @@ export interface ConfirmToggleOptions<R = never>
  * const deleting = Ask.ConfirmToggle({ param: autoConfirm, provided: given, message: "Delete it?" })
  * ```
  *
- * @category questions
+ * @category constructors
  * @since 1.0.0
  */
 export const ConfirmToggle = Effect.fn("Ask.ConfirmToggle")(function* <R = never>(
@@ -697,7 +697,7 @@ const yesOrNo = (value: string) =>
  * })
  * ```
  *
- * @category questions
+ * @category constructors
  * @since 1.0.0
  */
 export const ConfirmTyped = Effect.fn("Ask.ConfirmTyped")(function* <R = never>(
@@ -751,7 +751,7 @@ export interface ToggleOptions<R = never>
  * const watching = Ask.Toggle({ param: watch, provided: given, message: "Watch for changes?" })
  * ```
  *
- * @category questions
+ * @category constructors
  * @since 1.0.0
  */
 export const Toggle = Effect.fn("Ask.Toggle")(function* <R = never>(options: ToggleOptions<R>) {

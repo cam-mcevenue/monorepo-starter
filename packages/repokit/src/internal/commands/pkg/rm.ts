@@ -1,6 +1,6 @@
 import { Effect, Path, Schema } from "effect";
 import { Command } from "effect/cli";
-import { Confirm } from "@camocado/clikit/Ask";
+import * as Ask from "@camocado/clikit/Ask";
 import * as Confirmation from "@camocado/clikit/Confirmation";
 import * as DryRun from "@camocado/clikit/DryRun";
 import * as Plan from "../../../Plan.ts";
@@ -77,7 +77,7 @@ export const rm = Command.make(
       const target = { packageName: plan.packageName, packagePath: plan.packagePath };
       const message = `Delete ${plan.packageName} (${path.relative(repo.root, plan.packagePath)})?`;
       const confirmed = yield* Confirmation.confirm({
-        question: Confirm,
+        question: Ask.Confirm,
         provided: options.autoConfirm,
         message,
       });

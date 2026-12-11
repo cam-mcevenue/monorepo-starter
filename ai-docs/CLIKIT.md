@@ -80,6 +80,8 @@ A CLI that works on files shows paths relative to a root it knows, as its toolch
 
 Commands that can preview changes declare `dryRun: DryRun.flag` in their config and pipe the command through `DryRun.provide`. The handler and its effects read `DryRun.DryRun` from context. Preview and real runs use the same Result schema. `Confirmation.confirm` returns `true` during a dry run without asking.
 
+`DryRun` has no default, because a missing one would make real changes during what was meant as a preview. Code that reads it, `Confirmation.confirm` included, has `DryRun` in its type, so a command that forgets `DryRun.provide` doesn't compile. A command with no dry run that calls such code provides it as `false` with `Effect.provideService(DryRun.DryRun, false)`.
+
 ## Prompting
 
 One mechanism: [ADR-0001](./_adrs/0001-one-prompting-mechanism.md).

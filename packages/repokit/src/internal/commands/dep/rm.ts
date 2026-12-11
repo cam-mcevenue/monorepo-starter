@@ -1,6 +1,6 @@
 import { Effect, Schema } from "effect";
 import { Command } from "effect/cli";
-import { Confirm } from "@camocado/clikit/Ask";
+import * as Ask from "@camocado/clikit/Ask";
 import * as Confirmation from "@camocado/clikit/Confirmation";
 import * as DryRun from "@camocado/clikit/DryRun";
 import * as Output from "@camocado/clikit/Output";
@@ -95,7 +95,7 @@ export const rm = Command.make(
       const { fields } = plan.change;
       const message = `Remove ${plan.dependency} from ${fields.join(" and ")} of ${plan.target.packageName}?`;
       const confirmed = yield* Confirmation.confirm({
-        question: Confirm,
+        question: Ask.Confirm,
         provided: options.autoConfirm,
         message,
       });

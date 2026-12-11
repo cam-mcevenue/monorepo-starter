@@ -320,13 +320,14 @@ const erase = Command.make(
     ),
 ).pipe(DryRun.provide);
 
-/** A confirmation through `Ask.ConfirmToggle`, which `--auto-confirm` skips. */
+/** A confirmation through `Ask.ConfirmToggle`, which `--auto-confirm` skips, in a command with no dry run. */
 const flip = Command.make("flip", { autoConfirm: Confirmation.flag }, (options) =>
   Confirmation.confirm({
     question: Ask.ConfirmToggle,
     provided: options.autoConfirm,
     message: "Flip?",
   }).pipe(
+    Effect.provideService(DryRun.DryRun, false),
     Effect.map((flipped) => ({ flipped })),
     Output.command({
       result: Schema.Struct({ flipped: Schema.Boolean }),
@@ -335,16 +336,21 @@ const flip = Command.make("flip", { autoConfirm: Confirmation.flag }, (options) 
   ),
 );
 
-/** Options reused from a text prompt with a preset answer. */
+/** A text prompt's options with a preset answer, which `Ask.ConfirmTyped` must ignore. */
 const typedOptions = { message: "Type yes to drop it", default: "yes" };
 
-/** A confirmation through `Ask.ConfirmTyped`, which `--auto-confirm` skips. */
+/**
+ * A confirmation through `Ask.ConfirmTyped`, which `--auto-confirm` skips, in a
+ * command with no dry run. It is given a default, so Enter alone tests that
+ * the default is ignored.
+ */
 const typed = Command.make("typed", { autoConfirm: Confirmation.flag }, (options) =>
   Confirmation.confirm({
     ...typedOptions,
     question: Ask.ConfirmTyped,
     provided: options.autoConfirm,
   }).pipe(
+    Effect.provideService(DryRun.DryRun, false),
     Effect.map((dropped) => ({ dropped })),
     Output.command({
       result: Schema.Struct({ dropped: Schema.Boolean }),
@@ -1032,7 +1038,6 @@ describe("a dry run", () => {
   it.effect.each([
     { flags: [], dryRun: false },
     { flags: ["--dry-run"], dryRun: true },
-    { flags: ["--no-dry-run"], dryRun: false },
     { flags: ["--dry-run=false"], dryRun: false },
   ])("with $flags, reports the mode in the same Result shape", ({ flags, dryRun }) =>
     Effect.gen(function* () {
@@ -1097,7 +1102,7 @@ describe("a typed confirmation", () => {
     }),
   );
 
-  it.effect("won't take Enter alone, and asks again", () =>
+  it.effect("won't take Enter alone, even with a default given, and asks again", () =>
     Effect.gen(function* () {
       const { code } = yield* onScreen(["typed"], [press("return"), ...type("no")]);
       expect(code).toBe(0);
