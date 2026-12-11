@@ -11,8 +11,8 @@ import { Command, Flag } from "effect/cli";
  *
  * **Details**
  *
- * `provide` supplies the parsed flag to the handler. Effects that read this
- * service require it in their context.
+ * `provide` supplies it from a command's `--dry-run` flag. A command with no
+ * dry run that calls code reading it provides it as `false`.
  *
  * @category services
  * @since 1.0.0
@@ -22,7 +22,7 @@ export class DryRun extends Context.Service<DryRun, boolean>()("@camocado/clikit
 /**
  * The `--dry-run` flag to declare as `dryRun` in a command's config.
  *
- * @category flags
+ * @category constants
  * @since 1.0.0
  */
 export const flag = Flag.Boolean("dry-run").pipe(
