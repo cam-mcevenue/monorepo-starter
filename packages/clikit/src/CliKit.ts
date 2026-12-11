@@ -27,7 +27,7 @@
  * @since 1.0.0
  */
 import { Context, Effect, Layer, Stdio } from "effect";
-import { Command, Param } from "effect/cli";
+import { Command } from "effect/cli";
 import * as BuiltIns from "./internal/built-ins.ts";
 import * as CommandToRun from "./internal/command-to-run.ts";
 import * as Formatter from "./internal/formatter.ts";
@@ -115,40 +115,6 @@ export type RootMarker =
   | ".git"
   // `& {}` keeps the names above as suggestions: a bare `string` would absorb them.
   | (string & {});
-
-/**
- * Marks a flag or argument as one its command can ask for, through `Ask`,
- * when it wasn't given.
- *
- * **When to use**
- *
- * Mark every parameter a command always asks for when it is missing.
- *
- * **Details**
- *
- * When nobody can answer, every marked parameter still missing is a
- * placeholder in the command to run instead, so one refusal names them all.
- *
- * **Gotchas**
- *
- * Leave unmarked a parameter asked only sometimes, such as one an earlier
- * answer calls for. It is named only when it is the one asked.
- *
- * **Example** (A flag the command may ask for)
- *
- * ```ts
- * import { Flag } from "effect/cli"
- * import * as CliKit from "@camocado/clikit/CliKit"
- *
- * const template = Flag.String("template").pipe(Flag.optional, CliKit.canAsk)
- * ```
- *
- * @category combinators
- * @since 1.0.0
- */
-export const canAsk = <Kind extends Param.ParamKind, A>(
-  self: Param.Param<Kind, A>,
-): Param.Param<Kind, A> => Param.annotate(self, CommandToRun.CanAsk, true);
 
 /**
  * Adds the run mode to the root command: the `--json` and `--no-input` flags,

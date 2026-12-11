@@ -125,12 +125,12 @@ const deep = Command.make("deep").pipe(
   Command.withSubcommands([failing("down", new Plain({ message: "deep down" }))]),
 );
 
-const deployTarget = Argument.String("target").pipe(Argument.optional, CliKit.canAsk);
+const deployTarget = Argument.String("target").pipe(Argument.optional, Ask.canAsk);
 const deployTag = Flag.String("tag").pipe(
   Flag.withMetavar("image-tag"),
   Flag.withAlias("t"),
   Flag.optional,
-  CliKit.canAsk,
+  Ask.canAsk,
 );
 const deployRegion = Flag.String("region").pipe(Flag.optional);
 
@@ -171,7 +171,7 @@ const deploy = Command.make(
     ),
 );
 
-const wipeYes = Flag.Boolean("yes").pipe(Flag.withDefault(false), CliKit.canAsk);
+const wipeYes = Flag.Boolean("yes").pipe(Flag.withDefault(false), Ask.canAsk);
 
 /** Any Effect prompt, asked through `Ask.Prompt`: a confirmation `--yes` answers. */
 const wipe = Command.make("wipe", { yes: wipeYes }, (options) =>
@@ -191,7 +191,7 @@ const wipe = Command.make("wipe", { yes: wipeYes }, (options) =>
   ),
 );
 
-const pickSize = Flag.String("size").pipe(Flag.optional, CliKit.canAsk);
+const pickSize = Flag.String("size").pipe(Flag.optional, Ask.canAsk);
 
 /** A choice built at run time: `--size` from `sizes`, which `--none` empties. */
 const pick = Command.make(
@@ -226,8 +226,8 @@ const pick = Command.make(
     ),
 );
 
-const surveyName = Flag.String("name").pipe(Flag.optional, CliKit.canAsk);
-const surveyColour = Flag.String("colour").pipe(Flag.optional, CliKit.canAsk);
+const surveyName = Flag.String("name").pipe(Flag.optional, Ask.canAsk);
+const surveyColour = Flag.String("colour").pipe(Flag.optional, Ask.canAsk);
 
 /**
  * Two questions, the second with an explainer, then the Result, or a failure
@@ -265,7 +265,7 @@ const survey = Command.make(
     ),
 );
 
-const manySizes = Flag.String("size").pipe(Flag.atLeast(0), CliKit.canAsk);
+const manySizes = Flag.String("size").pipe(Flag.atLeast(0), Ask.canAsk);
 
 /**
  * Several values picked from a list built at run time: `--size`, repeated,
@@ -295,8 +295,42 @@ const many = Command.make(
     ),
 );
 
-const labelFiles = Argument.String("file").pipe(Argument.variadic(), CliKit.canAsk);
-const labelTags = Flag.String("tag").pipe(Flag.atLeast(0), CliKit.canAsk);
+const eraseYes = Flag.Boolean("yes").pipe(Flag.withDefault(false), Ask.canAsk);
+
+/** A confirmation through `Ask.Confirm`, which `--yes` skips. */
+const erase = Command.make("erase", { yes: eraseYes }, (options) =>
+  Ask.Confirm({ param: eraseYes, provided: options.yes, message: "Erase?" }).pipe(
+    Effect.map((erased) => ({ erased })),
+    Output.command({
+      result: Schema.Struct({ erased: Schema.Boolean }),
+      text: (result) => Effect.succeed([String(result.erased)]),
+    }),
+  ),
+);
+
+const pairSizes = Flag.String("size").pipe(Flag.atLeast(0), Ask.canAsk);
+
+/** Exactly two sizes, given as `--size` twice or picked. */
+const pair = Command.make("pair", { sizes: pairSizes }, (options) =>
+  Ask.MultiSelect({
+    param: pairSizes,
+    provided: options.sizes,
+    message: "Two sizes?",
+    choices: Effect.succeed(["small", "medium", "large"]),
+    what: "sizes",
+    min: 2,
+    max: 2,
+  }).pipe(
+    Effect.map((sizes) => ({ sizes })),
+    Output.command({
+      result: Schema.Struct({ sizes: Schema.Array(Schema.String) }),
+      text: (result) => Effect.succeed([result.sizes.join(",")]),
+    }),
+  ),
+);
+
+const labelFiles = Argument.String("file").pipe(Argument.variadic(), Ask.canAsk);
+const labelTags = Flag.String("tag").pipe(Flag.atLeast(0), Ask.canAsk);
 
 /**
  * Several values from a variadic argument and a repeatable flag in one
@@ -373,6 +407,8 @@ const toy = Command.make("toy").pipe(
     label,
     survey,
     wipe,
+    erase,
+    pair,
     miswired,
     failing("refuse", new Refused({ what: "go" })),
     Command.make(
@@ -826,13 +862,40 @@ describe("any prompt", () => {
   );
 });
 
-describe("a question's parameter", () => {
-  it.effect("the command lacks is a defect naming it", () =>
+describe("a confirmation", () => {
+  it.effect("given its flag, is yes without asking", () =>
     Effect.gen(function* () {
-      expect(yield* defectOf(["miswired"])).toEqual(
-        Option.some(new Error("asked for --stray, which the command lacks")),
-      );
+      expect(yield* run(["erase", "--yes"])).toBe(0);
+      expect(yield* stdoutLines).toEqual(["true"]);
     }),
+  );
+
+  it.effect("answered with Enter alone, is no", () =>
+    Effect.gen(function* () {
+      const { code } = yield* onScreen(["erase"], [press("return")]);
+      expect(code).toBe(0);
+      expect(yield* stdoutLines).toEqual(["false"]);
+    }),
+  );
+
+  it.effect("answered y, is yes", () =>
+    Effect.gen(function* () {
+      const { code } = yield* onScreen(["erase"], type("y"));
+      expect(code).toBe(0);
+      expect(yield* stdoutLines).toEqual(["true"]);
+    }),
+  );
+});
+
+describe("a question's parameter", () => {
+  it.effect.each([{ terminal: false }, { terminal: true }])(
+    "the command lacks is a defect naming it (terminal: $terminal)",
+    ({ terminal }) =>
+      Effect.gen(function* () {
+        expect(yield* defectOf(["miswired"], { terminal, keys: [] })).toEqual(
+          Option.some(new Error("asked for --stray, which the command lacks")),
+        );
+      }),
   );
 
   it.effect.each([{ terminal: false }, { terminal: true }])(
@@ -1112,6 +1175,34 @@ describe("several choices", () => {
       Effect.gen(function* () {
         expect(yield* run(["many", "--none"], machine)).toBe(1);
         expect(yield* stderr).toContain("ERROR\n  No sizes found");
+      }),
+  );
+});
+
+describe("several choices given on the command line", () => {
+  it.effect("within min and max, are taken without asking", () =>
+    Effect.gen(function* () {
+      expect(yield* run(["pair", "--size", "small", "--size", "large"])).toBe(0);
+      expect(yield* stdoutLines).toEqual(["small,large"]);
+    }),
+  );
+
+  it.effect.each([
+    { given: ["--size", "small"], expected: "at least 2 values", count: 1 },
+    {
+      given: ["--size", "small", "--size", "medium", "--size", "large"],
+      expected: "at most 2 values",
+      count: 3,
+    },
+  ])(
+    "outside min or max, fail as Effect's parser would ($expected)",
+    ({ given, expected, count }) =>
+      Effect.gen(function* () {
+        expect(yield* run(["pair", ...given])).toBe(1);
+        expect(yield* stdoutLines).toEqual([]);
+        expect(yield* stderr).toContain(
+          `Invalid value for flag --size: "${count} occurrences". Expected: ${expected}`,
+        );
       }),
   );
 });

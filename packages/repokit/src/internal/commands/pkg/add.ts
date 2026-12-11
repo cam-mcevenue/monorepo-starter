@@ -1,6 +1,5 @@
 import { Effect, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
-import * as CliKit from "@camocado/clikit/CliKit";
 import * as Ask from "@camocado/clikit/Ask";
 import * as Model from "../../../Model.ts";
 import * as Plan from "../../../Plan.ts";
@@ -30,7 +29,7 @@ const text = (result: AddResult) =>
 const templateFlag = Flag.String("template").pipe(
   Flag.withDescription("Template name (prompts when omitted)"),
   Flag.optional,
-  CliKit.canAsk,
+  Ask.canAsk,
 );
 
 /** @internal */

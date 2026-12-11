@@ -1,5 +1,4 @@
 import { Argument, Command, Flag } from "effect/cli";
-import * as CliKit from "@camocado/clikit/CliKit";
 import * as Ask from "@camocado/clikit/Ask";
 
 /** @internal */
@@ -8,7 +7,7 @@ export const nameArgument = Argument.String("name").pipe(
     "The package's package.json name, scope included, e.g. @repo/widget (prompts when omitted)",
   ),
   Argument.optional,
-  CliKit.canAsk,
+  Ask.canAsk,
 );
 
 /**
@@ -20,7 +19,7 @@ export const yesFlag = Flag.Boolean("yes").pipe(
   Flag.withDescription("Skip the confirmation prompt"),
   Flag.withAlias("y"),
   Flag.withDefault(false),
-  CliKit.canAsk,
+  Ask.canAsk,
 );
 
 /**

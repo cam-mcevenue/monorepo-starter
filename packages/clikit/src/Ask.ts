@@ -11,7 +11,7 @@
  *
  * Every question names that parameter as `param`: the `Flag` or `Argument`
  * the command declares, spelled `--tag` or `<name>` in a refusal. Mark the
- * parameters a command may ask for with `CliKit.canAsk`, so a refusal names
+ * parameters a command may ask for with `Ask.canAsk`, so a refusal names
  * every one still missing. A quit at a prompt (Ctrl-C, or the end of input)
  * interrupts the run, which exits 130.
  *
@@ -21,8 +21,9 @@
  * @since 1.0.0
  */
 import { Context, Effect, Option } from "effect";
-import { type Command, type Param, Prompt as EffectPrompt } from "effect/cli";
+import { CliError, type Command, Param, Prompt as EffectPrompt } from "effect/cli";
 import * as CliKitError from "./CliKitError.ts";
+import * as CommandToRun from "./internal/command-to-run.ts";
 
 /**
  * The root command, with the run mode's flags, as `CliKit.withRunMode` gives
@@ -40,6 +41,40 @@ import * as CliKitError from "./CliKitError.ts";
 export class CommandTree extends Context.Service<CommandTree, Command.Command.Any>()(
   "@camocado/clikit/Ask/CommandTree",
 ) {}
+
+/**
+ * Marks a flag or argument as one its command can ask for when it wasn't
+ * given.
+ *
+ * **When to use**
+ *
+ * Mark every parameter a command always asks for when it is missing.
+ *
+ * **Details**
+ *
+ * When nobody can answer, every marked parameter still missing is a
+ * placeholder in the command to run instead, so one refusal names them all.
+ *
+ * **Gotchas**
+ *
+ * Leave unmarked a parameter asked only sometimes, such as one an earlier
+ * answer calls for. It is named only when it is the one asked.
+ *
+ * **Example** (A flag the command may ask for)
+ *
+ * ```ts
+ * import { Flag } from "effect/cli"
+ * import * as Ask from "@camocado/clikit/Ask"
+ *
+ * const template = Flag.String("template").pipe(Flag.optional, Ask.canAsk)
+ * ```
+ *
+ * @category combinators
+ * @since 1.0.0
+ */
+export const canAsk = <Kind extends Param.ParamKind, A>(
+  self: Param.Param<Kind, A>,
+): Param.Param<Kind, A> => Param.annotate(self, CommandToRun.CanAsk, true);
 
 /**
  * The options of `Ask.Prompt`: any Effect prompt, and the parameter that
@@ -104,9 +139,8 @@ export class Ask extends Context.Service<Ask, Service>()("@camocado/clikit/Ask")
  * ```ts
  * import { Flag, Prompt } from "effect/cli"
  * import * as Ask from "@camocado/clikit/Ask"
- * import * as CliKit from "@camocado/clikit/CliKit"
  *
- * const watch = Flag.Boolean("watch").pipe(Flag.withDefault(false), CliKit.canAsk)
+ * const watch = Flag.Boolean("watch").pipe(Flag.withDefault(false), Ask.canAsk)
  *
  * const watching = Ask.Prompt({
  *   prompt: Prompt.Toggle({ message: "Watch for changes?" }),
@@ -197,9 +231,8 @@ const effectOptions = <
  * import { Option } from "effect"
  * import { Argument } from "effect/cli"
  * import * as Ask from "@camocado/clikit/Ask"
- * import * as CliKit from "@camocado/clikit/CliKit"
  *
- * const nameArgument = Argument.String("name").pipe(Argument.optional, CliKit.canAsk)
+ * const nameArgument = Argument.String("name").pipe(Argument.optional, Ask.canAsk)
  *
  * declare const given: Option.Option<string>
  *
@@ -293,9 +326,8 @@ const offered = Effect.fnUntraced(function* <A, E, R>(options: Choosing<A, E, R>
  * import { Effect, Option } from "effect"
  * import { Flag } from "effect/cli"
  * import * as Ask from "@camocado/clikit/Ask"
- * import * as CliKit from "@camocado/clikit/CliKit"
  *
- * const templateFlag = Flag.String("template").pipe(Flag.optional, CliKit.canAsk)
+ * const templateFlag = Flag.String("template").pipe(Flag.optional, Ask.canAsk)
  *
  * declare const given: Option.Option<string>
  *
@@ -327,6 +359,39 @@ export const Select = Effect.fn("Ask.Select")(function* <E = never, R = never>(
 });
 
 /**
+ * The values given, when there are no fewer than `min` and no more than
+ * `max`; otherwise Effect's `InvalidValue`, worded as Effect's parser words it,
+ * inside the `UserError` Effect prints a handler's failure with.
+ */
+const withinBounds = Effect.fnUntraced(function* <E, R>(options: MultiSelectOptions<E, R>) {
+  const count = options.provided.length;
+  const { min, max } = options;
+  const expected =
+    min !== undefined && count < min
+      ? valuesExpected("at least", min)
+      : max !== undefined && count > max
+        ? valuesExpected("at most", max)
+        : undefined;
+  if (expected === undefined) {
+    return options.provided;
+  }
+  const { name, kind } = yield* CommandToRun.onlyName(options.param);
+  // A handler's failure, so wrapped as Effect wraps one, to print under ERROR.
+  return yield* new CliError.UserError({
+    cause: new CliError.InvalidValue({
+      option: name,
+      value: `${count} ${kind === "flag" ? "occurrences" : "values"}`,
+      expected,
+      kind,
+    }),
+  });
+});
+
+/** `at least 2 values`, as Effect's parser words a bound. */
+const valuesExpected = (bound: "at least" | "at most", limit: number) =>
+  `${bound} ${limit} value${limit === 1 ? "" : "s"}`;
+
+/**
  * Returns the values given when there are any, and otherwise several picked
  * at Effect's `Prompt.MultiSelect`.
  *
@@ -341,9 +406,11 @@ export const Select = Effect.fn("Ask.Select")(function* <E = never, R = never>(
  * shows it, failing the same way with `EmptyChoices` when it comes up empty.
  * The picks come back in the order `choices` lists them.
  *
- * `min` and `max` are Effect's: the prompt won't submit fewer or more. With a
- * `min` of 1 or more, nobody to pick fails with `MissingInput`, listing the
- * choices; without one, it gives an empty list.
+ * `min` and `max` are Effect's: the prompt won't submit fewer or more, and
+ * values given on the command line fail with Effect's `InvalidValue`, inside
+ * a `UserError`, when there are fewer or more, as `Flag.between` would. With a `min` of 1 or
+ * more, nobody to pick fails with `MissingInput`, listing the choices;
+ * without one, it gives an empty list.
  *
  * **Example** (Choosing at least one package)
  *
@@ -351,9 +418,8 @@ export const Select = Effect.fn("Ask.Select")(function* <E = never, R = never>(
  * import { Effect } from "effect"
  * import { Flag } from "effect/cli"
  * import * as Ask from "@camocado/clikit/Ask"
- * import * as CliKit from "@camocado/clikit/CliKit"
  *
- * const packageFlag = Flag.String("package").pipe(Flag.atLeast(0), CliKit.canAsk)
+ * const packageFlag = Flag.String("package").pipe(Flag.atLeast(0), Ask.canAsk)
  *
  * declare const given: ReadonlyArray<string>
  *
@@ -374,7 +440,7 @@ export const MultiSelect = Effect.fn("Ask.MultiSelect")(function* <E = never, R 
   options: MultiSelectOptions<E, R>,
 ) {
   if (options.provided.length > 0) {
-    return options.provided;
+    return yield* withinBounds(options);
   }
   const { choices, available } = yield* offered(options);
   const ask = yield* Ask;
@@ -396,11 +462,12 @@ export const MultiSelect = Effect.fn("Ask.MultiSelect")(function* <E = never, R 
  * @since 1.0.0
  */
 export interface ConfirmOptions<R = never>
-  extends Answering<boolean, R>, EffectPrompt.ConfirmOptions {}
+  extends Answering<boolean, R>, Omit<EffectPrompt.ConfirmOptions, "initial"> {}
 
 /**
  * Returns `true` when the flag was given, and otherwise asks at Effect's
- * `Prompt.Confirm`, defaulting to no unless `initial` says otherwise.
+ * `Prompt.Confirm`, where only a yes-style answer confirms: Enter answers no,
+ * so nothing is confirmed by accident.
  *
  * **When to use**
  *
@@ -417,9 +484,8 @@ export interface ConfirmOptions<R = never>
  * ```ts
  * import { Flag } from "effect/cli"
  * import * as Ask from "@camocado/clikit/Ask"
- * import * as CliKit from "@camocado/clikit/CliKit"
  *
- * const yes = Flag.Boolean("yes").pipe(Flag.withDefault(false), CliKit.canAsk)
+ * const yes = Flag.Boolean("yes").pipe(Flag.withDefault(false), Ask.canAsk)
  *
  * declare const given: boolean
  *
@@ -434,7 +500,7 @@ export const Confirm = Effect.fn("Ask.Confirm")(function* <R = never>(options: C
     return true;
   }
   return yield* Prompt({
-    prompt: EffectPrompt.Confirm({ initial: false, ...effectOptions(options) }),
+    prompt: EffectPrompt.Confirm({ ...effectOptions(options), initial: false }),
     ...answeredBy(options),
   });
 });

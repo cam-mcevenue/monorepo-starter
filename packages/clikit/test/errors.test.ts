@@ -14,7 +14,8 @@ import * as CliKitError from "@camocado/clikit/CliKitError";
 export type BoundaryGuard = typeof import("@camocado/clikit/internal/arguments");
 
 const missingInput = new CliKitError.MissingInput({
-  flags: ["--template"],
+  param: "template",
+  kind: "flag",
   usage: "tool add x --template <template>",
   available: ["a", "b"],
 });
