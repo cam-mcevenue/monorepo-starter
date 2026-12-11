@@ -37,6 +37,14 @@ export * as Interaction from "./Interaction.ts";
 export * as Output from "./Output.ts";
 
 /**
+ * How a CLI's questions stand apart from what's around them: blank lines
+ * before each question, and a separator after the last answer.
+ *
+ * @since 1.0.0
+ */
+export * as Spacing from "./Spacing.ts";
+
+/**
  * Styling Result text by meaning, coloured only when the terminal can show it.
  *
  * @since 1.0.0

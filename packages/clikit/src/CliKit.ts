@@ -35,7 +35,7 @@ import * as Interaction from "./Interaction.ts";
 import * as InteractionLayer from "./internal/interaction.ts";
 import * as RootSearch from "./internal/root.ts";
 import * as RunMode from "./internal/run-mode.ts";
-import * as Spacing from "./internal/spacing.ts";
+import * as Spacer from "./internal/spacer.ts";
 import * as Style from "./Style.ts";
 
 /**
@@ -184,7 +184,7 @@ export const withRunMode = <Name extends string, Input, ContextInput, E, R>(
 ) => {
   const root = self.pipe(Command.withGlobalFlags(RunMode.settings));
   return root.pipe(
-    Command.provide(Spacing.separateOnFailure),
+    Command.provide(Spacer.separateOnFailure),
     Command.provideSync(Interaction.CommandTree, root),
   );
 };
@@ -208,7 +208,7 @@ const base = (options: { readonly invocation: string }) =>
               args,
               asked,
             }),
-        }).pipe(Layer.provideMerge(Spacing.layer)),
+        }).pipe(Layer.provideMerge(Spacer.layer)),
       );
     }),
   );

@@ -32,6 +32,7 @@ import * as CliKit from "@camocado/clikit/CliKit";
 import * as CliKitError from "@camocado/clikit/CliKitError";
 import * as Interaction from "@camocado/clikit/Interaction";
 import * as Output from "@camocado/clikit/Output";
+import * as Spacing from "@camocado/clikit/Spacing";
 import * as Style from "@camocado/clikit/Style";
 
 /**
@@ -332,6 +333,8 @@ interface Machine {
   readonly colors?: boolean;
   /** The directory the run starts in. */
   readonly cwd?: string;
+  /** The CLI's own spacing, given as `Spacing.layer` is; CliKit's defaults when left out. */
+  readonly spacing?: Partial<Spacing.Service>;
 }
 
 /** A terminal whose input has already ended: what a prompt sees on Ctrl-C. */
@@ -406,6 +409,7 @@ const platform = (args: ReadonlyArray<string>, machine: Machine) =>
   Layer.mergeAll(
     NodeServices.layer,
     machine.cwd === undefined ? Layer.empty : pathsFrom(machine.cwd),
+    machine.spacing === undefined ? Layer.empty : Spacing.layer(machine.spacing),
     machine.cancelled === true ? cancellingTerminal : Layer.empty,
     machine.keys === undefined
       ? Layer.empty
@@ -498,9 +502,13 @@ const interleaved = Effect.fnUntraced(function* <A, E, R>(
 const onScreen = Effect.fnUntraced(function* (
   args: ReadonlyArray<string>,
   keys: ReadonlyArray<Terminal.UserInput>,
+  machine: Machine = {},
 ) {
   const screen: Array<string> = [];
-  const { value: code } = yield* interleaved(run(args, { terminal: true, keys, screen }), screen);
+  const { value: code } = yield* interleaved(
+    run(args, { ...machine, terminal: true, keys, screen }),
+    screen,
+  );
   return { code, screen };
 });
 
@@ -767,6 +775,41 @@ describe("questions", () => {
       expect(screen).toEqual(
         code === 0 ? ["stdout ada red"] : ["stderr \nERROR\n  the toy won't paint"],
       );
+    }),
+  );
+
+  it.effect("spaced as the CLI sets them, with as many blank lines and its own separator", () =>
+    Effect.gen(function* () {
+      const { code, screen } = yield* onScreen(["survey", "--name", "ada"], type("red"), {
+        spacing: { questionSpacing: 2, resultSeparator: Option.some("===") },
+      });
+      expect(code).toBe(0);
+      expect(screen).toEqual([
+        "stderr ",
+        "stderr ",
+        "stderr The colour goes on the badge.",
+        "prompt",
+        "stderr ===",
+        "stdout ada red",
+      ]);
+    }),
+  );
+
+  it.effect("with spacing and the separator turned off, print around nothing", () =>
+    Effect.gen(function* () {
+      const spacing = { questionSpacing: 0, resultSeparator: Option.none() };
+      const answered = yield* onScreen(["survey"], [...type("ada"), ...type("red")], { spacing });
+      expect(answered.screen).toEqual([
+        "prompt",
+        "stderr The colour goes on the badge.",
+        "prompt",
+        "stdout ada red",
+      ]);
+      const failed = yield* onScreen(["survey", "--fail", "--name", "ada"], type("red"), {
+        spacing,
+      });
+      expect(failed.screen.at(-1)).toBe("stderr \nERROR\n  the toy won't paint");
+      expect(failed.screen.at(-2)).toBe("prompt");
     }),
   );
 
