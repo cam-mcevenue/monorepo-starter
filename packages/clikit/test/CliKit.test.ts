@@ -308,6 +308,25 @@ const erase = Command.make("erase", { yes: eraseYes }, (options) =>
   ),
 );
 
+const flipYes = Flag.Boolean("yes").pipe(Flag.withDefault(false), Ask.canAsk);
+
+/** A confirmation through `Ask.Toggle`, which `--yes` skips. */
+const flip = Command.make("flip", { yes: flipYes }, (options) =>
+  Ask.Toggle({
+    param: flipYes,
+    provided: options.yes,
+    message: "Flip?",
+    active: "yes",
+    inactive: "no",
+  }).pipe(
+    Effect.map((flipped) => ({ flipped })),
+    Output.command({
+      result: Schema.Struct({ flipped: Schema.Boolean }),
+      text: (result) => Effect.succeed([String(result.flipped)]),
+    }),
+  ),
+);
+
 const pairSizes = Flag.String("size").pipe(Flag.atLeast(0), Ask.canAsk);
 
 /** Exactly two sizes, given as `--size` twice or picked. */
@@ -408,6 +427,7 @@ const toy = Command.make("toy").pipe(
     survey,
     wipe,
     erase,
+    flip,
     pair,
     miswired,
     failing("refuse", new Refused({ what: "go" })),
@@ -690,6 +710,7 @@ type StringParam = Ask.StringOptions["param"];
 type SelectParam = Ask.SelectOptions["param"];
 type MultiSelectParam = Ask.MultiSelectOptions["param"];
 type ConfirmParam = Ask.ConfirmOptions["param"];
+type ToggleParam = Ask.ToggleOptions["param"];
 type PromptParam = Ask.PromptOptions<unknown>["param"];
 export const paramTypes: [
   stringOptionalText: Takes<StringParam, typeof deployTarget>,
@@ -703,9 +724,27 @@ export const paramTypes: [
   multiSelectNumbers: Takes<MultiSelectParam, Flag.Flag<ReadonlyArray<number>>>,
   confirmBoolean: Takes<ConfirmParam, typeof wipeYes>,
   confirmOptionalText: Takes<ConfirmParam, typeof pickSize>,
+  toggleBoolean: Takes<ToggleParam, typeof wipeYes>,
+  toggleOptionalText: Takes<ToggleParam, typeof pickSize>,
   promptBoolean: Takes<PromptParam, typeof wipeYes>,
   promptNumber: Takes<PromptParam, Flag.Flag<number>>,
-] = [true, false, false, true, false, true, true, false, false, true, false, true, true];
+] = [
+  true,
+  false,
+  false,
+  true,
+  false,
+  true,
+  true,
+  false,
+  false,
+  true,
+  false,
+  true,
+  false,
+  true,
+  true,
+];
 
 describe("a result", () => {
   it.effect("prints as text on stdout, exiting 0", () =>
@@ -883,6 +922,28 @@ describe("a confirmation", () => {
       const { code } = yield* onScreen(["erase"], type("y"));
       expect(code).toBe(0);
       expect(yield* stdoutLines).toEqual(["true"]);
+    }),
+  );
+});
+
+describe("a toggle", () => {
+  it.effect("given its flag, is yes without asking", () =>
+    Effect.gen(function* () {
+      expect(yield* run(["flip", "--yes"])).toBe(0);
+      expect(yield* stdoutLines).toEqual(["true"]);
+    }),
+  );
+
+  it.effect.each([
+    { keys: "Enter alone", pressed: ["return"], answer: "false" },
+    { keys: "y, then Enter", pressed: ["y", "return"], answer: "false" },
+    { keys: "left, then Enter", pressed: ["left", "return"], answer: "true" },
+    { keys: "tab, then Enter", pressed: ["tab", "return"], answer: "true" },
+  ])("answered with $keys, is $answer", ({ pressed, answer }) =>
+    Effect.gen(function* () {
+      const { code } = yield* onScreen(["flip"], pressed.map(press));
+      expect(code).toBe(0);
+      expect(yield* stdoutLines).toEqual([answer]);
     }),
   );
 });

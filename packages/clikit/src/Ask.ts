@@ -462,14 +462,18 @@ export const MultiSelect = Effect.fn("Ask.MultiSelect")(function* <E = never, R 
  * @since 1.0.0
  */
 export interface ConfirmOptions<R = never>
-  extends Answering<boolean, R>, Omit<EffectPrompt.ConfirmOptions, "initial"> {}
+  extends Answering<boolean, R>, Omit<EffectPrompt.ConfirmOptions, "initial" | "placeholder"> {}
 
 /**
  * Returns `true` when the flag was given, and otherwise asks at Effect's
- * `Prompt.Confirm`, where only a yes-style answer confirms: Enter answers no,
- * so nothing is confirmed by accident.
+ * `Prompt.Confirm`, where one key answers: `y` (or `t`) confirms, and `n`, `f`
+ * or Enter alone answers no. It takes no `initial` or `placeholder`, so the
+ * default is always no and the prompt always shows `(y/N)`.
  *
  * **When to use**
+ *
+ * The quickest confirmation, for a change that is easy to undo. For one that
+ * isn't, `Ask.Toggle` needs two deliberate keys.
  *
  * Use to confirm before acting, with a flag such as `--yes` to skip it.
  * Give `provided` as `true` for anything else that skips it too, such as a
@@ -501,6 +505,64 @@ export const Confirm = Effect.fn("Ask.Confirm")(function* <R = never>(options: C
   }
   return yield* Prompt({
     prompt: EffectPrompt.Confirm({ ...effectOptions(options), initial: false }),
+    ...answeredBy(options),
+  });
+});
+
+/**
+ * The options of `Ask.Toggle`: Effect's `Prompt.Toggle` options, answered by a
+ * boolean flag such as `--yes`.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface ToggleOptions<R = never>
+  extends Answering<boolean, R>, Omit<EffectPrompt.ToggleOptions, "initial"> {}
+
+/**
+ * Returns `true` when the flag was given, and otherwise asks at Effect's
+ * `Prompt.Toggle`: a switch that starts at no, moved with the arrow keys or
+ * tab, and submitted with Enter. It takes no `initial`, so Enter
+ * alone answers no, and confirming takes two deliberate keys.
+ *
+ * **When to use**
+ *
+ * Use to confirm a change that is hard to undo, such as deleting something,
+ * where a single stray key mustn't confirm it. `--yes` skips it, as for
+ * `Ask.Confirm`.
+ *
+ * **Details**
+ *
+ * When nobody can answer, it fails with `MissingInput` naming the flag.
+ *
+ * **Example** (Confirming a deletion)
+ *
+ * ```ts
+ * import { Flag } from "effect/cli"
+ * import * as Ask from "@camocado/clikit/Ask"
+ *
+ * const yes = Flag.Boolean("yes").pipe(Flag.withDefault(false), Ask.canAsk)
+ *
+ * declare const given: boolean
+ *
+ * const deleting = Ask.Toggle({
+ *   param: yes,
+ *   provided: given,
+ *   message: "Delete it?",
+ *   active: "yes",
+ *   inactive: "no"
+ * })
+ * ```
+ *
+ * @category questions
+ * @since 1.0.0
+ */
+export const Toggle = Effect.fn("Ask.Toggle")(function* <R = never>(options: ToggleOptions<R>) {
+  if (options.provided) {
+    return true;
+  }
+  return yield* Prompt({
+    prompt: EffectPrompt.Toggle({ ...effectOptions(options), initial: false }),
     ...answeredBy(options),
   });
 });
