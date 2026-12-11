@@ -118,7 +118,7 @@ export interface Service {
   readonly checkExamples: (options: {
     /** The Repo's tsc-compatible compiler, such as `["effect-tsgo", "tsrs"]`. */
     readonly compiler: Toolchain.Compiler;
-  }) => Effect.Effect<ExamplesChecked, LoadError>;
+  }) => Effect.Effect<ExamplesChecked, LoadError | RepoError.CompilerFailed>;
   /**
    * Carry out a plan's steps in order, then run the tools `Plan.toolRuns`
    * names for it, in its order.
@@ -482,7 +482,7 @@ export const make = Effect.fnUntraced(function* (given: string) {
         });
         // A failed run that reported nothing we can read is a failure of the tool.
         if (exitCode !== 0 && failures.length === 0) {
-          return yield* new CliKitError.ProcessExited({ command: compiler.join(" "), exitCode });
+          return yield* new RepoError.CompilerFailed({ compiler: compiler.join(" "), exitCode });
         }
         return { examples: examples.length, failures };
       }),

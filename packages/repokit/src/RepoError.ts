@@ -504,6 +504,31 @@ export class ExamplesDontTypecheck extends Schema.TaggedError<
 }
 
 /**
+ * The compiler `docs check` ran failed without reporting an error it found,
+ * such as one the Repo doesn't have installed.
+ *
+ * @category errors
+ * @since 1.0.0
+ */
+export class CompilerFailed extends Schema.TaggedError<
+  CompilerFailed,
+  { readonly brand: unique symbol }
+>()("CompilerFailed", {
+  /** The compiler as it was given, such as `effect-tsgo tsrs`. */
+  compiler: Schema.String,
+  /** Its exit code. */
+  exitCode: Schema.Int,
+}) {
+  override get message() {
+    return `${this.compiler} exited ${this.exitCode} without reporting an error it found: is it installed? Pass the Repo's tsc-compatible compiler after --, such as -- effect-tsgo tsrs`;
+  }
+
+  override get [CliError.userMessage]() {
+    return this.message;
+  }
+}
+
+/**
  * A name that no package in the places a command looks has as its
  * `package.json` name.
  *

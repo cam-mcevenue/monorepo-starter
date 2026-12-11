@@ -39,6 +39,7 @@ const samples: Record<string, Error> = {
     ],
     checked: 1,
   }),
+  CompilerFailed: new RepoError.CompilerFailed({ compiler: "tsc", exitCode: 254 }),
   ScopeUnset: new RepoError.ScopeUnset(),
   ScopeMismatch: new RepoError.ScopeMismatch({ configured: "@a", given: "@b" }),
   RefusedAlreadyPublic: new RepoError.RefusedAlreadyPublic({ dir: "/repo/packages/x" }),
