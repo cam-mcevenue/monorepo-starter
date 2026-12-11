@@ -12,7 +12,8 @@
  * @since 1.0.0
  */
 import { Predicate, Schema } from "effect";
-import { CliError } from "effect/cli";
+import { CliError, Param } from "effect/cli";
+import { spell } from "./internal/command-to-run.ts";
 
 const TypeId = "~@camocado/clikit/CliKitError";
 
@@ -52,9 +53,11 @@ export const isCliKitError = (u: unknown): u is CliKitError => Predicate.hasProp
  *
  * **Details**
  *
- * `Interaction` fails with it when stdin or stdout isn't a terminal, or
- * `--no-input` was given. Its message names the flags that answer the prompt,
- * the choices when there were any, and the whole command to run instead.
+ * `Ask` fails with it when stdin or stdout isn't a terminal, or
+ * `--no-input` was given. Its message names the flag or argument that answers
+ * the prompt, the choices when there were any, and the whole command to run
+ * instead. Like Effect's own `CliError`s, it holds the parameter by its name
+ * and kind.
  *
  * **Example** (The printed message)
  *
@@ -62,7 +65,8 @@ export const isCliKitError = (u: unknown): u is CliKitError => Predicate.hasProp
  * import * as CliKitError from "@camocado/clikit/CliKitError"
  *
  * const error = new CliKitError.MissingInput({
- *   flags: ["--template"],
+ *   param: "template",
+ *   kind: "flag",
  *   usage: "vpr rk pkg add widget --template <template>",
  *   available: ["pkg-effect"]
  * })
@@ -77,8 +81,10 @@ export class MissingInput extends Schema.TaggedError<
   MissingInput,
   { readonly brand: unique symbol }
 >()("MissingInput", {
-  /** Any one of these answers the prompt. */
-  flags: Schema.Array(Schema.String),
+  /** The name of the flag or argument that answers the prompt. */
+  param: Schema.String,
+  /** Whether `param` is a flag or an argument. */
+  kind: Schema.Literals([Param.flagKind, Param.argumentKind]),
   /** The whole command to run instead: what was given, with `<placeholders>` for what is missing. */
   usage: Schema.String,
   /** The values the prompt would have offered, when it was a choice. */
@@ -88,7 +94,7 @@ export class MissingInput extends Schema.TaggedError<
 
   override get message() {
     const offered = this.available === undefined ? "" : `. Available: ${this.available.join(", ")}`;
-    return `no prompt can be answered here, so pass ${this.flags.join(" or ")}${offered}\n  ${this.usage}`;
+    return `no prompt can be answered here, so pass ${spell({ name: this.param, kind: this.kind })}${offered}\n  ${this.usage}`;
   }
 
   override get [CliError.userMessage]() {
@@ -102,7 +108,7 @@ export class MissingInput extends Schema.TaggedError<
  *
  * **Details**
  *
- * `Interaction.orChoose` fails with it whether or not anyone could pick,
+ * `Ask.Select` and `Ask.MultiSelect` fail with it whether or not anyone could pick,
  * since there is nothing to pick from.
  *
  * **Example** (The printed message)

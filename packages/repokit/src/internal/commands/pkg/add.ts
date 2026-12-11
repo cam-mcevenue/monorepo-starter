@@ -1,12 +1,11 @@
 import { Effect, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
-import * as CliKit from "@camocado/clikit/CliKit";
-import * as Interaction from "@camocado/clikit/Interaction";
+import * as Ask from "@camocado/clikit/Ask";
 import * as Model from "../../../Model.ts";
 import * as Plan from "../../../Plan.ts";
 import * as Repo from "../../../Repo.ts";
 import * as Output from "@camocado/clikit/Output";
-import * as Prompt from "./prompt.ts";
+import * as Questions from "./questions.ts";
 import * as PlanOutput from "../plan-output.ts";
 import { applyPlan } from "../apply.ts";
 import * as Options from "../options.ts";
@@ -27,16 +26,18 @@ const text = (result: AddResult) =>
     `${show.tag("Created", "addition")} ${result.visibility} package ${show.style.code(result.packageName)} at ${show.path(result.packagePath)} from the template -> ${show.path(result.template)}`,
   ]);
 
+const templateFlag = Flag.String("template").pipe(
+  Flag.withDescription("Template name (prompts when omitted)"),
+  Flag.optional,
+  Ask.ifMissing,
+);
+
 /** @internal */
 export const add = Command.make(
   "add",
   {
     name: Options.nameArgument,
-    template: Flag.String("template").pipe(
-      Flag.withDescription("Template name (prompts when omitted)"),
-      Flag.optional,
-      CliKit.prompted,
-    ),
+    template: templateFlag,
     visibility: Flag.Literals("visibility", ["public", "private"]).pipe(
       Flag.withDescription(
         "public: published to npm, in the repo's public scope; private: used only inside the repo (the default)",
@@ -50,9 +51,9 @@ export const add = Command.make(
   (options) =>
     Effect.gen(function* () {
       const repo = yield* Repo.Repo;
-      const templateName = yield* Interaction.orChoose({
+      const templateName = yield* Ask.Select({
         provided: options.template,
-        flag: "--template",
+        param: templateFlag,
         message: "Which template?",
         choices: repo.templates,
         what: "templates",
@@ -60,13 +61,13 @@ export const add = Command.make(
       // Load it now, so an unknown template is refused before the other prompts.
       const template = yield* repo.template(templateName);
       const name = yield* Model.decodeNewPackageName(
-        yield* Interaction.orAsk(options.name, Prompt.packageName),
+        yield* Ask.String({ ...Questions.packageName, provided: options.name }),
       );
       const { visibility } = options;
       // A public name's scope sets the Repo's public scope when it has none, as --public-scope would.
       const scope =
         visibility === "public"
-          ? yield* Prompt.resolvePublicScope({
+          ? yield* Questions.resolvePublicScope({
               provided: options.publicScope,
               fromName: name.scope,
             })

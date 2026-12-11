@@ -3,7 +3,7 @@ import { Command } from "effect/cli";
 import * as Model from "../../../Model.ts";
 import * as Repo from "../../../Repo.ts";
 import * as Output from "@camocado/clikit/Output";
-import * as Prompt from "./prompt.ts";
+import * as Questions from "./questions.ts";
 import * as PlanOutput from "../plan-output.ts";
 import * as Apply from "../apply.ts";
 import * as Choices from "../choices.ts";
@@ -52,7 +52,7 @@ export const makePublic = Command.make(
       const repo = yield* Repo.Repo;
       const name = yield* Choices.choosePackage({
         provided: options.name,
-        flag: "<name>",
+        param: Options.nameArgument,
         message: "Which package?",
         choices: repo.privatePackages,
         what: "private packages in packages/",
@@ -64,7 +64,7 @@ export const makePublic = Command.make(
         : undefined;
       return yield* repo.planMakePublic({ name, scope: given }).pipe(
         Effect.catchTag("ScopeUnset", () =>
-          Prompt.resolvePublicScope({ provided: options.publicScope }).pipe(
+          Questions.resolvePublicScope({ provided: options.publicScope }).pipe(
             Effect.flatMap((scope) => repo.planMakePublic({ name, scope })),
           ),
         ),

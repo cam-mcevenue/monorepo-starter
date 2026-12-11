@@ -1,6 +1,6 @@
 import { type Option } from "effect";
 import { Argument, Flag } from "effect/cli";
-import * as CliKit from "@camocado/clikit/CliKit";
+import * as Ask from "@camocado/clikit/Ask";
 import * as Repo from "../../../Repo.ts";
 import * as RepoDependencies from "../../repo-dependencies.ts";
 import * as Choices from "../choices.ts";
@@ -12,7 +12,7 @@ export const targetArgument = Argument.String("target").pipe(
     "The package whose dependencies change, by its package.json name (prompts when omitted)",
   ),
   Argument.optional,
-  CliKit.prompted,
+  Ask.ifMissing,
 );
 
 /** @internal */
@@ -21,7 +21,7 @@ export const dependencyArgument = Argument.String("dependency").pipe(
     "The package it depends on, by its package.json name (prompts when omitted)",
   ),
   Argument.optional,
-  CliKit.prompted,
+  Ask.ifMissing,
 );
 
 /** @internal */
@@ -50,7 +50,7 @@ export const chooseTarget = Effect.fnUntraced(function* (options: {
   const repo = yield* Repo.Repo;
   return yield* Choices.choosePackage({
     ...options,
-    flag: "<target>",
+    param: targetArgument,
     choices: repo.dependencyTargets,
     what: `packages in ${RepoDependencies.SIDES.target.where}`,
   });

@@ -3,11 +3,12 @@
  * asked only when the repo has none.
  */
 import { Console, Effect, Option } from "effect";
-import { Prompt } from "effect/cli";
+import { Prompt as EffectPrompt } from "effect/cli";
 import * as Model from "../../../Model.ts";
 import * as RepoError from "../../../RepoError.ts";
 import * as Repo from "../../../Repo.ts";
-import * as Interaction from "@camocado/clikit/Interaction";
+import * as Ask from "@camocado/clikit/Ask";
+import * as Options from "../options.ts";
 import * as Style from "@camocado/clikit/Style";
 import * as Settings from "../../../Settings.ts";
 import * as SettingsBlock from "../../settings-block.ts";
@@ -17,9 +18,9 @@ import * as SettingsBlock from "../../settings-block.ts";
  *
  * @internal
  */
-export const packageName: Interaction.Question = {
+export const packageName: Omit<Ask.StringOptions, "provided"> = {
   message: "Package name?",
-  flag: "<name>",
+  param: Options.nameArgument,
   validate: (value) =>
     Model.decodeNewPackageName(value).pipe(
       Effect.as(value),
@@ -62,13 +63,13 @@ export const resolvePublicScope = Effect.fnUntraced(function* (options: {
   if (fromName !== undefined) {
     return fromName;
   }
-  const interaction = yield* Interaction.Interaction;
-  const answer = yield* interaction.ask(
-    Prompt.String({
+  const answer = yield* Ask.Prompt({
+    prompt: EffectPrompt.String({
       message: "Public scope?",
       validate: (value) => Model.decodeScope(value).pipe(Effect.mapError((error) => error.message)),
     }),
-    { flag: "--public-scope", intro: explainScope },
-  );
+    param: Options.publicScopeFlag,
+    intro: explainScope,
+  });
   return yield* Model.decodeScope(answer);
 });

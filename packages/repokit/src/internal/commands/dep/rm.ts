@@ -78,7 +78,7 @@ export const rm = Command.make(
       });
       const dependency = yield* Choices.choosePackage({
         provided: options.dependency,
-        flag: "<dependency>",
+        param: Arguments.dependencyArgument,
         message: `Which Repo dependency of ${target}?`,
         choices: repo.removableDependencies({ target }),
         what: `Repo dependencies of ${target}`,

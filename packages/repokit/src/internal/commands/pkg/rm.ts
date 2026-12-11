@@ -61,7 +61,7 @@ export const rm = Command.make(
       const path = yield* Path.Path;
       const name = yield* Choices.choosePackage({
         provided: options.name,
-        flag: "<name>",
+        param: Options.nameArgument,
         message: "Which package?",
         choices: repo.removablePackages,
         what: "removable packages in packages/",

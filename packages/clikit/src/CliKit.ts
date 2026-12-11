@@ -27,12 +27,12 @@
  * @since 1.0.0
  */
 import { Context, Effect, Layer, Stdio } from "effect";
-import { Command, Param } from "effect/cli";
+import { Command } from "effect/cli";
 import * as BuiltIns from "./internal/built-ins.ts";
 import * as CommandToRun from "./internal/command-to-run.ts";
 import * as Formatter from "./internal/formatter.ts";
-import * as Interaction from "./Interaction.ts";
-import * as InteractionLayer from "./internal/interaction.ts";
+import * as Ask from "./Ask.ts";
+import * as AskLayer from "./internal/ask.ts";
 import * as RootSearch from "./internal/root.ts";
 import * as RunMode from "./internal/run-mode.ts";
 import * as Spacer from "./internal/spacing.ts";
@@ -117,42 +117,8 @@ export type RootMarker =
   | (string & {});
 
 /**
- * Marks a flag or argument as one its command may ask for through
- * `Interaction` when it wasn't given.
- *
- * **When to use**
- *
- * Mark every parameter a command always asks for when it is missing.
- *
- * **Details**
- *
- * When nobody can answer, every marked parameter still missing is a
- * placeholder in the command to run instead, so one refusal names them all.
- *
- * **Gotchas**
- *
- * Leave unmarked a parameter asked only sometimes, such as one an earlier
- * answer calls for. It is named only when it is the one asked.
- *
- * **Example** (A flag the command may ask for)
- *
- * ```ts
- * import { Flag } from "effect/cli"
- * import * as CliKit from "@camocado/clikit/CliKit"
- *
- * const template = Flag.String("template").pipe(Flag.optional, CliKit.prompted)
- * ```
- *
- * @category combinators
- * @since 1.0.0
- */
-export const prompted = <Kind extends Param.ParamKind, A>(
-  self: Param.Param<Kind, A>,
-): Param.Param<Kind, A> => Param.annotate(self, CommandToRun.Prompted, true);
-
-/**
  * Adds the run mode to the root command: the `--json` and `--no-input` flags,
- * and the root command itself as `Interaction.CommandTree`.
+ * and the root command itself as `Ask.CommandTree`.
  *
  * **When to use**
  *
@@ -185,7 +151,7 @@ export const withRunMode = <Name extends string, Input, ContextInput, E, R>(
   const root = self.pipe(Command.withGlobalFlags(RunMode.settings));
   return root.pipe(
     Command.provide(Spacer.closeOnFailure),
-    Command.provideSync(Interaction.CommandTree, root),
+    Command.provideSync(Ask.CommandTree, root),
   );
 };
 
@@ -198,9 +164,9 @@ const base = (options: { readonly invocation: string }) =>
         Layer.succeed(Invocation, options.invocation),
         BuiltIns.layer,
         Style.layer,
-        InteractionLayer.layer({
+        AskLayer.layer({
           noInput: RunMode.noInput(args),
-          commandToRun: (root, asked) =>
+          buildCommandToRun: (root, asked) =>
             CommandToRun.toRun({
               invocation: options.invocation,
               root,
@@ -239,7 +205,7 @@ const withRoot = (options: { readonly invocation: string; readonly rootMarker: R
  *
  * **Details**
  *
- * Provides `Interaction`, `Style` and `Invocation`. Effect's formatter starts
+ * Provides `Ask`, `Style` and `Invocation`. Effect's formatter starts
  * help examples with the invocation, and Effect's built-in flags are limited
  * to `--help`, `--version` and `--completions`. It reads the arguments from
  * `Stdio`, as `Command.run` does, to see `--no-input`.
@@ -269,7 +235,7 @@ export function layer(options: { readonly invocation: string }): ReturnType<type
  *
  * **Details**
  *
- * Provides `Interaction`, `Style` and `Invocation`. Effect's formatter starts
+ * Provides `Ask`, `Style` and `Invocation`. Effect's formatter starts
  * help examples with the invocation, and Effect's built-in flags are limited
  * to `--help`, `--version` and `--completions`. It reads the arguments from
  * `Stdio`, as `Command.run` does, to see `--no-input`.

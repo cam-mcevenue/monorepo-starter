@@ -7,6 +7,14 @@
  */
 
 /**
+ * Asking the person running the CLI for a value at one of Effect's prompts,
+ * or failing with the command to run instead when nobody can answer.
+ *
+ * @since 1.0.0
+ */
+export * as Ask from "./Ask.ts";
+
+/**
  * The run mode flags, the services every CliKit CLI has, and the layer that
  * provides them.
  *
@@ -20,14 +28,6 @@ export * as CliKit from "./CliKit.ts";
  * @since 1.0.0
  */
 export * as CliKitError from "./CliKitError.ts";
-
-/**
- * Asking the person running the CLI for a value, or failing with the command
- * to run instead when nobody can answer.
- *
- * @since 1.0.0
- */
-export * as Interaction from "./Interaction.ts";
 
 /**
  * Printing a command's Result, as JSON under `--json` and as text otherwise.
