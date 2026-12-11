@@ -14,6 +14,7 @@
  */
 import { Console, Effect, Schema } from "effect";
 import * as RunMode from "./internal/run-mode.ts";
+import * as Spacing from "./internal/spacing.ts";
 
 /**
  * Lines a command shows for its Result: its text for stdout in text mode, or
@@ -77,6 +78,7 @@ export const command =
     Effect.gen(function* () {
       const json = yield* RunMode.Json;
       const result = yield* handler;
+      yield* (yield* Spacing.Spacing).separate;
       if (json) {
         const encoded = yield* Schema.encodeUnknownEffect(options.result)(result).pipe(
           Effect.orDie,
