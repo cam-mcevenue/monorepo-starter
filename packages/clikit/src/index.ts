@@ -51,6 +51,13 @@ export * as DryRun from "./DryRun.ts";
 export * as Output from "./Output.ts";
 
 /**
+ * Running an Effect child process while keeping stdout for the CLI's Result.
+ *
+ * @since 1.0.0
+ */
+export * as Process from "./Process.ts";
+
+/**
  * How a CLI's questions stand apart from what's around them: blank lines
  * before each question, and a separator after the last answer.
  *

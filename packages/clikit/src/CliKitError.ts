@@ -3,8 +3,8 @@
  *
  * Each carries a type-id field that `isCliKitError` checks, a plain `message`
  * built from its fields, and that message as Effect's `userMessage`, so
- * `Command.run` prints it under its `ERROR` heading. Both exit 1, Effect's
- * default.
+ * `Command.run` prints it under its `ERROR` heading. They exit with Effect's
+ * default code of 1.
  *
  * An application's own errors are plain `Schema.TaggedError`s that set
  * `userMessage` the same way, with no CliKit base.
@@ -23,7 +23,15 @@ const TypeId = "~@camocado/clikit/CliKitError";
  * @category models
  * @since 1.0.0
  */
-export type CliKitError = MissingInput | EmptyChoices;
+export type CliKitError = MissingInput | EmptyChoices | ProcessFailed;
+
+/**
+ * The failures of running a tool that must exit successfully.
+ *
+ * @category errors
+ * @since 1.0.0
+ */
+export type ProcessFailed = ProcessNotStarted | ProcessExited;
 
 /**
  * Checks whether a value is one of CliKit's own errors.
@@ -135,6 +143,57 @@ export class EmptyChoices extends Schema.TaggedError<
     return `No ${this.what} found`;
   }
 
+  override get [CliError.userMessage]() {
+    return this.message;
+  }
+}
+
+/**
+ * The tool could not be started, or its output or exit code could not be read.
+ *
+ * @category errors
+ * @since 1.0.0
+ */
+export class ProcessNotStarted extends Schema.TaggedError<
+  ProcessNotStarted,
+  { readonly brand: unique symbol }
+>()("ProcessNotStarted", {
+  /** How the tool is named in the message, such as `vp install`. */
+  command: Schema.String,
+  /** The platform error. */
+  cause: Schema.Defect(),
+}) {
+  readonly [TypeId] = TypeId;
+
+  override get message() {
+    const reason = Predicate.isError(this.cause) ? this.cause.message : String(this.cause);
+    return `Failed to run ${this.command}: ${reason}`;
+  }
+  override get [CliError.userMessage]() {
+    return this.message;
+  }
+}
+
+/**
+ * The tool exited with a non-zero code.
+ *
+ * @category errors
+ * @since 1.0.0
+ */
+export class ProcessExited extends Schema.TaggedError<
+  ProcessExited,
+  { readonly brand: unique symbol }
+>()("ProcessExited", {
+  /** How the tool is named in the message, such as `vp install`. */
+  command: Schema.String,
+  /** The tool's exit code. */
+  exitCode: Schema.Int,
+}) {
+  readonly [TypeId] = TypeId;
+
+  override get message() {
+    return `${this.command} exited with ${this.exitCode}`;
+  }
   override get [CliError.userMessage]() {
     return this.message;
   }

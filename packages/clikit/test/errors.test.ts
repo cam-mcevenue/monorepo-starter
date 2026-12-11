@@ -20,16 +20,22 @@ const missingInput = new CliKitError.MissingInput({
   available: ["a", "b"],
 });
 const emptyChoices = new CliKitError.EmptyChoices({ what: "templates" });
+const processNotStarted = new CliKitError.ProcessNotStarted({
+  command: "vp install",
+  cause: new Error("ENOENT"),
+});
+const processExited = new CliKitError.ProcessExited({ command: "vp install", exitCode: 1 });
+const errors = [missingInput, emptyChoices, processNotStarted, processExited];
 
 describe("CliKit's own errors", () => {
-  it("are exactly MissingInput and EmptyChoices", () => {
-    const errors = Object.entries(CliKitError).flatMap(([name, value]) =>
+  it("has a sample of every error class", () => {
+    const errorClasses = Object.entries(CliKitError).flatMap(([name, value]) =>
       Predicate.isFunction(value) && value.prototype instanceof Error ? [name] : [],
     );
-    expect(errors.sort()).toEqual(["EmptyChoices", "MissingInput"]);
+    expect(errorClasses.sort()).toEqual(errors.map((error) => error._tag).sort());
   });
 
-  it.each([missingInput, emptyChoices])("$_tag is recognised by isCliKitError", (error) => {
+  it.each(errors)("$_tag is recognised by isCliKitError", (error) => {
     expect(CliKitError.isCliKitError(error)).toBe(true);
   });
 
@@ -37,11 +43,11 @@ describe("CliKit's own errors", () => {
     expect(CliKitError.isCliKitError(new Error("no"))).toBe(false);
   });
 
-  it.each([missingInput, emptyChoices])("$_tag exits 1", (error) => {
+  it.each(errors)("$_tag exits 1", (error) => {
     expect(Runtime.getErrorExitCode(error)).toBe(1);
   });
 
-  it.each([missingInput, emptyChoices])("$_tag gives its message to Effect to print", (error) => {
+  it.each(errors)("$_tag gives its message to Effect to print", (error) => {
     expect(CliError.getUserMessage(error)).toBe(error.message);
   });
 

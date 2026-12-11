@@ -54,11 +54,6 @@ const samples: Record<string, Error> = {
     path: "/repo/x",
     cause: new Error("denied"),
   }),
-  ProcessNotStarted: new RepoError.ProcessNotStarted({
-    command: "vp install",
-    cause: new Error("ENOENT"),
-  }),
-  ProcessExited: new RepoError.ProcessExited({ command: "vp install", exitCode: 1 }),
   UnexpectedOutput: new RepoError.UnexpectedOutput({ command: "pnpm ls", output: "?" }),
   OutOfSync: new RepoError.OutOfSync({
     findings: [

@@ -2,6 +2,7 @@ import { NodeServices } from "@effect/platform-node";
 import { describe, expect, layer } from "@effect/vitest";
 import { Effect, FileSystem, Layer, Path, Ref } from "effect";
 import * as CliKit from "@camocado/clikit/CliKit";
+import { ProcessExited } from "@camocado/clikit/CliKitError";
 import * as RepoError from "@camocado/repokit/RepoError";
 import type { JsonObject } from "@camocado/repokit/Manifest";
 import * as Model from "@camocado/repokit/Model";
@@ -75,7 +76,7 @@ const fakeToolchain = (options: {
         ]).pipe(
           Effect.andThen(
             options.formatFails === true
-              ? Effect.fail(new RepoError.ProcessExited({ command: "vp fmt", exitCode: 1 }))
+              ? Effect.fail(new ProcessExited({ command: "vp fmt", exitCode: 1 }))
               : Effect.void,
           ),
         ),

@@ -10,6 +10,7 @@
  */
 import { Context, Duration, Effect, FileSystem, Layer, Path, PathFilter, Schema } from "effect";
 import * as CliKit from "@camocado/clikit/CliKit";
+import type * as CliKitError from "@camocado/clikit/CliKitError";
 import { decodeText } from "./Manifest.ts";
 import * as Rename from "./internal/rename.ts";
 import { BUILD_CONFIG } from "./internal/build-config.ts";
@@ -34,7 +35,7 @@ import * as SettingsBlock from "./internal/settings-block.ts";
 export type LoadError =
   | RepoError.FileSystemFailed
   | RepoError.InvalidManifest
-  | RepoError.ProcessNotStarted
+  | CliKitError.ProcessFailed
   | RepoError.UnexpectedOutput;
 
 /**
@@ -117,10 +118,7 @@ export interface Service {
   readonly checkExamples: (options: {
     /** The Repo's tsc-compatible compiler, such as `["effect-tsgo", "tsrs"]`. */
     readonly compiler: Toolchain.Compiler;
-  }) => Effect.Effect<
-    ExamplesChecked,
-    LoadError | RepoError.FileSystemFailed | RepoError.ProcessNotStarted | RepoError.CompilerFailed
-  >;
+  }) => Effect.Effect<ExamplesChecked, LoadError | RepoError.CompilerFailed>;
   /**
    * Carry out a plan's steps in order, then run the tools `Plan.toolRuns`
    * names for it, in its order.
@@ -135,7 +133,7 @@ export interface Service {
       /** Whether a plan that `relinks` may install; `false` under `--no-install`. */
       readonly install: boolean;
     },
-  ) => Effect.Effect<Committed, RepoError.FileSystemFailed | RepoError.ProcessFailed>;
+  ) => Effect.Effect<Committed, RepoError.FileSystemFailed | CliKitError.ProcessFailed>;
 }
 
 /**
@@ -559,7 +557,7 @@ export const make = Effect.fnUntraced(function* (given: string) {
       Effect.ensuring(forget),
     );
     const tools = Plan.toolRuns(plan, options);
-    const runTool: Record<Plan.Tool, Effect.Effect<void, RepoError.ProcessFailed>> = {
+    const runTool: Record<Plan.Tool, Effect.Effect<void, CliKitError.ProcessFailed>> = {
       "vp install": toolchain.install(root),
       "vp fmt": toolchain.format(root, written),
     };

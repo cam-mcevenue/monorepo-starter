@@ -375,61 +375,6 @@ export class FileSystemFailed extends Schema.TaggedError<
 }
 
 /**
- * A process repokit runs that couldn't run, or exited non-zero.
- *
- * @category errors
- * @since 1.0.0
- */
-export type ProcessFailed = ProcessNotStarted | ProcessExited;
-
-/**
- * A process repokit runs could not be started, or its output could not be
- * read.
- *
- * @category errors
- * @since 1.0.0
- */
-export class ProcessNotStarted extends Schema.TaggedError<
-  ProcessNotStarted,
-  { readonly brand: unique symbol }
->()("ProcessNotStarted", {
-  /** The command as its label names it, such as `vp fmt`. */
-  command: Schema.String,
-  /** The platform's error. */
-  cause: Schema.Defect(),
-}) {
-  override get message() {
-    return `Failed to run ${this.command}: ${messageOf(this.cause)}`;
-  }
-  override get [CliError.userMessage]() {
-    return this.message;
-  }
-}
-
-/**
- * A process repokit runs exited with a non-zero code.
- *
- * @category errors
- * @since 1.0.0
- */
-export class ProcessExited extends Schema.TaggedError<
-  ProcessExited,
-  { readonly brand: unique symbol }
->()("ProcessExited", {
-  /** The command as its label names it, such as `vp fmt`. */
-  command: Schema.String,
-  /** The code it exited with. */
-  exitCode: Schema.Int,
-}) {
-  override get message() {
-    return `${this.command} exited with ${this.exitCode}`;
-  }
-  override get [CliError.userMessage]() {
-    return this.message;
-  }
-}
-
-/**
  * A process repokit runs printed output it can't read, such as `pnpm ls`
  * printing something other than its JSON.
  *

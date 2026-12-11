@@ -20,6 +20,7 @@ import { CliError, Command, TerminalCapabilities } from "effect/cli";
 import { TestConsole } from "effect/testing";
 import { rk } from "@camocado/repokit";
 import * as CliKit from "@camocado/clikit/CliKit";
+import { ProcessExited } from "@camocado/clikit/CliKitError";
 import type * as Model from "@camocado/repokit/Model";
 import * as Plan from "@camocado/repokit/Plan";
 import * as RepoError from "@camocado/repokit/RepoError";
@@ -726,8 +727,7 @@ describe("pkg make-public", () => {
         publicScope: "@acme",
         overrides: {
           planMakePublic: () => Effect.succeed(madePublic),
-          commit: () =>
-            Effect.fail(new RepoError.ProcessExited({ command: "vp fmt", exitCode: 1 })),
+          commit: () => Effect.fail(new ProcessExited({ command: "vp fmt", exitCode: 1 })),
         },
       });
       expect(yield* run(repo, ["pkg", "make-public", "@repo/foo"])).toBe(1);
