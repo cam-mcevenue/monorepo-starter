@@ -184,7 +184,7 @@ export const withRunMode = <Name extends string, Input, ContextInput, E, R>(
 ) => {
   const root = self.pipe(Command.withGlobalFlags(RunMode.settings));
   return root.pipe(
-    Command.provide(Spacer.separateOnFailure),
+    Command.provide(Spacer.closeOnFailure),
     Command.provideSync(Interaction.CommandTree, root),
   );
 };

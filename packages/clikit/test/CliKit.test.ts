@@ -773,7 +773,7 @@ describe("a choice", () => {
 
 describe("questions", () => {
   it.effect(
-    "each stand after a blank line, before an explainer, and --- follows the last answer",
+    "stand after a blank line, with none between them, and --- follows the last answer",
     () =>
       Effect.gen(function* () {
         const { code, screen } = yield* onScreen(["survey"], [...type("ada"), ...type("red")]);
@@ -781,7 +781,6 @@ describe("questions", () => {
         expect(screen).toEqual([
           "stderr ",
           "prompt",
-          "stderr ",
           "stderr The colour goes on the badge.",
           "prompt",
           "stderr ---",
@@ -825,26 +824,49 @@ describe("questions", () => {
     }),
   );
 
-  it.effect("spaced as the CLI sets them, with as many blank lines and its own separator", () =>
+  it.effect("are spaced as the CLI sets: above, between, below, and around its separator", () =>
     Effect.gen(function* () {
-      const { code, screen } = yield* onScreen(["survey", "--name", "ada"], type("red"), {
-        spacing: { questionSpacing: 2, resultSeparator: Option.some("===") },
+      const { code, screen } = yield* onScreen(["survey"], [...type("ada"), ...type("red")], {
+        spacing: {
+          questionTopPadding: 2,
+          questionGap: 1,
+          questionBottomPadding: 1,
+          resultSeparator: Option.some("==="),
+          resultSeparatorBottomPadding: 1,
+        },
       });
       expect(code).toBe(0);
       expect(screen).toEqual([
         "stderr ",
         "stderr ",
+        "prompt",
+        "stderr ",
         "stderr The colour goes on the badge.",
         "prompt",
+        "stderr ",
         "stderr ===",
+        "stderr ",
         "stdout ada red",
       ]);
     }),
   );
 
+  it.effect("without a separator, leave out the padding below it", () =>
+    Effect.gen(function* () {
+      const { screen } = yield* onScreen(["survey", "--name", "ada"], type("red"), {
+        spacing: {
+          questionBottomPadding: 1,
+          resultSeparator: Option.none(),
+          resultSeparatorBottomPadding: 2,
+        },
+      });
+      expect(screen.slice(-3)).toEqual(["prompt", "stderr ", "stdout ada red"]);
+    }),
+  );
+
   it.effect("with spacing and the separator turned off, print around nothing", () =>
     Effect.gen(function* () {
-      const spacing = { questionSpacing: 0, resultSeparator: Option.none() };
+      const spacing = { questionTopPadding: 0, resultSeparator: Option.none() };
       const answered = yield* onScreen(["survey"], [...type("ada"), ...type("red")], { spacing });
       expect(answered.screen).toEqual([
         "prompt",

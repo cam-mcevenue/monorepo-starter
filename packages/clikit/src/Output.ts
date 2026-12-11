@@ -79,7 +79,7 @@ export const command =
       const json = yield* RunMode.Json;
       const result = yield* handler;
       const spacer = yield* Spacer.Spacer;
-      yield* spacer.separate;
+      yield* spacer.close;
       if (json) {
         const encoded = yield* Schema.encodeUnknownEffect(options.result)(result).pipe(
           Effect.orDie,
