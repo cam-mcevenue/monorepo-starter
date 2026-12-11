@@ -12,7 +12,7 @@ export const targetArgument = Argument.String("target").pipe(
     "The package whose dependencies change, by its package.json name (prompts when omitted)",
   ),
   Argument.optional,
-  Ask.suggestWhenMissing,
+  Ask.ifMissing,
 );
 
 /** @internal */
@@ -21,7 +21,7 @@ export const dependencyArgument = Argument.String("dependency").pipe(
     "The package it depends on, by its package.json name (prompts when omitted)",
   ),
   Argument.optional,
-  Ask.suggestWhenMissing,
+  Ask.ifMissing,
 );
 
 /** @internal */

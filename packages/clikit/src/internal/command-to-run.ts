@@ -7,15 +7,22 @@ import { Command, CommandSpec, type Param } from "effect/cli";
 import * as Arguments from "./arguments.ts";
 
 /**
- * Marks a flag or argument as a suggested parameter: one the command to run
- * names as a placeholder whenever it is missing. Set by
- * `Ask.suggestWhenMissing`, read from `CommandSpec`.
+ * When a command asks for a flag or argument: `ifMissing`, whenever it wasn't
+ * given, or `conditionally`, only when the handler decides to.
  *
  * @internal
  */
-export const SuggestWhenMissing = Context.Service<never, true>(
-  "@camocado/clikit/Ask/SuggestWhenMissing",
-);
+export type AskWhen = "ifMissing" | "conditionally";
+
+/**
+ * Marks a flag or argument with when its command asks for it. Set by
+ * `Ask.ifMissing` and `Ask.conditionally`, read from `CommandSpec`: the
+ * command to run names an `ifMissing` one as a placeholder whenever it is
+ * missing, and a `conditionally` one only when it is the one asked.
+ *
+ * @internal
+ */
+export const AskWhen = Context.Service<never, AskWhen>("@camocado/clikit/Ask/AskWhen");
 
 /**
  * The invocation in place of the root command's name, the rest of the command
@@ -107,7 +114,7 @@ export const onlyName = (param: Param.Any): Effect.Effect<Named> => {
 };
 
 const isSuggested = (param: { readonly annotations: Context.Context<never> }) =>
-  Option.isSome(Context.getOption(param.annotations, SuggestWhenMissing));
+  Option.contains(Context.getOption(param.annotations, AskWhen), "ifMissing");
 
 /**
  * `--flag <metavar>`, or `--flag` for a boolean. A repeatable flag ends in

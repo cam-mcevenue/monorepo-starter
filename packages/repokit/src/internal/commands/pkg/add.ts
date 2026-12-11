@@ -29,7 +29,7 @@ const text = (result: AddResult) =>
 const templateFlag = Flag.String("template").pipe(
   Flag.withDescription("Template name (prompts when omitted)"),
   Flag.optional,
-  Ask.suggestWhenMissing,
+  Ask.ifMissing,
 );
 
 /** @internal */

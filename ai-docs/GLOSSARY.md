@@ -69,7 +69,7 @@ How one run behaves whatever its command: whether it prints JSON (`--json`) and 
 _Avoid_: global flags, output mode
 
 **Suggested parameter**:
-A flag or argument the command to run instead names as a placeholder whenever it is missing, because the command always asks for it when it was not given.
+A flag or argument the command to run instead names as a placeholder whenever it is missing, because the command asks for it whenever it was not given.
 _Avoid_: askable parameter, prompted parameter, interactive flag, optional flag
 
 **Question block**:

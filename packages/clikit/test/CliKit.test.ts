@@ -125,18 +125,18 @@ const deep = Command.make("deep").pipe(
   Command.withSubcommands([failing("down", new Plain({ message: "deep down" }))]),
 );
 
-const deployTarget = Argument.String("target").pipe(Argument.optional, Ask.suggestWhenMissing);
+const deployTarget = Argument.String("target").pipe(Argument.optional, Ask.ifMissing);
 const deployTag = Flag.String("tag").pipe(
   Flag.withMetavar("image-tag"),
   Flag.withAlias("t"),
   Flag.optional,
-  Ask.suggestWhenMissing,
+  Ask.ifMissing,
 );
-const deployRegion = Flag.String("region").pipe(Flag.optional);
+const deployRegion = Flag.String("region").pipe(Flag.optional, Ask.conditionally);
 
 /**
- * Two suggested parameters, a positional `<target>` and `--tag` with a
- * metavar, and `--region`, asked only for production, so not marked.
+ * Two parameters asked if missing, a positional `<target>` and `--tag` with a
+ * metavar, and `--region`, asked conditionally: only for production.
  */
 const deploy = Command.make(
   "deploy",
@@ -171,10 +171,7 @@ const deploy = Command.make(
     ),
 );
 
-const wipeAutoConfirm = Flag.Boolean("auto-confirm").pipe(
-  Flag.withDefault(false),
-  Ask.suggestWhenMissing,
-);
+const wipeAutoConfirm = Flag.Boolean("auto-confirm").pipe(Flag.withDefault(false), Ask.ifMissing);
 
 /** Any Effect prompt, asked through `Ask.Prompt`: a confirmation `--auto-confirm` answers. */
 const wipe = Command.make("wipe", { autoConfirm: wipeAutoConfirm }, (options) =>
@@ -194,7 +191,7 @@ const wipe = Command.make("wipe", { autoConfirm: wipeAutoConfirm }, (options) =>
   ),
 );
 
-const pickSize = Flag.String("size").pipe(Flag.optional, Ask.suggestWhenMissing);
+const pickSize = Flag.String("size").pipe(Flag.optional, Ask.ifMissing);
 
 /** A choice built at run time: `--size` from `sizes`, which `--none` empties. */
 const pick = Command.make(
@@ -229,8 +226,8 @@ const pick = Command.make(
     ),
 );
 
-const surveyName = Flag.String("name").pipe(Flag.optional, Ask.suggestWhenMissing);
-const surveyColour = Flag.String("colour").pipe(Flag.optional, Ask.suggestWhenMissing);
+const surveyName = Flag.String("name").pipe(Flag.optional, Ask.ifMissing);
+const surveyColour = Flag.String("colour").pipe(Flag.optional, Ask.ifMissing);
 
 /**
  * Two questions, the second with an explainer, then the Result, or a failure
@@ -268,7 +265,7 @@ const survey = Command.make(
     ),
 );
 
-const manySizes = Flag.String("size").pipe(Flag.atLeast(0), Ask.suggestWhenMissing);
+const manySizes = Flag.String("size").pipe(Flag.atLeast(0), Ask.ifMissing);
 
 /**
  * Several values picked from a list built at run time: `--size`, repeated,
@@ -298,10 +295,7 @@ const many = Command.make(
     ),
 );
 
-const autoConfirm = Flag.Boolean("auto-confirm").pipe(
-  Flag.withDefault(false),
-  Ask.suggestWhenMissing,
-);
+const autoConfirm = Flag.Boolean("auto-confirm").pipe(Flag.withDefault(false), Ask.ifMissing);
 
 /** A confirmation through `Ask.Confirm`, which `--auto-confirm` skips. */
 const erase = Command.make("erase", { autoConfirm }, (options) =>
@@ -340,7 +334,7 @@ const typed = Command.make("typed", { autoConfirm }, (options) =>
   ),
 );
 
-const watchFlag = Flag.Boolean("watch").pipe(Flag.optional, Ask.suggestWhenMissing);
+const watchFlag = Flag.Boolean("watch").pipe(Flag.optional, Ask.ifMissing);
 
 /** A setting through `Ask.Toggle`, given as `--watch` or `--no-watch`; `--on` starts it on. */
 const watch = Command.make(
@@ -361,7 +355,7 @@ const watch = Command.make(
     ),
 );
 
-const pairSizes = Flag.String("size").pipe(Flag.atLeast(0), Ask.suggestWhenMissing);
+const pairSizes = Flag.String("size").pipe(Flag.atLeast(0), Ask.ifMissing);
 
 /** Exactly two sizes, given as `--size` twice or picked. */
 const pair = Command.make("pair", { sizes: pairSizes }, (options) =>
@@ -382,8 +376,8 @@ const pair = Command.make("pair", { sizes: pairSizes }, (options) =>
   ),
 );
 
-const labelFiles = Argument.String("file").pipe(Argument.variadic(), Ask.suggestWhenMissing);
-const labelTags = Flag.String("tag").pipe(Flag.atLeast(0), Ask.suggestWhenMissing);
+const labelFiles = Argument.String("file").pipe(Argument.variadic(), Ask.ifMissing);
+const labelTags = Flag.String("tag").pipe(Flag.atLeast(0), Ask.ifMissing);
 
 /**
  * Several values from a variadic argument and a repeatable flag in one
@@ -419,10 +413,11 @@ const label = Command.make("label", { files: labelFiles, tags: labelTags }, (opt
   ),
 );
 
-const stray = Flag.String("stray").pipe(Flag.optional);
+const stray = Flag.String("stray").pipe(Flag.optional, Ask.conditionally);
 const thisOrThat = Flag.String("this").pipe(
   Flag.orElse(() => Flag.String("that")),
   Flag.optional,
+  Ask.conditionally,
 );
 
 /**
@@ -712,7 +707,7 @@ const onScreen = Effect.fnUntraced(function* (
  */
 const asks = Command.make("asks", {}, () =>
   Ask.String({
-    param: Argument.String("name").pipe(Argument.optional),
+    param: Argument.String("name").pipe(Argument.optional, Ask.ifMissing),
     provided: Option.none(),
     message: "Name?",
   }),
@@ -735,7 +730,8 @@ export const runModeTypes: [
 ] = [true, false];
 
 /**
- * Type-level: each question takes only a parameter whose value is what it
+ * Type-level: each question takes only a parameter marked with when it is
+ * asked (`Ask.ifMissing` or `Ask.conditionally`), whose value is what it
  * answers with: `Ask.String`, `Ask.Select` an `Option<string>`,
  * `Ask.MultiSelect` a `ReadonlyArray<string>`, `Ask.Toggle` an
  * `Option<boolean>`, the confirmations a `boolean`, and `Ask.Prompt` any. A
@@ -743,6 +739,8 @@ export const runModeTypes: [
  * its line fails `vpr check`. Never run.
  */
 type Takes<Slot, P> = [P] extends [Slot] ? true : false;
+/** `P`, marked with when it is asked. */
+type Marked<P> = P & Ask.Asked;
 type StringParam = Ask.StringOptions["param"];
 type SelectParam = Ask.SelectOptions["param"];
 type MultiSelectParam = Ask.MultiSelectOptions["param"];
@@ -762,20 +760,32 @@ export const takes: [
   confirmToggleBoolean: Takes<ConfirmToggleParam, typeof autoConfirm>,
   confirmTypedBoolean: Takes<ConfirmTypedParam, typeof autoConfirm>,
   promptBoolean: Takes<PromptParam, typeof autoConfirm>,
-  promptNumber: Takes<PromptParam, Flag.Flag<number>>,
-] = [true, true, true, true, true, true, true, true, true, true];
-/** And no other. */
+  promptNumber: Takes<PromptParam, Marked<Flag.Flag<number>>>,
+  stringConditionally: Takes<StringParam, typeof deployRegion>,
+] = [true, true, true, true, true, true, true, true, true, true, true];
+/** And no other: none of another type, marked or not. */
 export const refuses: [
-  stringRequiredText: Takes<StringParam, Flag.Flag<string>>,
-  stringOptionalNumber: Takes<StringParam, Flag.Flag<Option.Option<number>>>,
+  stringRequiredText: Takes<StringParam, Marked<Flag.Flag<string>>>,
+  stringOptionalNumber: Takes<StringParam, Marked<Flag.Flag<Option.Option<number>>>>,
   selectRepeated: Takes<SelectParam, typeof manySizes>,
   multiSelectOptionalText: Takes<MultiSelectParam, typeof pickSize>,
-  multiSelectNumbers: Takes<MultiSelectParam, Flag.Flag<ReadonlyArray<number>>>,
+  multiSelectNumbers: Takes<MultiSelectParam, Marked<Flag.Flag<ReadonlyArray<number>>>>,
   toggleBoolean: Takes<ToggleParam, typeof autoConfirm>,
   confirmOptionalText: Takes<ConfirmParam, typeof pickSize>,
   confirmToggleOptionalBoolean: Takes<ConfirmToggleParam, typeof watchFlag>,
   confirmTypedOptionalText: Takes<ConfirmTypedParam, typeof pickSize>,
 ] = [false, false, false, false, false, false, false, false, false];
+/** And none unmarked, even of the right type. */
+export const refusesUnmarked: [
+  string: Takes<StringParam, Flag.Flag<Option.Option<string>>>,
+  select: Takes<SelectParam, Argument.Argument<Option.Option<string>>>,
+  multiSelect: Takes<MultiSelectParam, Flag.Flag<ReadonlyArray<string>>>,
+  toggle: Takes<ToggleParam, Flag.Flag<Option.Option<boolean>>>,
+  confirm: Takes<ConfirmParam, Flag.Flag<boolean>>,
+  confirmToggle: Takes<ConfirmToggleParam, Flag.Flag<boolean>>,
+  confirmTyped: Takes<ConfirmTypedParam, Flag.Flag<boolean>>,
+  prompt: Takes<PromptParam, Flag.Flag<number>>,
+] = [false, false, false, false, false, false, false, false];
 
 describe("a result", () => {
   it.effect("prints as text on stdout, exiting 0", () =>

@@ -7,7 +7,7 @@ export const nameArgument = Argument.String("name").pipe(
     "The package's package.json name, scope included, e.g. @repo/widget (prompts when omitted)",
   ),
   Argument.optional,
-  Ask.suggestWhenMissing,
+  Ask.ifMissing,
 );
 
 /**
@@ -19,7 +19,7 @@ export const yesFlag = Flag.Boolean("yes").pipe(
   Flag.withDescription("Skip the confirmation prompt"),
   Flag.withAlias("y"),
   Flag.withDefault(false),
-  Ask.suggestWhenMissing,
+  Ask.ifMissing,
 );
 
 /**
@@ -56,7 +56,7 @@ export const installFlag = Flag.Boolean("install").pipe(
 );
 
 /**
- * Asked for only when a package goes public in a repo with no scope, so not prompted.
+ * Asked for conditionally: only when a package goes public in a repo with no scope.
  *
  * @internal
  */
@@ -66,6 +66,7 @@ export const publicScopeFlag = Flag.String("public-scope").pipe(
     "Scope public packages publish under, recorded in the repo's settings when it has none yet",
   ),
   Flag.optional,
+  Ask.conditionally,
 );
 
 /**
