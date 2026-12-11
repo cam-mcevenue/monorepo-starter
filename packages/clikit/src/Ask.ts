@@ -134,17 +134,17 @@ export class Ask extends Context.Service<Ask, Service>()("@camocado/clikit/Ask")
  * Use for a prompt the other questions don't cover, or for a value the
  * command has already looked for itself.
  *
- * **Example** (Asking at a toggle)
+ * **Example** (Asking for a number)
  *
  * ```ts
  * import { Flag, Prompt } from "effect/cli"
  * import * as Ask from "@camocado/clikit/Ask"
  *
- * const watch = Flag.Boolean("watch").pipe(Flag.withDefault(false), Ask.canAsk)
+ * const port = Flag.Int("port").pipe(Flag.optional, Ask.canAsk)
  *
- * const watching = Ask.Prompt({
- *   prompt: Prompt.Toggle({ message: "Watch for changes?" }),
- *   param: watch
+ * const chosen = Ask.Prompt({
+ *   prompt: Prompt.Int({ message: "Port?" }),
+ *   param: port
  * })
  * ```
  *
@@ -456,7 +456,7 @@ export const MultiSelect = Effect.fn("Ask.MultiSelect")(function* <E = never, R 
 
 /**
  * The options of `Ask.Confirm`: Effect's `Prompt.Confirm` options, answered
- * by a boolean flag such as `--yes`.
+ * by a boolean flag such as `--auto-confirm`.
  *
  * @category models
  * @since 1.0.0
@@ -472,10 +472,12 @@ export interface ConfirmOptions<R = never>
  *
  * **When to use**
  *
- * The quickest confirmation, for a change that is easy to undo. For one that
- * isn't, `Ask.Toggle` needs two deliberate keys.
+ * The convenient confirmation, for a change that is easy to undo. For one
+ * that isn't, `Ask.ConfirmToggle` takes two deliberate keys and
+ * `Ask.ConfirmTyped` a typed `yes`.
  *
- * Use to confirm before acting, with a flag such as `--yes` to skip it.
+ * Use to confirm before acting, with a flag such as `--auto-confirm` to skip
+ * it.
  * Give `provided` as `true` for anything else that skips it too, such as a
  * dry run.
  *
@@ -489,11 +491,11 @@ export interface ConfirmOptions<R = never>
  * import { Flag } from "effect/cli"
  * import * as Ask from "@camocado/clikit/Ask"
  *
- * const yes = Flag.Boolean("yes").pipe(Flag.withDefault(false), Ask.canAsk)
+ * const autoConfirm = Flag.Boolean("auto-confirm").pipe(Flag.withDefault(false), Ask.canAsk)
  *
  * declare const given: boolean
  *
- * const confirmed = Ask.Confirm({ param: yes, provided: given, message: "Remove it?" })
+ * const confirmed = Ask.Confirm({ param: autoConfirm, provided: given, message: "Remove it?" })
  * ```
  *
  * @category questions
@@ -510,26 +512,26 @@ export const Confirm = Effect.fn("Ask.Confirm")(function* <R = never>(options: C
 });
 
 /**
- * The options of `Ask.Toggle`: Effect's `Prompt.Toggle` options, answered by a
- * boolean flag such as `--yes`.
+ * The options of `Ask.ConfirmToggle`: Effect's `Prompt.Toggle` options,
+ * answered by a boolean flag such as `--auto-confirm`.
  *
  * @category models
  * @since 1.0.0
  */
-export interface ToggleOptions<R = never>
+export interface ConfirmToggleOptions<R = never>
   extends Answering<boolean, R>, Omit<EffectPrompt.ToggleOptions, "initial"> {}
 
 /**
  * Returns `true` when the flag was given, and otherwise asks at Effect's
- * `Prompt.Toggle`: a switch that starts at no, moved with the arrow keys or
- * tab, and submitted with Enter. It takes no `initial`, so Enter
- * alone answers no, and confirming takes two deliberate keys.
+ * `Prompt.Toggle`, labelled `yes` and `no` unless `active` and `inactive` say
+ * otherwise: a switch that starts at no, moved with the arrow keys or tab,
+ * and submitted with Enter. It takes no `initial`, so Enter alone answers no,
+ * and confirming takes two deliberate keys.
  *
  * **When to use**
  *
- * Use to confirm a change that is hard to undo, such as deleting something,
- * where a single stray key mustn't confirm it. `--yes` skips it, as for
- * `Ask.Confirm`.
+ * Use to confirm a change that is hard to undo, where a single stray key
+ * mustn't confirm it. For the strictest, use `Ask.ConfirmTyped`.
  *
  * **Details**
  *
@@ -541,28 +543,147 @@ export interface ToggleOptions<R = never>
  * import { Flag } from "effect/cli"
  * import * as Ask from "@camocado/clikit/Ask"
  *
- * const yes = Flag.Boolean("yes").pipe(Flag.withDefault(false), Ask.canAsk)
+ * const autoConfirm = Flag.Boolean("auto-confirm").pipe(Flag.withDefault(false), Ask.canAsk)
  *
  * declare const given: boolean
  *
- * const deleting = Ask.Toggle({
- *   param: yes,
+ * const deleting = Ask.ConfirmToggle({ param: autoConfirm, provided: given, message: "Delete it?" })
+ * ```
+ *
+ * @category questions
+ * @since 1.0.0
+ */
+export const ConfirmToggle = Effect.fn("Ask.ConfirmToggle")(function* <R = never>(
+  options: ConfirmToggleOptions<R>,
+) {
+  if (options.provided) {
+    return true;
+  }
+  return yield* Prompt({
+    prompt: EffectPrompt.Toggle({
+      active: "yes",
+      inactive: "no",
+      ...effectOptions(options),
+      initial: false,
+    }),
+    ...answeredBy(options),
+  });
+});
+
+/**
+ * The options of `Ask.ConfirmTyped`: Effect's `Prompt.String` options but
+ * `default` and `validate`, answered by a boolean flag such as
+ * `--auto-confirm`.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface ConfirmTypedOptions<R = never>
+  extends Answering<boolean, R>, Omit<EffectPrompt.TextOptions, "default" | "validate"> {}
+
+/** A typed answer, `yes` or `no`, or the sentence asking for one. */
+const yesOrNo = (value: string) =>
+  value === "yes" || value === "no" ? Effect.succeed(value) : Effect.fail("Type yes or no");
+
+/**
+ * Returns `true` when the flag was given, and otherwise asks at Effect's
+ * `Prompt.String` for `yes` or `no`, typed in full and submitted with Enter.
+ * Anything else, Enter alone included, shows `Type yes or no` and asks again.
+ *
+ * **When to use**
+ *
+ * The strictest confirmation, for a change that can't be undone, such as
+ * deleting data. Say in `message` what to type, such as `Type yes to delete
+ * the widget`.
+ *
+ * **Details**
+ *
+ * When nobody can answer, it fails with `MissingInput` naming the flag.
+ *
+ * **Example** (Confirming a deletion that can't be undone)
+ *
+ * ```ts
+ * import { Flag } from "effect/cli"
+ * import * as Ask from "@camocado/clikit/Ask"
+ *
+ * const autoConfirm = Flag.Boolean("auto-confirm").pipe(Flag.withDefault(false), Ask.canAsk)
+ *
+ * declare const given: boolean
+ *
+ * const deleting = Ask.ConfirmTyped({
+ *   param: autoConfirm,
  *   provided: given,
- *   message: "Delete it?",
- *   active: "yes",
- *   inactive: "no"
+ *   message: "Type yes to delete the widget and its data"
  * })
  * ```
  *
  * @category questions
  * @since 1.0.0
  */
-export const Toggle = Effect.fn("Ask.Toggle")(function* <R = never>(options: ToggleOptions<R>) {
+export const ConfirmTyped = Effect.fn("Ask.ConfirmTyped")(function* <R = never>(
+  options: ConfirmTypedOptions<R>,
+) {
   if (options.provided) {
     return true;
   }
   return yield* Prompt({
-    prompt: EffectPrompt.Toggle({ ...effectOptions(options), initial: false }),
+    prompt: EffectPrompt.String({ ...effectOptions(options), validate: yesOrNo }).pipe(
+      EffectPrompt.map((answer) => answer === "yes"),
+    ),
+    ...answeredBy(options),
+  });
+});
+
+/**
+ * The options of `Ask.Toggle`: Effect's `Prompt.Toggle` options, answered by
+ * an optional boolean flag.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface ToggleOptions<R = never>
+  extends Answering<Option.Option<boolean>, R>, EffectPrompt.ToggleOptions {}
+
+/**
+ * Returns a boolean flag's value when it was given, and otherwise asks at
+ * Effect's `Prompt.Toggle`: an on-or-off switch, starting at `initial`, moved
+ * with the arrow keys or tab, and submitted with Enter.
+ *
+ * **When to use**
+ *
+ * Use for a setting that is on or off, such as whether to watch for changes.
+ * To confirm before acting, use `Ask.Confirm`, `Ask.ConfirmToggle` or
+ * `Ask.ConfirmTyped`.
+ *
+ * **Details**
+ *
+ * Its flag is optional (`Flag.optional`), so a value given either way, such
+ * as `--watch` or `--no-watch`, is told apart from none given, which asks.
+ * When nobody can answer, it fails with `MissingInput` naming the flag.
+ *
+ * **Example** (Asking whether to watch)
+ *
+ * ```ts
+ * import { Option } from "effect"
+ * import { Flag } from "effect/cli"
+ * import * as Ask from "@camocado/clikit/Ask"
+ *
+ * const watch = Flag.Boolean("watch").pipe(Flag.optional, Ask.canAsk)
+ *
+ * declare const given: Option.Option<boolean>
+ *
+ * const watching = Ask.Toggle({ param: watch, provided: given, message: "Watch for changes?" })
+ * ```
+ *
+ * @category questions
+ * @since 1.0.0
+ */
+export const Toggle = Effect.fn("Ask.Toggle")(function* <R = never>(options: ToggleOptions<R>) {
+  if (Option.isSome(options.provided)) {
+    return options.provided.value;
+  }
+  return yield* Prompt({
+    prompt: EffectPrompt.Toggle(effectOptions(options)),
     ...answeredBy(options),
   });
 });

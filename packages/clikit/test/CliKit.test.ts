@@ -171,16 +171,16 @@ const deploy = Command.make(
     ),
 );
 
-const wipeYes = Flag.Boolean("yes").pipe(Flag.withDefault(false), Ask.canAsk);
+const wipeAutoConfirm = Flag.Boolean("auto-confirm").pipe(Flag.withDefault(false), Ask.canAsk);
 
-/** Any Effect prompt, asked through `Ask.Prompt`: a confirmation `--yes` answers. */
-const wipe = Command.make("wipe", { yes: wipeYes }, (options) =>
+/** Any Effect prompt, asked through `Ask.Prompt`: a confirmation `--auto-confirm` answers. */
+const wipe = Command.make("wipe", { autoConfirm: wipeAutoConfirm }, (options) =>
   Effect.gen(function* () {
     const wiped =
-      options.yes ||
+      options.autoConfirm ||
       (yield* Ask.Prompt({
         prompt: Prompt.Confirm({ message: "Wipe?", initial: false }),
-        param: wipeYes,
+        param: wipeAutoConfirm,
       }));
     return { wiped };
   }).pipe(
@@ -295,11 +295,11 @@ const many = Command.make(
     ),
 );
 
-const eraseYes = Flag.Boolean("yes").pipe(Flag.withDefault(false), Ask.canAsk);
+const autoConfirm = Flag.Boolean("auto-confirm").pipe(Flag.withDefault(false), Ask.canAsk);
 
-/** A confirmation through `Ask.Confirm`, which `--yes` skips. */
-const erase = Command.make("erase", { yes: eraseYes }, (options) =>
-  Ask.Confirm({ param: eraseYes, provided: options.yes, message: "Erase?" }).pipe(
+/** A confirmation through `Ask.Confirm`, which `--auto-confirm` skips. */
+const erase = Command.make("erase", { autoConfirm }, (options) =>
+  Ask.Confirm({ param: autoConfirm, provided: options.autoConfirm, message: "Erase?" }).pipe(
     Effect.map((erased) => ({ erased })),
     Output.command({
       result: Schema.Struct({ erased: Schema.Boolean }),
@@ -308,23 +308,51 @@ const erase = Command.make("erase", { yes: eraseYes }, (options) =>
   ),
 );
 
-const flipYes = Flag.Boolean("yes").pipe(Flag.withDefault(false), Ask.canAsk);
-
-/** A confirmation through `Ask.Toggle`, which `--yes` skips. */
-const flip = Command.make("flip", { yes: flipYes }, (options) =>
-  Ask.Toggle({
-    param: flipYes,
-    provided: options.yes,
-    message: "Flip?",
-    active: "yes",
-    inactive: "no",
-  }).pipe(
+/** A confirmation through `Ask.ConfirmToggle`, which `--auto-confirm` skips. */
+const flip = Command.make("flip", { autoConfirm }, (options) =>
+  Ask.ConfirmToggle({ param: autoConfirm, provided: options.autoConfirm, message: "Flip?" }).pipe(
     Effect.map((flipped) => ({ flipped })),
     Output.command({
       result: Schema.Struct({ flipped: Schema.Boolean }),
       text: (result) => Effect.succeed([String(result.flipped)]),
     }),
   ),
+);
+
+/** A confirmation through `Ask.ConfirmTyped`, which `--auto-confirm` skips. */
+const typed = Command.make("typed", { autoConfirm }, (options) =>
+  Ask.ConfirmTyped({
+    param: autoConfirm,
+    provided: options.autoConfirm,
+    message: "Type yes to drop it",
+  }).pipe(
+    Effect.map((dropped) => ({ dropped })),
+    Output.command({
+      result: Schema.Struct({ dropped: Schema.Boolean }),
+      text: (result) => Effect.succeed([String(result.dropped)]),
+    }),
+  ),
+);
+
+const watchFlag = Flag.Boolean("watch").pipe(Flag.optional, Ask.canAsk);
+
+/** A setting through `Ask.Toggle`, given as `--watch` or `--no-watch`; `--on` starts it on. */
+const watch = Command.make(
+  "watch",
+  { watch: watchFlag, on: Flag.Boolean("on").pipe(Flag.withDefault(false)) },
+  (options) =>
+    Ask.Toggle({
+      param: watchFlag,
+      provided: options.watch,
+      message: "Watch?",
+      initial: options.on,
+    }).pipe(
+      Effect.map((watching) => ({ watching })),
+      Output.command({
+        result: Schema.Struct({ watching: Schema.Boolean }),
+        text: (result) => Effect.succeed([String(result.watching)]),
+      }),
+    ),
 );
 
 const pairSizes = Flag.String("size").pipe(Flag.atLeast(0), Ask.canAsk);
@@ -428,6 +456,8 @@ const toy = Command.make("toy").pipe(
     wipe,
     erase,
     flip,
+    typed,
+    watch,
     pair,
     miswired,
     failing("refuse", new Refused({ what: "go" })),
@@ -699,52 +729,47 @@ export const runModeTypes: [
 ] = [true, false];
 
 /**
- * Type-level: `Ask.String` and `Ask.Select` take only a parameter whose value
- * is an `Option<string>`, `Ask.MultiSelect` only one whose value is a
- * `ReadonlyArray<string>`, `Ask.Confirm` only a boolean one, and `Ask.Prompt`
- * any. A parameter of the wrong type doesn't compile. If any of these stops
- * holding, its line fails `vpr check`. Never run.
+ * Type-level: each question takes only a parameter whose value is what it
+ * answers with: `Ask.String`, `Ask.Select` an `Option<string>`,
+ * `Ask.MultiSelect` a `ReadonlyArray<string>`, `Ask.Toggle` an
+ * `Option<boolean>`, the confirmations a `boolean`, and `Ask.Prompt` any. A
+ * parameter of the wrong type doesn't compile. If any of these stops holding,
+ * its line fails `vpr check`. Never run.
  */
 type Takes<Slot, P> = [P] extends [Slot] ? true : false;
 type StringParam = Ask.StringOptions["param"];
 type SelectParam = Ask.SelectOptions["param"];
 type MultiSelectParam = Ask.MultiSelectOptions["param"];
-type ConfirmParam = Ask.ConfirmOptions["param"];
 type ToggleParam = Ask.ToggleOptions["param"];
+type ConfirmParam = Ask.ConfirmOptions["param"];
+type ConfirmToggleParam = Ask.ConfirmToggleOptions["param"];
+type ConfirmTypedParam = Ask.ConfirmTypedOptions["param"];
 type PromptParam = Ask.PromptOptions<unknown>["param"];
-export const paramTypes: [
+/** Each question takes the parameter it answers with. */
+export const takes: [
   stringOptionalText: Takes<StringParam, typeof deployTarget>,
-  stringRequiredText: Takes<StringParam, Flag.Flag<string>>,
-  stringOptionalNumber: Takes<StringParam, Flag.Flag<Option.Option<number>>>,
   selectOptionalText: Takes<SelectParam, typeof pickSize>,
-  selectRepeated: Takes<SelectParam, typeof manySizes>,
   multiSelectVariadic: Takes<MultiSelectParam, typeof labelFiles>,
   multiSelectRepeated: Takes<MultiSelectParam, typeof manySizes>,
+  toggleOptionalBoolean: Takes<ToggleParam, typeof watchFlag>,
+  confirmBoolean: Takes<ConfirmParam, typeof autoConfirm>,
+  confirmToggleBoolean: Takes<ConfirmToggleParam, typeof autoConfirm>,
+  confirmTypedBoolean: Takes<ConfirmTypedParam, typeof autoConfirm>,
+  promptBoolean: Takes<PromptParam, typeof autoConfirm>,
+  promptNumber: Takes<PromptParam, Flag.Flag<number>>,
+] = [true, true, true, true, true, true, true, true, true, true];
+/** And no other. */
+export const refuses: [
+  stringRequiredText: Takes<StringParam, Flag.Flag<string>>,
+  stringOptionalNumber: Takes<StringParam, Flag.Flag<Option.Option<number>>>,
+  selectRepeated: Takes<SelectParam, typeof manySizes>,
   multiSelectOptionalText: Takes<MultiSelectParam, typeof pickSize>,
   multiSelectNumbers: Takes<MultiSelectParam, Flag.Flag<ReadonlyArray<number>>>,
-  confirmBoolean: Takes<ConfirmParam, typeof wipeYes>,
+  toggleBoolean: Takes<ToggleParam, typeof autoConfirm>,
   confirmOptionalText: Takes<ConfirmParam, typeof pickSize>,
-  toggleBoolean: Takes<ToggleParam, typeof wipeYes>,
-  toggleOptionalText: Takes<ToggleParam, typeof pickSize>,
-  promptBoolean: Takes<PromptParam, typeof wipeYes>,
-  promptNumber: Takes<PromptParam, Flag.Flag<number>>,
-] = [
-  true,
-  false,
-  false,
-  true,
-  false,
-  true,
-  true,
-  false,
-  false,
-  true,
-  false,
-  true,
-  false,
-  true,
-  true,
-];
+  confirmToggleOptionalBoolean: Takes<ConfirmToggleParam, typeof watchFlag>,
+  confirmTypedOptionalText: Takes<ConfirmTypedParam, typeof pickSize>,
+] = [false, false, false, false, false, false, false, false, false];
 
 describe("a result", () => {
   it.effect("prints as text on stdout, exiting 0", () =>
@@ -889,13 +914,13 @@ describe("any prompt", () => {
   it.effect("with nobody to answer, fails naming the flag that answers it", () =>
     Effect.gen(function* () {
       expect(yield* run(["wipe"])).toBe(1);
-      expect(yield* stderr).toContain("so pass --yes\n  toy wipe --yes");
+      expect(yield* stderr).toContain("so pass --auto-confirm\n  toy wipe --auto-confirm");
     }),
   );
 
   it.effect("given its flag, is not asked", () =>
     Effect.gen(function* () {
-      expect(yield* run(["wipe", "--yes"])).toBe(0);
+      expect(yield* run(["wipe", "--auto-confirm"])).toBe(0);
       expect(yield* stdoutLines).toEqual(["true"]);
     }),
   );
@@ -904,7 +929,7 @@ describe("any prompt", () => {
 describe("a confirmation", () => {
   it.effect("given its flag, is yes without asking", () =>
     Effect.gen(function* () {
-      expect(yield* run(["erase", "--yes"])).toBe(0);
+      expect(yield* run(["erase", "--auto-confirm"])).toBe(0);
       expect(yield* stdoutLines).toEqual(["true"]);
     }),
   );
@@ -926,10 +951,10 @@ describe("a confirmation", () => {
   );
 });
 
-describe("a toggle", () => {
+describe("a confirmation toggle", () => {
   it.effect("given its flag, is yes without asking", () =>
     Effect.gen(function* () {
-      expect(yield* run(["flip", "--yes"])).toBe(0);
+      expect(yield* run(["flip", "--auto-confirm"])).toBe(0);
       expect(yield* stdoutLines).toEqual(["true"]);
     }),
   );
@@ -944,6 +969,75 @@ describe("a toggle", () => {
       const { code } = yield* onScreen(["flip"], pressed.map(press));
       expect(code).toBe(0);
       expect(yield* stdoutLines).toEqual([answer]);
+    }),
+  );
+});
+
+describe("a typed confirmation", () => {
+  it.effect("given its flag, is yes without asking", () =>
+    Effect.gen(function* () {
+      expect(yield* run(["typed", "--auto-confirm"])).toBe(0);
+      expect(yield* stdoutLines).toEqual(["true"]);
+    }),
+  );
+
+  it.effect.each([
+    { typed: "yes", answer: "true" },
+    { typed: "no", answer: "false" },
+  ])("answered $typed, is $answer", ({ typed: text, answer }) =>
+    Effect.gen(function* () {
+      const { code } = yield* onScreen(["typed"], type(text));
+      expect(code).toBe(0);
+      expect(yield* stdoutLines).toEqual([answer]);
+    }),
+  );
+
+  it.effect("won't take Enter alone, and asks again", () =>
+    Effect.gen(function* () {
+      const { code } = yield* onScreen(["typed"], [press("return"), ...type("yes")]);
+      expect(code).toBe(0);
+      expect(yield* stdoutLines).toEqual(["true"]);
+    }),
+  );
+
+  it.effect("won't take y, and asks again", () =>
+    Effect.gen(function* () {
+      const { code } = yield* onScreen(
+        ["typed"],
+        [...type("y"), press("backspace"), ...type("yes")],
+      );
+      expect(code).toBe(0);
+      expect(yield* stdoutLines).toEqual(["true"]);
+    }),
+  );
+});
+
+describe("a setting toggle", () => {
+  it.effect.each([
+    { given: "--watch", answer: "true" },
+    { given: "--no-watch", answer: "false" },
+  ])("given as $given, is $answer without asking", ({ given, answer }) =>
+    Effect.gen(function* () {
+      expect(yield* run(["watch", given])).toBe(0);
+      expect(yield* stdoutLines).toEqual([answer]);
+    }),
+  );
+
+  it.effect.each([
+    { start: "off", args: [], answer: "false" },
+    { start: "on", args: ["--on"], answer: "true" },
+  ])("not given, answered with Enter alone, is where it starts ($start)", ({ args, answer }) =>
+    Effect.gen(function* () {
+      const { code } = yield* onScreen(["watch", ...args], [press("return")]);
+      expect(code).toBe(0);
+      expect(yield* stdoutLines).toEqual([answer]);
+    }),
+  );
+
+  it.effect("not given, with nobody to answer, fails naming the flag", () =>
+    Effect.gen(function* () {
+      expect(yield* run(["watch"])).toBe(1);
+      expect(yield* stderr).toContain("so pass --watch");
     }),
   );
 });
