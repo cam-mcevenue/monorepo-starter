@@ -2,7 +2,7 @@ import { Effect, FileSystem, Layer, Path, Terminal } from "effect";
 import { type Command, Prompt, TerminalCapabilities } from "effect/cli";
 import * as CliKitError from "../CliKitError.ts";
 import * as Interaction from "../Interaction.ts";
-import * as Spacer from "./spacer.ts";
+import * as Spacer from "./spacing.ts";
 
 const interactive = Layer.effect(
   Interaction.Interaction,

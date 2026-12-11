@@ -35,7 +35,7 @@ import * as Interaction from "./Interaction.ts";
 import * as InteractionLayer from "./internal/interaction.ts";
 import * as RootSearch from "./internal/root.ts";
 import * as RunMode from "./internal/run-mode.ts";
-import * as Spacer from "./internal/spacer.ts";
+import * as Spacer from "./internal/spacing.ts";
 import * as Style from "./Style.ts";
 
 /**

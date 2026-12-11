@@ -14,7 +14,7 @@
  */
 import { Console, Effect, Schema } from "effect";
 import * as RunMode from "./internal/run-mode.ts";
-import * as Spacer from "./internal/spacer.ts";
+import * as Spacer from "./internal/spacing.ts";
 
 /**
  * Lines a command shows for its Result: its text for stdout in text mode, or
