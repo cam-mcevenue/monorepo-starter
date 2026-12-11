@@ -2,6 +2,7 @@ import { Effect, Schema } from "effect";
 import { Command } from "effect/cli";
 import { Confirm } from "@camocado/clikit/Ask";
 import * as Confirmation from "@camocado/clikit/Confirmation";
+import * as DryRun from "@camocado/clikit/DryRun";
 import * as Output from "@camocado/clikit/Output";
 import * as Manifest from "../../../Manifest.ts";
 import * as Plan from "../../../Plan.ts";
@@ -68,7 +69,7 @@ export const rm = Command.make(
     target: Arguments.targetArgument,
     dependency: Arguments.dependencyArgument,
     autoConfirm: Confirmation.flag,
-    dryRun: Options.dryRunFlag,
+    dryRun: DryRun.flag,
     install: Options.installFlag,
   },
   (options) =>
@@ -93,20 +94,19 @@ export const rm = Command.make(
       }
       const { fields } = plan.change;
       const message = `Remove ${plan.dependency} from ${fields.join(" and ")} of ${plan.target.packageName}?`;
-      const confirmed =
-        options.dryRun ||
-        (yield* Confirmation.confirm({
-          question: Confirm,
-          provided: options.autoConfirm,
-          message,
-        }));
+      const confirmed = yield* Confirmation.confirm({
+        question: Confirm,
+        provided: options.autoConfirm,
+        message,
+      });
       if (!confirmed) {
         return DepRmResult.cases.Aborted.make(named);
       }
-      const outcome = yield* applyPlan(plan, options);
+      const outcome = yield* applyPlan({ plan, install: options.install });
       return DepRmResult.cases.Removed.make({ ...outcome, ...named, fields });
     }).pipe(Output.command({ result: DepRmResult, text, advice })),
 ).pipe(
+  DryRun.provide,
   Command.withDescription(
     "Remove a Repo dependency from a package in apps/ or packages/, even one on a name no package has",
   ),

@@ -1,6 +1,7 @@
 import { Effect, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
 import * as CliKit from "@camocado/clikit/CliKit";
+import * as DryRun from "@camocado/clikit/DryRun";
 import * as Plan from "../../../Plan.ts";
 import * as Repo from "../../../Repo.ts";
 import * as RepoError from "../../../RepoError.ts";
@@ -35,9 +36,9 @@ export const sync = Command.make(
       ),
       Flag.withDefault(false),
     ),
-    dryRun: Options.dryRunFlag,
+    dryRun: DryRun.flag,
   },
-  ({ check, dryRun }) =>
+  ({ check }) =>
     Effect.gen(function* () {
       const repo = yield* Repo.Repo;
       const plan = yield* repo.planSync;
@@ -52,6 +53,7 @@ export const sync = Command.make(
         }
         return { dryRun: true, changes: [], runs: [], userRuns: [] } satisfies SyncResult;
       }
+      const dryRun = yield* DryRun.DryRun;
       // A sync plan never relinks, so it formats and never installs.
       const { runs, userRuns } = dryRun
         ? Plan.toolRuns(plan, { install: false })
@@ -68,6 +70,7 @@ export const sync = Command.make(
       return { dryRun, changes: changesOf(plan.steps), runs, userRuns } satisfies SyncResult;
     }).pipe(Output.command({ result: SyncResult, text })),
 ).pipe(
+  DryRun.provide,
   Command.withDescription(
     "Derive build configs, references and publish fields for every public package",
   ),

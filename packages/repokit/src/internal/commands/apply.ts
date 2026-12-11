@@ -1,9 +1,9 @@
 import { Effect } from "effect";
+import { DryRun } from "@camocado/clikit/DryRun";
 import * as Plan from "../../Plan.ts";
 import * as Repo from "../../Repo.ts";
 import type * as Change from "../../Change.ts";
 import * as PlanOutput from "./plan-output.ts";
-import type * as Options from "./options.ts";
 
 /**
  * A plan's steps as a result reports them: file contents left out.
@@ -27,22 +27,26 @@ export const changesOf = (steps: ReadonlyArray<Plan.Step>): ReadonlyArray<Change
  *
  * @internal
  */
-export const applyPlan = Effect.fnUntraced(function* (
-  plan: Plan.Plan,
-  options: Options.ApplyOptions,
-) {
+export const applyPlan = Effect.fnUntraced(function* ({
+  plan,
+  install,
+}: {
+  readonly plan: Plan.Plan;
+  readonly install: boolean;
+}) {
+  const dryRun = yield* DryRun;
   // Nothing to do commits nothing, so a retry never relinks or formats.
   if (plan.steps.length === 0 && !plan.relinks) {
     return {
-      dryRun: options.dryRun,
+      dryRun,
       changes: [],
       runs: [],
       userRuns: [],
     } satisfies PlanOutput.PlanOutcome;
   }
   const changes = changesOf(plan.steps);
-  const { runs, userRuns } = options.dryRun
-    ? Plan.toolRuns(plan, { install: options.install })
-    : yield* (yield* Repo.Repo).commit(plan, { install: options.install });
-  return { dryRun: options.dryRun, changes, runs, userRuns } satisfies PlanOutput.PlanOutcome;
+  const { runs, userRuns } = dryRun
+    ? Plan.toolRuns(plan, { install })
+    : yield* (yield* Repo.Repo).commit(plan, { install });
+  return { dryRun, changes, runs, userRuns } satisfies PlanOutput.PlanOutcome;
 });

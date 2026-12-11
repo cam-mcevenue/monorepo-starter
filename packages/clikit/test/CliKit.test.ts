@@ -33,6 +33,7 @@ import * as Ask from "@camocado/clikit/Ask";
 import * as CliKit from "@camocado/clikit/CliKit";
 import * as CliKitError from "@camocado/clikit/CliKitError";
 import * as Confirmation from "@camocado/clikit/Confirmation";
+import * as DryRun from "@camocado/clikit/DryRun";
 import * as Output from "@camocado/clikit/Output";
 import * as Spacing from "@camocado/clikit/Spacing";
 import * as Style from "@camocado/clikit/Style";
@@ -296,20 +297,28 @@ const many = Command.make(
     ),
 );
 
-/** A confirmation through `Ask.Confirm`, which `--auto-confirm` skips. */
-const erase = Command.make("erase", { autoConfirm: Confirmation.flag }, (options) =>
-  Confirmation.confirm({
-    question: Ask.Confirm,
-    provided: options.autoConfirm,
-    message: "Erase?",
-  }).pipe(
-    Effect.map((erased) => ({ erased })),
-    Output.command({
-      result: Schema.Struct({ erased: Schema.Boolean }),
-      text: (result) => Effect.succeed([String(result.erased)]),
-    }),
-  ),
-);
+const EraseResult = Schema.Struct({ confirmed: Schema.Boolean, dryRun: Schema.Boolean });
+
+/** A removal with confirmation and a dry run. */
+const erase = Command.make(
+  "erase",
+  { autoConfirm: Confirmation.flag, dryRun: DryRun.flag },
+  ({ autoConfirm }) =>
+    Effect.gen(function* () {
+      const confirmed = yield* Confirmation.confirm({
+        question: Ask.Confirm,
+        provided: autoConfirm,
+        message: "Erase?",
+      });
+      const dryRun = yield* DryRun.DryRun;
+      return { confirmed, dryRun };
+    }).pipe(
+      Output.command({
+        result: EraseResult,
+        text: (result) => Effect.succeed([String(result.confirmed)]),
+      }),
+    ),
+).pipe(DryRun.provide);
 
 /** A confirmation through `Ask.ConfirmToggle`, which `--auto-confirm` skips. */
 const flip = Command.make("flip", { autoConfirm: Confirmation.flag }, (options) =>
@@ -1015,6 +1024,34 @@ describe("a confirmation", () => {
       const { code } = yield* onScreen(["erase"], type("y"));
       expect(code).toBe(0);
       expect(yield* stdoutLines).toEqual(["true"]);
+    }),
+  );
+});
+
+describe("a dry run", () => {
+  it.effect.each([
+    { flags: [], dryRun: false },
+    { flags: ["--dry-run"], dryRun: true },
+    { flags: ["--no-dry-run"], dryRun: false },
+    { flags: ["--dry-run=false"], dryRun: false },
+  ])("with $flags, reports the mode in the same Result shape", ({ flags, dryRun }) =>
+    Effect.gen(function* () {
+      expect(yield* run(["erase", "--auto-confirm", "--json", ...flags])).toBe(0);
+      expect(yield* Schema.decodeUnknownEffect(EraseResult)(yield* json)).toEqual({
+        confirmed: true,
+        dryRun,
+      });
+    }),
+  );
+
+  it.effect("skips confirmation with nobody to answer", () =>
+    Effect.gen(function* () {
+      expect(yield* run(["erase", "--dry-run", "--no-input", "--json"])).toBe(0);
+      expect(yield* Schema.decodeUnknownEffect(EraseResult)(yield* json)).toEqual({
+        confirmed: true,
+        dryRun: true,
+      });
+      expect(yield* stderr).toBe("");
     }),
   );
 });

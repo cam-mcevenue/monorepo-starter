@@ -11,12 +11,6 @@ export const nameArgument = Argument.String("name").pipe(
 );
 
 /** @internal */
-export const dryRunFlag = Flag.Boolean("dry-run").pipe(
-  Flag.withDescription("Print what would change, and change nothing"),
-  Flag.withDefault(false),
-);
-
-/** @internal */
 export const installFlag = Flag.Boolean("install").pipe(
   Flag.withDescription(
     "Run `vp install` afterwards to relink the repo's packages (on by default; `--no-install` skips it)",
@@ -52,15 +46,3 @@ export const examples = (
       description,
     })),
   );
-
-/**
- * How a command that applies a plan was asked to: `--dry-run`, and `--install` or not.
- *
- * @internal
- */
-export interface ApplyOptions {
-  /** Report the plan, and write nothing. */
-  readonly dryRun: boolean;
-  /** Relink the Repo's packages after applying. */
-  readonly install: boolean;
-}

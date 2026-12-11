@@ -3,9 +3,10 @@
  *
  * @since 1.0.0
  */
-import { Effect } from "effect";
+import { Effect, Option } from "effect";
 import { Flag, Param } from "effect/cli";
 import * as Ask from "./Ask.ts";
+import { DryRun } from "./DryRun.ts";
 import { ReplaceWhenAsked } from "./internal/command-to-run.ts";
 
 /**
@@ -36,7 +37,7 @@ export interface ConfirmOptions<R = never> extends Pick<
 }
 
 /**
- * Asks the chosen confirmation question or returns `true` under `--auto-confirm`.
+ * Returns `true` during a dry run or under `--auto-confirm`, and asks otherwise.
  *
  * **Details**
  *
@@ -61,5 +62,8 @@ export const confirm = Effect.fn("Confirmation.confirm")(function* <R = never>({
   question,
   ...options
 }: ConfirmOptions<R>) {
+  if (Option.contains(yield* Effect.serviceOption(DryRun), true)) {
+    return true;
+  }
   return yield* question({ ...options, param: flag });
 });

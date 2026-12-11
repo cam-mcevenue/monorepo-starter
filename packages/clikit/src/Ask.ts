@@ -566,9 +566,8 @@ export interface ConfirmOptions<R = never>
  *
  * The convenient confirmation, for a change that is easy to undo. For one
  * that isn't, `Ask.ConfirmToggle` takes two deliberate keys and
- * `Ask.ConfirmTyped` a typed `yes`. A flag such as `--auto-confirm` skips
- * it; give `provided` as `true` for anything else that skips it too, such as
- * a dry run.
+ * `Ask.ConfirmTyped` a typed `yes`. Use `Confirmation.confirm` to skip
+ * the question during a dry run or under `--auto-confirm`.
  *
  * **Details**
  *
