@@ -3,6 +3,7 @@ import { Command } from "effect/cli";
 import * as Model from "../../../Model.ts";
 import * as Repo from "../../../Repo.ts";
 import * as Output from "@camocado/clikit/Output";
+import * as DryRun from "@camocado/clikit/DryRun";
 import * as Questions from "./questions.ts";
 import * as PlanOutput from "../plan-output.ts";
 import * as Apply from "../apply.ts";
@@ -44,7 +45,7 @@ export const makePublic = Command.make(
   {
     name: Options.nameArgument,
     publicScope: Options.publicScopeFlag,
-    dryRun: Options.dryRunFlag,
+    dryRun: DryRun.flag,
     install: Options.installFlag,
   },
   (options) =>
@@ -70,7 +71,7 @@ export const makePublic = Command.make(
         ),
         Choices.listingAvailable(repo.privatePackages),
         Effect.flatMap((plan) =>
-          Apply.applyPlan(plan, options).pipe(
+          Apply.applyPlan({ plan, install: options.install }).pipe(
             Effect.map((outcome): MakePublicResult =>
               MakePublicResult.cases.MadePublic.make({ ...outcome, from: plan.from, to: plan.to }),
             ),
@@ -84,6 +85,7 @@ export const makePublic = Command.make(
       );
     }).pipe(Output.command({ result: MakePublicResult, text, advice })),
 ).pipe(
+  DryRun.provide,
   Command.withDescription("Make a private package in packages/ publishable to npm"),
   Options.examples([
     { args: "@repo/widget", description: "Publish under the repo's public scope" },

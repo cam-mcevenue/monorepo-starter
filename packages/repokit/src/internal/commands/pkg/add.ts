@@ -1,6 +1,7 @@
 import { Effect, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
 import * as Ask from "@camocado/clikit/Ask";
+import * as DryRun from "@camocado/clikit/DryRun";
 import * as Model from "../../../Model.ts";
 import * as Plan from "../../../Plan.ts";
 import * as Repo from "../../../Repo.ts";
@@ -44,7 +45,7 @@ export const add = Command.make(
       ),
       Flag.withDefault("private"),
     ),
-    dryRun: Options.dryRunFlag,
+    dryRun: DryRun.flag,
     publicScope: Options.publicScopeFlag,
     install: Options.installFlag,
   },
@@ -74,7 +75,7 @@ export const add = Command.make(
           : undefined;
 
       const plan = yield* repo.planCreate({ template, name, visibility, scope });
-      const outcome = yield* applyPlan(plan, options);
+      const outcome = yield* applyPlan({ plan, install: options.install });
       return {
         ...outcome,
         packageName: plan.packageName,
@@ -84,6 +85,7 @@ export const add = Command.make(
       } satisfies AddResult;
     }).pipe(Output.command({ result: AddResult, text, advice: PlanOutput.advice })),
 ).pipe(
+  DryRun.provide,
   Command.withDescription("Stub a new package in packages/ from a template"),
   Options.examples([
     {

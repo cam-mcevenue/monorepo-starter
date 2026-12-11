@@ -37,6 +37,13 @@ export * as CliKitError from "./CliKitError.ts";
 export * as Confirmation from "./Confirmation.ts";
 
 /**
+ * The `--dry-run` flag and the dry-run mode available to a command's handler.
+ *
+ * @since 1.0.0
+ */
+export * as DryRun from "./DryRun.ts";
+
+/**
  * Printing a command's Result, as JSON under `--json` and as text otherwise.
  *
  * @since 1.0.0

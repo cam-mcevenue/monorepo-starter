@@ -1,6 +1,7 @@
 import { Effect, Schema } from "effect";
 import { Command } from "effect/cli";
 import * as Output from "@camocado/clikit/Output";
+import * as DryRun from "@camocado/clikit/DryRun";
 import * as Model from "../../../Model.ts";
 import * as Manifest from "../../../Manifest.ts";
 import * as Plan from "../../../Plan.ts";
@@ -90,7 +91,7 @@ export const add = Command.make(
     dependency: Arguments.dependencyArgument,
     dev: Arguments.devFlag,
     peer: Arguments.peerFlag,
-    dryRun: Options.dryRunFlag,
+    dryRun: DryRun.flag,
     install: Options.installFlag,
   },
   (options) =>
@@ -109,7 +110,7 @@ export const add = Command.make(
         what: `packages in ${RepoDependencies.SIDES.dependency.where} that ${target} doesn't list in ${field}`,
       });
       const plan = yield* repo.planAddDependency({ target, dependency, field });
-      const outcome = yield* applyPlan(plan, options);
+      const outcome = yield* applyPlan({ plan, install: options.install });
       return {
         ...outcome,
         target: plan.target,
@@ -121,6 +122,7 @@ export const add = Command.make(
       } satisfies DepAddResult;
     }).pipe(Output.command({ result: DepAddResult, text, advice })),
 ).pipe(
+  DryRun.provide,
   Command.withDescription(
     "List a package in packages/ as a Repo dependency of a package in apps/ or packages/",
   ),
