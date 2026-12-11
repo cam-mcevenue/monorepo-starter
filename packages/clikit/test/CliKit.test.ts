@@ -125,17 +125,17 @@ const deep = Command.make("deep").pipe(
   Command.withSubcommands([failing("down", new Plain({ message: "deep down" }))]),
 );
 
-const deployTarget = Argument.String("target").pipe(Argument.optional, Ask.canAsk);
+const deployTarget = Argument.String("target").pipe(Argument.optional, Ask.suggestWhenMissing);
 const deployTag = Flag.String("tag").pipe(
   Flag.withMetavar("image-tag"),
   Flag.withAlias("t"),
   Flag.optional,
-  Ask.canAsk,
+  Ask.suggestWhenMissing,
 );
 const deployRegion = Flag.String("region").pipe(Flag.optional);
 
 /**
- * Two askable parameters, a positional `<target>` and `--tag` with a
+ * Two suggested parameters, a positional `<target>` and `--tag` with a
  * metavar, and `--region`, asked only for production, so not marked.
  */
 const deploy = Command.make(
@@ -171,7 +171,10 @@ const deploy = Command.make(
     ),
 );
 
-const wipeAutoConfirm = Flag.Boolean("auto-confirm").pipe(Flag.withDefault(false), Ask.canAsk);
+const wipeAutoConfirm = Flag.Boolean("auto-confirm").pipe(
+  Flag.withDefault(false),
+  Ask.suggestWhenMissing,
+);
 
 /** Any Effect prompt, asked through `Ask.Prompt`: a confirmation `--auto-confirm` answers. */
 const wipe = Command.make("wipe", { autoConfirm: wipeAutoConfirm }, (options) =>
@@ -191,7 +194,7 @@ const wipe = Command.make("wipe", { autoConfirm: wipeAutoConfirm }, (options) =>
   ),
 );
 
-const pickSize = Flag.String("size").pipe(Flag.optional, Ask.canAsk);
+const pickSize = Flag.String("size").pipe(Flag.optional, Ask.suggestWhenMissing);
 
 /** A choice built at run time: `--size` from `sizes`, which `--none` empties. */
 const pick = Command.make(
@@ -226,8 +229,8 @@ const pick = Command.make(
     ),
 );
 
-const surveyName = Flag.String("name").pipe(Flag.optional, Ask.canAsk);
-const surveyColour = Flag.String("colour").pipe(Flag.optional, Ask.canAsk);
+const surveyName = Flag.String("name").pipe(Flag.optional, Ask.suggestWhenMissing);
+const surveyColour = Flag.String("colour").pipe(Flag.optional, Ask.suggestWhenMissing);
 
 /**
  * Two questions, the second with an explainer, then the Result, or a failure
@@ -265,7 +268,7 @@ const survey = Command.make(
     ),
 );
 
-const manySizes = Flag.String("size").pipe(Flag.atLeast(0), Ask.canAsk);
+const manySizes = Flag.String("size").pipe(Flag.atLeast(0), Ask.suggestWhenMissing);
 
 /**
  * Several values picked from a list built at run time: `--size`, repeated,
@@ -295,7 +298,10 @@ const many = Command.make(
     ),
 );
 
-const autoConfirm = Flag.Boolean("auto-confirm").pipe(Flag.withDefault(false), Ask.canAsk);
+const autoConfirm = Flag.Boolean("auto-confirm").pipe(
+  Flag.withDefault(false),
+  Ask.suggestWhenMissing,
+);
 
 /** A confirmation through `Ask.Confirm`, which `--auto-confirm` skips. */
 const erase = Command.make("erase", { autoConfirm }, (options) =>
@@ -334,7 +340,7 @@ const typed = Command.make("typed", { autoConfirm }, (options) =>
   ),
 );
 
-const watchFlag = Flag.Boolean("watch").pipe(Flag.optional, Ask.canAsk);
+const watchFlag = Flag.Boolean("watch").pipe(Flag.optional, Ask.suggestWhenMissing);
 
 /** A setting through `Ask.Toggle`, given as `--watch` or `--no-watch`; `--on` starts it on. */
 const watch = Command.make(
@@ -355,7 +361,7 @@ const watch = Command.make(
     ),
 );
 
-const pairSizes = Flag.String("size").pipe(Flag.atLeast(0), Ask.canAsk);
+const pairSizes = Flag.String("size").pipe(Flag.atLeast(0), Ask.suggestWhenMissing);
 
 /** Exactly two sizes, given as `--size` twice or picked. */
 const pair = Command.make("pair", { sizes: pairSizes }, (options) =>
@@ -376,8 +382,8 @@ const pair = Command.make("pair", { sizes: pairSizes }, (options) =>
   ),
 );
 
-const labelFiles = Argument.String("file").pipe(Argument.variadic(), Ask.canAsk);
-const labelTags = Flag.String("tag").pipe(Flag.atLeast(0), Ask.canAsk);
+const labelFiles = Argument.String("file").pipe(Argument.variadic(), Ask.suggestWhenMissing);
+const labelTags = Flag.String("tag").pipe(Flag.atLeast(0), Ask.suggestWhenMissing);
 
 /**
  * Several values from a variadic argument and a repeatable flag in one
@@ -839,7 +845,7 @@ describe("a Result's text, styled", () => {
   );
 });
 
-describe("an askable parameter", () => {
+describe("a suggested parameter", () => {
   it.effect("given, is not asked for", () =>
     Effect.gen(function* () {
       expect(yield* run(["deploy", "staging", "--tag", "v1", "--json"])).toBe(0);

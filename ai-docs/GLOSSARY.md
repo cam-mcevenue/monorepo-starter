@@ -68,9 +68,9 @@ _Avoid_: publish, deploy
 How one run behaves whatever its command: whether it prints JSON (`--json`) and whether it may prompt (`--no-input`).
 _Avoid_: global flags, output mode
 
-**Askable parameter**:
-A flag or argument a command asks for when it was not given, and names as a placeholder in the command to run instead when nobody can answer.
-_Avoid_: prompted parameter, interactive flag, optional flag
+**Suggested parameter**:
+A flag or argument the command to run instead names as a placeholder whenever it is missing, because the command always asks for it when it was not given.
+_Avoid_: askable parameter, prompted parameter, interactive flag, optional flag
 
 **Question block**:
 A run's questions, set apart on stderr as one block: padding before the first question, a gap between questions, and, after the last answer, padding, the Result separator and padding below it. Each is set per CLI with `Spacing`.

@@ -7,7 +7,7 @@ export const nameArgument = Argument.String("name").pipe(
     "The package's package.json name, scope included, e.g. @repo/widget (prompts when omitted)",
   ),
   Argument.optional,
-  Ask.canAsk,
+  Ask.suggestWhenMissing,
 );
 
 /**
@@ -19,7 +19,7 @@ export const yesFlag = Flag.Boolean("yes").pipe(
   Flag.withDescription("Skip the confirmation prompt"),
   Flag.withAlias("y"),
   Flag.withDefault(false),
-  Ask.canAsk,
+  Ask.suggestWhenMissing,
 );
 
 /**

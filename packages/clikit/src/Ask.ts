@@ -11,8 +11,8 @@
  *
  * Every question names that parameter as `param`: the `Flag` or `Argument`
  * the command declares, spelled `--tag` or `<name>` in a refusal. Mark the
- * parameters a command may ask for with `Ask.canAsk`, so a refusal names
- * every one still missing. A quit at a prompt (Ctrl-C, or the end of input)
+ * parameters a command always asks for with `Ask.suggestWhenMissing`, so a
+ * refusal names every one still missing. A quit at a prompt (Ctrl-C, or the end of input)
  * interrupts the run, which exits 130.
  *
  * Asking needs the CLI's `CommandTree`, which `CliKit.withRunMode` provides:
@@ -43,38 +43,40 @@ export class CommandTree extends Context.Service<CommandTree, Command.Command.An
 ) {}
 
 /**
- * Marks a flag or argument as one its command can ask for when it wasn't
- * given.
+ * Marks a flag or argument as a suggested parameter: whenever a question
+ * can't be answered, the command to run instead names it as a placeholder if
+ * it is missing, whichever question was asked.
  *
  * **When to use**
  *
- * Mark every parameter a command always asks for when it is missing.
+ * Mark every parameter a command always asks for when it is missing, so one
+ * refusal names them all rather than one per run.
  *
  * **Details**
  *
- * When nobody can answer, every marked parameter still missing is a
- * placeholder in the command to run instead, so one refusal names them all.
+ * It doesn't ask: only a question in the handler does. It changes only what
+ * a refusal suggests.
  *
  * **Gotchas**
  *
  * Leave unmarked a parameter asked only sometimes, such as one an earlier
- * answer calls for. It is named only when it is the one asked.
+ * answer calls for. It is suggested only when it is the one asked.
  *
- * **Example** (A flag the command may ask for)
+ * **Example** (A flag every run of the command needs)
  *
  * ```ts
  * import { Flag } from "effect/cli"
  * import * as Ask from "@camocado/clikit/Ask"
  *
- * const template = Flag.String("template").pipe(Flag.optional, Ask.canAsk)
+ * const template = Flag.String("template").pipe(Flag.optional, Ask.suggestWhenMissing)
  * ```
  *
  * @category combinators
  * @since 1.0.0
  */
-export const canAsk = <Kind extends Param.ParamKind, A>(
+export const suggestWhenMissing = <Kind extends Param.ParamKind, A>(
   self: Param.Param<Kind, A>,
-): Param.Param<Kind, A> => Param.annotate(self, CommandToRun.CanAsk, true);
+): Param.Param<Kind, A> => Param.annotate(self, CommandToRun.SuggestWhenMissing, true);
 
 /**
  * The options of `Ask.Prompt`: any Effect prompt, and the parameter that
@@ -140,7 +142,7 @@ export class Ask extends Context.Service<Ask, Service>()("@camocado/clikit/Ask")
  * import { Flag, Prompt } from "effect/cli"
  * import * as Ask from "@camocado/clikit/Ask"
  *
- * const port = Flag.Int("port").pipe(Flag.optional, Ask.canAsk)
+ * const port = Flag.Int("port").pipe(Flag.optional, Ask.suggestWhenMissing)
  *
  * const chosen = Ask.Prompt({
  *   prompt: Prompt.Int({ message: "Port?" }),
@@ -232,7 +234,7 @@ const effectOptions = <
  * import { Argument } from "effect/cli"
  * import * as Ask from "@camocado/clikit/Ask"
  *
- * const nameArgument = Argument.String("name").pipe(Argument.optional, Ask.canAsk)
+ * const nameArgument = Argument.String("name").pipe(Argument.optional, Ask.suggestWhenMissing)
  *
  * declare const given: Option.Option<string>
  *
@@ -327,7 +329,7 @@ const offered = Effect.fnUntraced(function* <A, E, R>(options: Choosing<A, E, R>
  * import { Flag } from "effect/cli"
  * import * as Ask from "@camocado/clikit/Ask"
  *
- * const templateFlag = Flag.String("template").pipe(Flag.optional, Ask.canAsk)
+ * const templateFlag = Flag.String("template").pipe(Flag.optional, Ask.suggestWhenMissing)
  *
  * declare const given: Option.Option<string>
  *
@@ -419,7 +421,7 @@ const valuesExpected = (bound: "at least" | "at most", limit: number) =>
  * import { Flag } from "effect/cli"
  * import * as Ask from "@camocado/clikit/Ask"
  *
- * const packageFlag = Flag.String("package").pipe(Flag.atLeast(0), Ask.canAsk)
+ * const packageFlag = Flag.String("package").pipe(Flag.atLeast(0), Ask.suggestWhenMissing)
  *
  * declare const given: ReadonlyArray<string>
  *
@@ -491,7 +493,7 @@ export interface ConfirmOptions<R = never>
  * import { Flag } from "effect/cli"
  * import * as Ask from "@camocado/clikit/Ask"
  *
- * const autoConfirm = Flag.Boolean("auto-confirm").pipe(Flag.withDefault(false), Ask.canAsk)
+ * const autoConfirm = Flag.Boolean("auto-confirm").pipe(Flag.withDefault(false), Ask.suggestWhenMissing)
  *
  * declare const given: boolean
  *
@@ -543,7 +545,7 @@ export interface ConfirmToggleOptions<R = never>
  * import { Flag } from "effect/cli"
  * import * as Ask from "@camocado/clikit/Ask"
  *
- * const autoConfirm = Flag.Boolean("auto-confirm").pipe(Flag.withDefault(false), Ask.canAsk)
+ * const autoConfirm = Flag.Boolean("auto-confirm").pipe(Flag.withDefault(false), Ask.suggestWhenMissing)
  *
  * declare const given: boolean
  *
@@ -606,7 +608,7 @@ const yesOrNo = (value: string) =>
  * import { Flag } from "effect/cli"
  * import * as Ask from "@camocado/clikit/Ask"
  *
- * const autoConfirm = Flag.Boolean("auto-confirm").pipe(Flag.withDefault(false), Ask.canAsk)
+ * const autoConfirm = Flag.Boolean("auto-confirm").pipe(Flag.withDefault(false), Ask.suggestWhenMissing)
  *
  * declare const given: boolean
  *
@@ -668,7 +670,7 @@ export interface ToggleOptions<R = never>
  * import { Flag } from "effect/cli"
  * import * as Ask from "@camocado/clikit/Ask"
  *
- * const watch = Flag.Boolean("watch").pipe(Flag.optional, Ask.canAsk)
+ * const watch = Flag.Boolean("watch").pipe(Flag.optional, Ask.suggestWhenMissing)
  *
  * declare const given: Option.Option<boolean>
  *

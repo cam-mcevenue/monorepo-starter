@@ -7,13 +7,15 @@ import { Command, CommandSpec, type Param } from "effect/cli";
 import * as Arguments from "./arguments.ts";
 
 /**
- * Marks a flag or argument as an askable parameter: one its command may ask
- * for, and so names as a placeholder when nobody can answer. Set by
- * `Ask.canAsk`, read from `CommandSpec`.
+ * Marks a flag or argument as a suggested parameter: one the command to run
+ * names as a placeholder whenever it is missing. Set by
+ * `Ask.suggestWhenMissing`, read from `CommandSpec`.
  *
  * @internal
  */
-export const CanAsk = Context.Service<never, true>("@camocado/clikit/Ask/CanAsk");
+export const SuggestWhenMissing = Context.Service<never, true>(
+  "@camocado/clikit/Ask/SuggestWhenMissing",
+);
 
 /**
  * The invocation in place of the root command's name, the rest of the command
@@ -104,8 +106,8 @@ export const onlyName = (param: Param.Any): Effect.Effect<Named> => {
       );
 };
 
-const isAskable = (param: { readonly annotations: Context.Context<never> }) =>
-  Option.isSome(Context.getOption(param.annotations, CanAsk));
+const isSuggested = (param: { readonly annotations: Context.Context<never> }) =>
+  Option.isSome(Context.getOption(param.annotations, SuggestWhenMissing));
 
 /**
  * `--flag <metavar>`, or `--flag` for a boolean. A repeatable flag ends in
@@ -127,7 +129,7 @@ const argumentPlaceholder = (argument: CommandSpec.Argument) =>
 
 /**
  * The command to run instead of answering the question `asked` names: the invocation, the command path, the arguments exactly as
- * given, then a placeholder for every askable parameter not given, and for
+ * given, then a placeholder for every suggested parameter not given, and for
  * `asked` when it isn't one. A placeholder for a parameter that repeats says
  * so, as `<name...>` or `--flag <metavar>...`. `undefined` when the arguments don't choose a
  * command, or the command has no parameter `asked`.
@@ -153,13 +155,13 @@ export const toRun = (options: {
       named: { name: argument.name, kind: "argument" } satisfies Named,
       placeholder: argumentPlaceholder(argument),
       given: index < positionals,
-      askable: isAskable(argument),
+      suggested: isSuggested(argument),
     })),
     ...spec.flags.map((flag) => ({
       named: { name: flag.name, kind: "flag" } satisfies Named,
       placeholder: flagPlaceholder(flag),
       given: flags.has(flag.name),
-      askable: isAskable(flag),
+      suggested: isSuggested(flag),
     })),
   ];
   if (!parameters.some((parameter) => isAsked(parameter.named))) {
@@ -170,7 +172,7 @@ export const toRun = (options: {
     reading: reading.value,
     args: options.args,
     missing: parameters
-      .filter((parameter) => !parameter.given && (parameter.askable || isAsked(parameter.named)))
+      .filter((parameter) => !parameter.given && (parameter.suggested || isAsked(parameter.named)))
       .map((parameter) => parameter.placeholder),
   });
 };
