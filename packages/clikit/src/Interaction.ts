@@ -185,8 +185,8 @@ export interface Choice {
 }
 
 /**
- * What `orChoose` and `orChooseMany` need beyond the values given, which
- * `param` parses as an `A`.
+ * What `orChoose` and `orChooseMany` need: the parameter that answers, and
+ * what it parsed as an `A`.
  *
  * @category models
  * @since 1.0.0
@@ -194,6 +194,8 @@ export interface Choice {
 export interface Choosing<A, E, R> {
   /** The flag or argument that answers this, as the command declares it. */
   readonly param: Param.Param<Param.ParamKind, A>;
+  /** What `param` parsed from the command line, given or not. */
+  readonly provided: A;
   /** The question shown at the prompt. */
   readonly message: string;
   /** The values to pick from, read only when no value was given. */
@@ -262,10 +264,7 @@ const offered = Effect.fnUntraced(function* <A, E, R>(options: Choosing<A, E, R>
  * @since 1.0.0
  */
 export const orChoose = Effect.fn("Interaction.orChoose")(function* <E, R>(
-  options: Choosing<Option.Option<string>, E, R> & {
-    /** The value given on the command line, if any. */
-    readonly provided: Option.Option<string>;
-  },
+  options: Choosing<Option.Option<string>, E, R>,
 ) {
   if (Option.isSome(options.provided)) {
     return options.provided.value;
@@ -321,8 +320,6 @@ export const orChoose = Effect.fn("Interaction.orChoose")(function* <E, R>(
  */
 export const orChooseMany = Effect.fn("Interaction.orChooseMany")(function* <E, R>(
   options: Choosing<ReadonlyArray<string>, E, R> & {
-    /** The values given on the command line, if any. */
-    readonly provided: ReadonlyArray<string>;
     /** Whether at least one must be picked; `true` unless set. */
     readonly required?: boolean;
   },

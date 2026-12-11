@@ -125,10 +125,6 @@ const deep = Command.make("deep").pipe(
   Command.withSubcommands([failing("down", new Plain({ message: "deep down" }))]),
 );
 
-/**
- * Two prompted parameters, a positional `<target>` and `--tag` with a
- * metavar, and `--region`, asked only for production, so not marked.
- */
 const deployTarget = Argument.String("target").pipe(Argument.optional, CliKit.prompted);
 const deployTag = Flag.String("tag").pipe(
   Flag.withMetavar("image-tag"),
@@ -137,6 +133,11 @@ const deployTag = Flag.String("tag").pipe(
   CliKit.prompted,
 );
 const deployRegion = Flag.String("region").pipe(Flag.optional);
+
+/**
+ * Two prompted parameters, a positional `<target>` and `--tag` with a
+ * metavar, and `--region`, asked only for production, so not marked.
+ */
 const deploy = Command.make(
   "deploy",
   {
@@ -168,8 +169,9 @@ const deploy = Command.make(
     ),
 );
 
-/** Any Effect prompt, asked through `Interaction.ask`: a confirmation `--yes` answers. */
 const wipeYes = Flag.Boolean("yes").pipe(Flag.withDefault(false), CliKit.prompted);
+
+/** Any Effect prompt, asked through `Interaction.ask`: a confirmation `--yes` answers. */
 const wipe = Command.make("wipe", { yes: wipeYes }, (options) =>
   Effect.gen(function* () {
     const interaction = yield* Interaction.Interaction;
@@ -187,8 +189,9 @@ const wipe = Command.make("wipe", { yes: wipeYes }, (options) =>
   ),
 );
 
-/** A choice built at run time: `--size` from `sizes`, which `--none` empties. */
 const pickSize = Flag.String("size").pipe(Flag.optional, CliKit.prompted);
+
+/** A choice built at run time: `--size` from `sizes`, which `--none` empties. */
 const pick = Command.make(
   "pick",
   {
@@ -221,12 +224,13 @@ const pick = Command.make(
     ),
 );
 
+const surveyName = Flag.String("name").pipe(Flag.optional, CliKit.prompted);
+const surveyColour = Flag.String("colour").pipe(Flag.optional, CliKit.prompted);
+
 /**
  * Two questions, the second with an explainer, then the Result, or a failure
  * under `--fail`.
  */
-const surveyName = Flag.String("name").pipe(Flag.optional, CliKit.prompted);
-const surveyColour = Flag.String("colour").pipe(Flag.optional, CliKit.prompted);
 const survey = Command.make(
   "survey",
   {
@@ -254,11 +258,12 @@ const survey = Command.make(
     ),
 );
 
+const manySizes = Flag.String("size").pipe(Flag.atLeast(0), CliKit.prompted);
+
 /**
  * Several values picked from a list built at run time: `--size`, repeated,
  * from `sizes`, which `--none` empties. `--optional` lets nothing be picked.
  */
-const manySizes = Flag.String("size").pipe(Flag.atLeast(0), CliKit.prompted);
 const many = Command.make(
   "many",
   {
@@ -283,12 +288,13 @@ const many = Command.make(
     ),
 );
 
+const labelFiles = Argument.String("file").pipe(Argument.variadic(), CliKit.prompted);
+const labelTags = Flag.String("tag").pipe(Flag.atLeast(0), CliKit.prompted);
+
 /**
  * Several values from a variadic argument and a repeatable flag in one
  * command: `<file...>`, then `--tag`, each picked when none was given.
  */
-const labelFiles = Argument.String("file").pipe(Argument.variadic(), CliKit.prompted);
-const labelTags = Flag.String("tag").pipe(Flag.atLeast(0), CliKit.prompted);
 const label = Command.make("label", { files: labelFiles, tags: labelTags }, (options) =>
   Effect.gen(function* () {
     const files = yield* Interaction.orChooseMany({
@@ -317,15 +323,16 @@ const label = Command.make("label", { files: labelFiles, tags: labelTags }, (opt
   ),
 );
 
-/**
- * A question naming a parameter its command lacks, `--stray`, or under
- * `--ambiguous` one built from two, `--this` or `--that`.
- */
 const stray = Flag.String("stray").pipe(Flag.optional);
 const thisOrThat = Flag.String("this").pipe(
   Flag.orElse(() => Flag.String("that")),
   Flag.optional,
 );
+
+/**
+ * A question naming a parameter its command lacks, `--stray`, or under
+ * `--ambiguous` one built from two, `--this` or `--that`.
+ */
 const miswired = Command.make(
   "miswired",
   { either: thisOrThat, ambiguous: Flag.Boolean("ambiguous").pipe(Flag.withDefault(false)) },

@@ -9,10 +9,13 @@ import * as Spacer from "./spacing.ts";
  * The parameter a question names, as `--flag` or `<name>`; a defect naming
  * every name it has when that isn't one, however the question is asked.
  */
-const spelled = (param: Param.Any) => {
+const onlySpelling = (param: Param.Any) => {
   const names = spellings(param);
   const [only, ...more] = names;
-  return only !== undefined && more.length === 0
+  if (only === undefined) {
+    return Effect.die(new Error("asked for a parameter with no name"));
+  }
+  return more.length === 0
     ? Effect.succeed(only)
     : Effect.die(
         new Error(`asked for ${names.join(" or ")}, one parameter with ${names.length} names`),
@@ -29,7 +32,7 @@ const interactive = Layer.effect(
         prompt: Prompt.Prompt<A>,
         asking: Interaction.Asking<R>,
       ) {
-        yield* spelled(asking.param);
+        yield* onlySpelling(asking.param);
         return yield* spacer.spaced(
           Effect.andThen(
             asking.intro ?? Effect.void,
@@ -52,13 +55,13 @@ const nonInteractive = (commandToRun: CommandToRun) =>
         _prompt: Prompt.Prompt<A>,
         asking: Interaction.Asking<R>,
       ) {
-        const flag = yield* spelled(asking.param);
-        const usage = commandToRun(yield* Interaction.CommandTree, flag);
+        const spelling = yield* onlySpelling(asking.param);
+        const usage = commandToRun(yield* Interaction.CommandTree, spelling);
         if (usage === undefined) {
-          return yield* Effect.die(new Error(`asked for ${flag}, which the command lacks`));
+          return yield* Effect.die(new Error(`asked for ${spelling}, which the command lacks`));
         }
         return yield* new CliKitError.MissingInput({
-          flags: [flag],
+          flags: [spelling],
           usage,
           ...(asking.available === undefined ? {} : { available: asking.available }),
         });
@@ -67,12 +70,12 @@ const nonInteractive = (commandToRun: CommandToRun) =>
   );
 
 /**
- * Builds the command to run instead of answering the question `flag` names,
+ * Builds the command to run instead of answering the question `asked` names,
  * from `root`.
  *
  * @internal
  */
-export type CommandToRun = (root: Command.Command.Any, flag: string) => string | undefined;
+export type CommandToRun = (root: Command.Command.Any, asked: string) => string | undefined;
 
 /**
  * The `Interaction` for this run.
