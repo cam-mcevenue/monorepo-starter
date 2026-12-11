@@ -1398,20 +1398,16 @@ describe("docs check", () => {
     }),
   );
 
-  it.effect("a compiler that can't run fails saying how to name the Repo's", () =>
+  it.effect("a failed compiler with no diagnostics is named with its exit code", () =>
     Effect.gen(function* () {
       const { repo } = yield* stub({
         overrides: {
           checkExamples: ({ compiler }) =>
-            Effect.fail(
-              new RepoError.CompilerFailed({ compiler: compiler.join(" "), exitCode: 254 }),
-            ),
+            Effect.fail(new ProcessExited({ command: compiler.join(" "), exitCode: 254 })),
         },
       });
       expect(yield* run(repo, ["docs", "check"])).toBe(1);
-      expect(yield* stderr).toContain(
-        "tsc exited 254 without reporting an error it found: is it installed? Pass the Repo's tsc-compatible compiler after --, such as -- effect-tsgo tsrs",
-      );
+      expect(yield* stderr).toContain("tsc exited with 254");
     }),
   );
 

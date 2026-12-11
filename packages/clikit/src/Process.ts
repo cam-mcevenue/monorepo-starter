@@ -5,10 +5,15 @@
  */
 import { Effect, Stdio, Stream, type PlatformError } from "effect";
 import { ChildProcess } from "effect/process";
-import { ProcessExited, ProcessNotStarted } from "./CliKitError.ts";
+import * as CliKitError from "./CliKitError.ts";
 
 /**
  * A tool to run, with an optional display name for errors.
+ *
+ * **Gotchas**
+ *
+ * The routing covers the tool's standard streams. For extra descriptors,
+ * use caller-owned files or descriptors that keep the CLI's stdout reserved.
  *
  * @category models
  * @since 1.0.0
@@ -33,12 +38,19 @@ const processNotStarted = <A, R>(
   effect: Effect.Effect<A, PlatformError.PlatformError, R>,
   options: Run,
 ) =>
-  Effect.mapError(effect, (cause) => new ProcessNotStarted({ command: labelOf(options), cause }));
+  Effect.mapError(
+    effect,
+    (cause) => new CliKitError.ProcessNotStarted({ command: labelOf(options), cause }),
+  );
 
-const checkExitCode = (options: Run, exitCode: number) =>
-  exitCode === 0
-    ? Effect.void
-    : Effect.fail(new ProcessExited({ command: labelOf(options), exitCode }));
+const checkExitCode = ({
+  command,
+  exitCode,
+}: {
+  readonly command: string;
+  readonly exitCode: number;
+}) =>
+  exitCode === 0 ? Effect.void : Effect.fail(new CliKitError.ProcessExited({ command, exitCode }));
 
 /**
  * Sends a tool's stdout and stderr to the CLI's stderr as the tool runs.
@@ -74,7 +86,8 @@ export const run = Effect.fn("Process.run")(
   },
   Effect.scoped,
   processNotStarted,
-  (effect, options) => Effect.flatMap(effect, (exitCode) => checkExitCode(options, exitCode)),
+  (effect, options) =>
+    Effect.flatMap(effect, (exitCode) => checkExitCode({ command: labelOf(options), exitCode })),
 );
 
 /**
@@ -120,6 +133,6 @@ export const outputAndExitCode = Effect.fn("Process.outputAndExitCode")(
  */
 export const output = Effect.fn("Process.output")(function* (options: Run) {
   const { output, exitCode } = yield* outputAndExitCode(options);
-  yield* checkExitCode(options, exitCode);
+  yield* checkExitCode({ command: labelOf(options), exitCode });
   return output;
 });

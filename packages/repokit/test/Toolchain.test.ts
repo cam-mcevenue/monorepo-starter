@@ -169,7 +169,8 @@ layer(NodeServices.layer)("Toolchain", (it) => {
       const error = yield* Effect.flatMap(Repo.Repo, (repo) =>
         repo.checkExamples({ compiler: ["no-such-compiler"] }),
       ).pipe(Effect.provide(Repo.layerAt(root).pipe(Layer.provide(Toolchain.layer))), Effect.flip);
-      expect(error).toMatchObject({ _tag: "CompilerFailed", compiler: "no-such-compiler" });
+      expect(error).toMatchObject({ _tag: "ProcessExited", command: "no-such-compiler" });
+      expect(error.message).toMatch(/no-such-compiler exited with [1-9]\d*/);
       const left = yield* fs.readDirectory(path.join(root, "packages/a"));
       expect(left.filter((entry) => entry.startsWith(".rk-docs-"))).toEqual([]);
     }),
