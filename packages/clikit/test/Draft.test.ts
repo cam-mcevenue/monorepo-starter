@@ -169,7 +169,7 @@ describe("committing", () => {
     }).pipe(Effect.provide(inMemory)),
   );
 
-  it.effect("a Draft with no changes runs no after-commit action", () =>
+  it.effect("a Draft with no changes still runs its after-commit actions", () =>
     Effect.gen(function* () {
       const draft = yield* Draft.Draft;
       const ran = yield* Ref.make(0);
@@ -177,10 +177,28 @@ describe("committing", () => {
         "vp install",
         Ref.update(ran, (n) => n + 1),
       );
+      yield* draft.adviseAfterCommit("vp fmt");
       const committed = yield* draft.commit.pipe(Effect.provideService(DryRun.DryRun, false));
-      expect(committed).toEqual({ dryRun: false, changes: [], runs: [], userRuns: [] });
-      expect(yield* Ref.get(ran)).toBe(0);
+      expect(committed).toEqual({
+        dryRun: false,
+        changes: [],
+        runs: ["vp install"],
+        userRuns: ["vp fmt"],
+      });
+      expect(yield* Ref.get(ran)).toBe(1);
     }).pipe(Effect.provide(inMemory)),
+  );
+
+  it.effect(
+    "holds nothing for a removal of what isn't there, or a write that changes nothing",
+    () =>
+      Effect.gen(function* () {
+        const draft = yield* Draft.Draft;
+        yield* draft.remove(at("missing.txt"));
+        yield* draft.writeFileString(at("README.md"), "# Toy");
+        const committed = yield* draft.commit.pipe(Effect.provideService(DryRun.DryRun, true));
+        expect(committed.changes).toEqual([]);
+      }).pipe(Effect.provide(inMemory)),
   );
 });
 

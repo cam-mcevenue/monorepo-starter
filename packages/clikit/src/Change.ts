@@ -31,26 +31,26 @@ import { Schema } from "effect";
  * @category schemas
  * @since 1.0.0
  */
-export const Change = Schema.Union([
-  Schema.TaggedStruct("Copy", {
+export const Change = Schema.TaggedUnion({
+  Copy: {
     /** The file or directory copied, absolute. */
     from: Schema.String,
     /** Where it is copied to, absolute. */
     to: Schema.String,
-  }),
-  Schema.TaggedStruct("Create", {
+  },
+  Create: {
     /** The file created, absolute. */
     path: Schema.String,
-  }),
-  Schema.TaggedStruct("Update", {
+  },
+  Update: {
     /** The file written over, absolute. */
     path: Schema.String,
-  }),
-  Schema.TaggedStruct("Remove", {
+  },
+  Remove: {
     /** The file or directory removed, absolute. */
     path: Schema.String,
-  }),
-]).pipe(Schema.toTaggedUnion("_tag"));
+  },
+});
 /**
  * One change to files, as a Result reports it.
  *

@@ -72,7 +72,10 @@ export interface Service {
   readonly readDirectory: (
     path: string,
   ) => Effect.Effect<ReadonlyArray<string>, PlatformError.PlatformError>;
-  /** Holds a write of `contents` to `path`. A second write to the same file replaces the first. */
+  /**
+   * Holds a write of `contents` to `path`, unless the file already holds them.
+   * A second write to a file nothing has touched since replaces the first.
+   */
   readonly writeFileString: (path: string, contents: string) => Effect.Effect<void>;
   /** Holds a copy of a file or directory, which must be there. */
   readonly copy: (from: string, to: string) => Effect.Effect<void, PlatformError.PlatformError>;
@@ -96,8 +99,8 @@ export interface Service {
   /**
    * Applies the held changes in order, then runs the after-commit actions in
    * order. Under a dry run, applies and runs nothing. Either way it reports
-   * them and empties the Draft. A Draft with no changes commits nothing and
-   * runs no action, so a retry that finds nothing to do does nothing.
+   * them and empties the Draft. A command that needs no action when nothing
+   * changed queues none.
    */
   readonly commit: Effect.Effect<
     Committed,
@@ -135,16 +138,25 @@ type Held = Data.TaggedEnum<{
 }>;
 const Held = Data.taggedEnum<Held>();
 
-interface Action {
-  readonly label: string;
-  /** `undefined` for an action left for the person to run. */
-  readonly run: Effect.Effect<void, Cause.YieldableError> | undefined;
-}
+type Action = Data.TaggedEnum<{
+  /** One `commit` runs. */
+  Run: { readonly label: string; readonly run: Effect.Effect<void, Cause.YieldableError> };
+  /** One left for the person to run. */
+  Advise: { readonly label: string };
+}>;
+const Action = Data.taggedEnum<Action>();
 
 type Files = ReadonlyMap<string, string>;
 
+/** `path` is inside `dir`. */
+const inside = (dir: string, path: string) => path.startsWith(`${dir}/`);
+
 /** `path` is `dir` or inside it. */
-const within = (dir: string, path: string) => path === dir || path.startsWith(`${dir}/`);
+const within = (dir: string, path: string) => path === dir || inside(dir, path);
+
+/** Whether a file, or a directory holding one, is at `path`. */
+const isThere = (files: Files, path: string) =>
+  files.has(path) || [...files.keys()].some((file) => inside(path, file));
 
 const withoutTrailingSlash = (path: string) =>
   path.length > 1 && path.endsWith("/") ? path.slice(0, -1) : path;
@@ -222,10 +234,6 @@ const makeMemory = Effect.fnUntraced(function* (files: Readonly<Record<string, s
   const hold = (held: Held) =>
     Ref.update(state, (s) => ({ ...s, view: applyTo(s.view, held), held: placed(s.held, held) }));
 
-  const isDirectory = (files: Files, path: string) =>
-    [...files.keys()].some((file) => file.startsWith(`${path}/`));
-  const exists = (files: Files, path: string) => files.has(path) || isDirectory(files, path);
-
   const queue = (action: Action) =>
     Ref.update(state, (s) => ({ ...s, actions: [...s.actions, action] }));
 
@@ -235,60 +243,62 @@ const makeMemory = Effect.fnUntraced(function* (files: Readonly<Record<string, s
       return contents ?? (yield* notFound("readFileString", path));
     }),
     exists: Effect.fn("Draft.exists")(function* (path: string) {
-      return exists(yield* view, withoutTrailingSlash(path));
+      return isThere(yield* view, withoutTrailingSlash(path));
     }),
     readDirectory: Effect.fn("Draft.readDirectory")(function* (path: string) {
       const dir = withoutTrailingSlash(path);
       const files = yield* view;
-      if (!isDirectory(files, dir)) {
-        return yield* notFound("readDirectory", path);
-      }
-      const names = new Set<string>();
-      for (const file of files.keys()) {
-        if (file.startsWith(`${dir}/`)) names.add(firstName(file.slice(dir.length + 1)));
-      }
-      return [...names].sort();
+      const names = new Set(
+        [...files.keys()]
+          .filter((file) => inside(dir, file))
+          .map((file) => firstName(file.slice(dir.length + 1))),
+      );
+      return names.size === 0 ? yield* notFound("readDirectory", path) : [...names].sort();
     }),
     writeFileString: Effect.fn("Draft.writeFileString")(function* (path: string, contents: string) {
       const file = withoutTrailingSlash(path);
-      const { disk } = yield* Ref.get(state);
-      yield* hold(Held.Write({ path: file, contents, created: !disk.has(file) }));
+      const { disk, view } = yield* Ref.get(state);
+      if (view.get(file) !== contents) {
+        yield* hold(Held.Write({ path: file, contents, created: !disk.has(file) }));
+      }
     }),
     copy: Effect.fn("Draft.copy")(function* (from: string, to: string) {
       const source = withoutTrailingSlash(from);
-      if (!exists(yield* view, source)) {
+      if (!isThere(yield* view, source)) {
         return yield* notFound("copy", from);
       }
       yield* hold(Held.Copy({ from: source, to: withoutTrailingSlash(to) }));
     }),
     remove: Effect.fn("Draft.remove")(function* (path: string) {
-      yield* hold(Held.Remove({ path: withoutTrailingSlash(path) }));
+      const target = withoutTrailingSlash(path);
+      if (isThere(yield* view, target)) {
+        yield* hold(Held.Remove({ path: target }));
+      }
     }),
-    afterCommitAction: <E extends Cause.YieldableError, R>(
-      label: string,
-      action: Effect.Effect<void, E, R>,
-    ) =>
-      Effect.flatMap(Effect.context<R>(), (context) =>
-        queue({ label, run: Effect.provideContext(action, context) }),
-      ),
-    adviseAfterCommit: (label: string) => queue({ label, run: undefined }),
+    afterCommitAction: Effect.fn("Draft.afterCommitAction")(function* <
+      E extends Cause.YieldableError,
+      R,
+    >(label: string, action: Effect.Effect<void, E, R>) {
+      const context = yield* Effect.context<R>();
+      yield* queue(Action.Run({ label, run: Effect.provideContext(action, context) }));
+    }),
+    adviseAfterCommit: Effect.fn("Draft.adviseAfterCommit")(function* (label: string) {
+      yield* queue(Action.Advise({ label }));
+    }),
     commit: Effect.gen(function* () {
       const dryRun = yield* DryRun;
       const { disk, held, actions } = yield* Ref.get(state);
       const applied = dryRun ? disk : held.reduce(applyTo, disk);
       yield* Ref.set(state, { disk: applied, view: applied, held: [], actions: [] });
-      if (held.length === 0) {
-        return { dryRun, changes: [], runs: [], userRuns: [] } satisfies Committed;
-      }
-      const runs = actions.filter((action) => action.run !== undefined);
+      const runs = actions.filter(Action.$is("Run"));
       if (!dryRun) {
-        yield* Effect.forEach(runs, (action) => action.run ?? Effect.void, { discard: true });
+        yield* Effect.forEach(runs, (action) => action.run, { discard: true });
       }
       return {
         dryRun,
         changes: held.map(changeOf),
         runs: runs.map((action) => action.label),
-        userRuns: actions.filter((action) => action.run === undefined).map((a) => a.label),
+        userRuns: actions.filter(Action.$is("Advise")).map((action) => action.label),
       } satisfies Committed;
     }).pipe(Effect.withSpan("Draft.commit")),
   });
@@ -314,8 +324,10 @@ const makeMemory = Effect.fnUntraced(function* (files: Readonly<Record<string, s
  * @category layers
  * @since 1.0.0
  */
-export const layerMemory = (options: { readonly files: Readonly<Record<string, string>> }) =>
-  Layer.effect(Draft, makeMemory(options.files));
+export const layerMemory = (options: {
+  /** Each absolute path, mapped to the file's text. */
+  readonly files: Readonly<Record<string, string>>;
+}) => Layer.effect(Draft, makeMemory(options.files));
 
 const LABEL_WIDTH = "remove".length;
 
@@ -348,7 +360,7 @@ const show = Effect.gen(function* () {
  * )
  * ```
  *
- * @category printing
+ * @category formatting
  * @since 1.0.0
  */
 export const text = (result: Committed) =>
@@ -384,12 +396,15 @@ export const text = (result: Committed) =>
  * person, in order, as one instruction, the same under a dry run. `purpose`
  * says why to run one, such as `to relink the repo's packages`.
  *
- * @category printing
+ * @category formatting
  * @since 1.0.0
  */
 export const advice = (
   result: Pick<Committed, "userRuns">,
-  options: { readonly purpose?: (label: string) => string | undefined } = {},
+  options: {
+    /** Why to run an action, such as `to format what it wrote`; nothing when `undefined`. */
+    readonly purpose?: (label: string) => string | undefined;
+  } = {},
 ) =>
   Effect.map(show, (s): ReadonlyArray<string> =>
     result.userRuns.length === 0
