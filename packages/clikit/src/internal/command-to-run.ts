@@ -79,7 +79,7 @@ const flagPlaceholder = (flag: CommandSpec.Flag) => {
   if (flag.type._tag === "Boolean") {
     return flagSpelling(flag);
   }
-  const placeholder = `--${flag.name} <${flag.metavar ?? flag.name}>`;
+  const placeholder = `${flagSpelling(flag)} <${flag.metavar ?? flag.name}>`;
   return flag.variadic === undefined ? placeholder : `${placeholder}...`;
 };
 

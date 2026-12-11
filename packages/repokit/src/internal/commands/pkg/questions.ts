@@ -63,12 +63,13 @@ export const resolvePublicScope = Effect.fnUntraced(function* (options: {
   if (fromName !== undefined) {
     return fromName;
   }
-  const answer = yield* Ask.Prompt(
-    Prompt.String({
+  const answer = yield* Ask.Prompt({
+    prompt: Prompt.String({
       message: "Public scope?",
       validate: (value) => Model.decodeScope(value).pipe(Effect.mapError((error) => error.message)),
     }),
-    { param: Options.publicScopeFlag, intro: explainScope },
-  );
+    param: Options.publicScopeFlag,
+    intro: explainScope,
+  });
   return yield* Model.decodeScope(answer);
 });

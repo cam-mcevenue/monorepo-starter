@@ -178,7 +178,8 @@ const wipe = Command.make("wipe", { yes: wipeYes }, (options) =>
   Effect.gen(function* () {
     const wiped =
       options.yes ||
-      (yield* Ask.Prompt(Prompt.Confirm({ message: "Wipe?", initial: false }), {
+      (yield* Ask.Prompt({
+        prompt: Prompt.Confirm({ message: "Wipe?", initial: false }),
         param: wipeYes,
       }));
     return { wiped };
@@ -653,7 +654,7 @@ type StringParam = Ask.StringOptions["param"];
 type SelectParam = Ask.SelectOptions["param"];
 type MultiSelectParam = Ask.MultiSelectOptions["param"];
 type ConfirmParam = Ask.ConfirmOptions["param"];
-type PromptParam = Ask.Asking["param"];
+type PromptParam = Ask.PromptOptions<unknown>["param"];
 export const paramTypes: [
   stringOptionalText: Takes<StringParam, typeof deployTarget>,
   stringRequiredText: Takes<StringParam, Flag.Flag<string>>,

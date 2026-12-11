@@ -31,8 +31,8 @@ import * as CliKitError from "./CliKitError.ts";
  * **Details**
  *
  * Effect hands a handler only its own input, so the command to run instead is
- * read from the whole tree. A command never reads it itself: the `Asker`
- * does, when nobody can answer a question.
+ * read from the whole tree. A command never reads it itself: `Ask` does,
+ * when nobody can answer a question.
  *
  * @category services
  * @since 1.0.0
@@ -42,34 +42,37 @@ export class CommandTree extends Context.Service<CommandTree, Command.Command.An
 ) {}
 
 /**
- * How a prompt is asked, whatever the prompt.
+ * The options of `Ask.Prompt`: any Effect prompt, and the parameter that
+ * answers it.
  *
  * @category models
  * @since 1.0.0
  */
-export interface Asking<R = never> {
+export interface PromptOptions<A, R = never> {
+  /** The prompt to ask. */
+  readonly prompt: EffectPrompt.Prompt<A>;
   /**
    * The flag or argument that answers it, as the command declares it. It has
    * one name, and the command being run has it: either failing is a defect.
    */
   readonly param: Param.Any;
-  /** The values to list when nobody can answer, for a choice. */
-  readonly available?: ReadonlyArray<string>;
   /** Runs before the prompt, and only when it is asked, such as an explainer on stderr. */
   readonly intro?: Effect.Effect<void, never, R>;
 }
 
 /**
- * The shape of the `Asker` service.
+ * The shape of the `Ask` service.
  *
  * @category models
  * @since 1.0.0
  */
 export interface Service {
-  /** Ask `prompt` when someone can answer; otherwise fail with `MissingInput`. */
+  /**
+   * Ask `prompt` when someone can answer; otherwise fail with `MissingInput`,
+   * listing `available` for a choice.
+   */
   readonly ask: <A, R = never>(
-    prompt: EffectPrompt.Prompt<A>,
-    asking: Asking<R>,
+    options: PromptOptions<A, R> & { readonly available?: ReadonlyArray<string> },
   ) => Effect.Effect<A, CliKitError.MissingInput, R | CommandTree>;
 }
 
@@ -86,7 +89,7 @@ export interface Service {
  * @category services
  * @since 1.0.0
  */
-export class Asker extends Context.Service<Asker, Service>()("@camocado/clikit/Ask/Asker") {}
+export class Ask extends Context.Service<Ask, Service>()("@camocado/clikit/Ask") {}
 
 /**
  * Asks any Effect prompt, answered by `param`.
@@ -105,18 +108,20 @@ export class Asker extends Context.Service<Asker, Service>()("@camocado/clikit/A
  *
  * const watch = Flag.Boolean("watch").pipe(Flag.withDefault(false), CliKit.canAsk)
  *
- * const watching = Ask.Prompt(Prompt.Toggle({ message: "Watch for changes?" }), { param: watch })
+ * const watching = Ask.Prompt({
+ *   prompt: Prompt.Toggle({ message: "Watch for changes?" }),
+ *   param: watch
+ * })
  * ```
  *
  * @category questions
  * @since 1.0.0
  */
 export const Prompt = Effect.fn("Ask.Prompt")(function* <A, R = never>(
-  prompt: EffectPrompt.Prompt<A>,
-  asking: Asking<R>,
+  options: PromptOptions<A, R>,
 ) {
-  const asker = yield* Asker;
-  return yield* asker.ask(prompt, asking);
+  const ask = yield* Ask;
+  return yield* ask.ask(options);
 });
 
 /**
@@ -145,9 +150,37 @@ export interface Answering<A, R = never> {
 export interface StringOptions<R = never>
   extends Answering<Option.Option<string>, R>, EffectPrompt.TextOptions {}
 
-/** `intro`, when there is one, for `Asking`. */
-const introOf = <R>(intro: Effect.Effect<void, never, R> | undefined) =>
-  intro === undefined ? {} : { intro };
+/** What `Ask` adds to a question's prompt, as `PromptOptions` takes it. */
+const answeredBy = <R>(options: {
+  readonly param: Param.Any;
+  readonly intro?: Effect.Effect<void, never, R> | undefined;
+}) => ({
+  param: options.param,
+  ...(options.intro === undefined ? {} : { intro: options.intro }),
+});
+
+/** Effect's own options for a question's prompt: all but what `Ask` adds. */
+const effectOptions = <
+  T extends {
+    readonly param: unknown;
+    readonly provided: unknown;
+    readonly intro?: unknown;
+    readonly what?: unknown;
+    readonly choices?: unknown;
+  },
+>(
+  options: T,
+) => {
+  const {
+    param: _param,
+    provided: _provided,
+    intro: _intro,
+    what: _what,
+    choices: _choices,
+    ...effect
+  } = options;
+  return effect;
+};
 
 /**
  * Returns a text parameter's value when it was given, and otherwise asks for
@@ -177,11 +210,13 @@ const introOf = <R>(intro: Effect.Effect<void, never, R> | undefined) =>
  * @since 1.0.0
  */
 export const String = Effect.fn("Ask.String")(function* <R = never>(options: StringOptions<R>) {
-  const { param, provided, intro, ...text } = options;
-  if (Option.isSome(provided)) {
-    return provided.value;
+  if (Option.isSome(options.provided)) {
+    return options.provided.value;
   }
-  return yield* Prompt(EffectPrompt.String(text), { param, ...introOf(intro) });
+  return yield* Prompt({
+    prompt: EffectPrompt.String(effectOptions(options)),
+    ...answeredBy(options),
+  });
 });
 
 /**
@@ -221,31 +256,8 @@ export interface SelectOptions<E = never, R = never> extends Choosing<
 export interface MultiSelectOptions<E = never, R = never>
   extends Choosing<ReadonlyArray<string>, E, R>, EffectPrompt.MultiSelectOptions {}
 
-/** Effect's own select options, out of a question's. */
-const selectOptions = <
-  T extends {
-    readonly param: unknown;
-    readonly provided: unknown;
-    readonly intro?: unknown;
-    readonly what: string;
-    readonly choices: unknown;
-  },
->(
-  options: T,
-) => {
-  const {
-    param: _param,
-    provided: _provided,
-    intro: _intro,
-    what: _what,
-    choices: _choices,
-    ...select
-  } = options;
-  return select;
-};
-
 /**
- * The choices `options` offers, each as a `SelectChoice`, and how they are
+ * The choices `options` offers, each as a `SelectChoice`, and their titles,
  * listed when nobody can pick; failing with `EmptyChoices` when there are none.
  */
 const offered = Effect.fnUntraced(function* <A, E, R>(options: Choosing<A, E, R>) {
@@ -255,12 +267,7 @@ const offered = Effect.fnUntraced(function* <A, E, R>(options: Choosing<A, E, R>
   if (choices.length === 0) {
     return yield* new CliKitError.EmptyChoices({ what: options.what });
   }
-  const asking: Asking<R> = {
-    param: options.param,
-    available: choices.map((choice) => choice.title),
-    ...introOf(options.intro),
-  };
-  return { choices, asking };
+  return { choices, available: choices.map((choice) => choice.title) };
 });
 
 /**
@@ -310,8 +317,13 @@ export const Select = Effect.fn("Ask.Select")(function* <E = never, R = never>(
   if (Option.isSome(options.provided)) {
     return options.provided.value;
   }
-  const { choices, asking } = yield* offered(options);
-  return yield* Prompt(EffectPrompt.Select({ ...selectOptions(options), choices }), asking);
+  const { choices, available } = yield* offered(options);
+  const ask = yield* Ask;
+  return yield* ask.ask({
+    prompt: EffectPrompt.Select({ ...effectOptions(options), choices }),
+    ...answeredBy(options),
+    available,
+  });
 });
 
 /**
@@ -364,8 +376,13 @@ export const MultiSelect = Effect.fn("Ask.MultiSelect")(function* <E = never, R 
   if (options.provided.length > 0) {
     return options.provided;
   }
-  const { choices, asking } = yield* offered(options);
-  const picked = Prompt(EffectPrompt.MultiSelect({ ...selectOptions(options), choices }), asking);
+  const { choices, available } = yield* offered(options);
+  const ask = yield* Ask;
+  const picked = ask.ask({
+    prompt: EffectPrompt.MultiSelect({ ...effectOptions(options), choices }),
+    ...answeredBy(options),
+    available,
+  });
   return yield* (options.min ?? 0) > 0
     ? picked
     : Effect.catchTag(picked, "MissingInput", () => Effect.succeed([]));
@@ -413,12 +430,11 @@ export interface ConfirmOptions<R = never>
  * @since 1.0.0
  */
 export const Confirm = Effect.fn("Ask.Confirm")(function* <R = never>(options: ConfirmOptions<R>) {
-  const { param, provided, intro, ...confirm } = options;
-  if (provided) {
+  if (options.provided) {
     return true;
   }
-  return yield* Prompt(EffectPrompt.Confirm({ initial: false, ...confirm }), {
-    param,
-    ...introOf(intro),
+  return yield* Prompt({
+    prompt: EffectPrompt.Confirm({ initial: false, ...effectOptions(options) }),
+    ...answeredBy(options),
   });
 });

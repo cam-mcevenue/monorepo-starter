@@ -32,7 +32,7 @@ import * as BuiltIns from "./internal/built-ins.ts";
 import * as CommandToRun from "./internal/command-to-run.ts";
 import * as Formatter from "./internal/formatter.ts";
 import * as Ask from "./Ask.ts";
-import * as AskerLayer from "./internal/asker.ts";
+import * as AskLayer from "./internal/ask.ts";
 import * as RootSearch from "./internal/root.ts";
 import * as RunMode from "./internal/run-mode.ts";
 import * as Spacer from "./internal/spacing.ts";
@@ -198,7 +198,7 @@ const base = (options: { readonly invocation: string }) =>
         Layer.succeed(Invocation, options.invocation),
         BuiltIns.layer,
         Style.layer,
-        AskerLayer.layer({
+        AskLayer.layer({
           noInput: RunMode.noInput(args),
           commandToRun: (root, asked) =>
             CommandToRun.toRun({
@@ -239,7 +239,7 @@ const withRoot = (options: { readonly invocation: string; readonly rootMarker: R
  *
  * **Details**
  *
- * Provides the `Asker`, `Style` and `Invocation`. Effect's formatter starts
+ * Provides `Ask`, `Style` and `Invocation`. Effect's formatter starts
  * help examples with the invocation, and Effect's built-in flags are limited
  * to `--help`, `--version` and `--completions`. It reads the arguments from
  * `Stdio`, as `Command.run` does, to see `--no-input`.
@@ -269,7 +269,7 @@ export function layer(options: { readonly invocation: string }): ReturnType<type
  *
  * **Details**
  *
- * Provides the `Asker`, `Style` and `Invocation`. Effect's formatter starts
+ * Provides `Ask`, `Style` and `Invocation`. Effect's formatter starts
  * help examples with the invocation, and Effect's built-in flags are limited
  * to `--help`, `--version` and `--completions`. It reads the arguments from
  * `Stdio`, as `Command.run` does, to see `--no-input`.

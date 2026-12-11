@@ -23,20 +23,17 @@ const onlySpelling = (param: Param.Any) => {
 };
 
 const interactive = Layer.effect(
-  Ask.Asker,
+  Ask.Ask,
   Effect.gen(function* () {
     const context = yield* Effect.context<FileSystem.FileSystem | Path.Path | Terminal.Terminal>();
     const spacer = yield* Spacer.Spacer;
-    return Ask.Asker.of({
-      ask: Effect.fn("Asker.ask")(function* <A, R>(
-        prompt: Prompt.Prompt<A>,
-        asking: Ask.Asking<R>,
-      ) {
-        yield* onlySpelling(asking.param);
+    return Ask.Ask.of({
+      ask: Effect.fn("Ask.ask")(function* <A, R>(options: Ask.PromptOptions<A, R>) {
+        yield* onlySpelling(options.param);
         return yield* spacer.spaced(
           Effect.andThen(
-            asking.intro ?? Effect.void,
-            Prompt.run(prompt).pipe(
+            options.intro ?? Effect.void,
+            Prompt.run(options.prompt).pipe(
               Effect.provideContext(context),
               Effect.catchTag("QuitError", () => Effect.interrupt),
             ),
@@ -49,13 +46,12 @@ const interactive = Layer.effect(
 
 const nonInteractive = (commandToRun: CommandToRun) =>
   Layer.succeed(
-    Ask.Asker,
-    Ask.Asker.of({
-      ask: Effect.fn("Asker.ask")(function* <A, R>(
-        _prompt: Prompt.Prompt<A>,
-        asking: Ask.Asking<R>,
+    Ask.Ask,
+    Ask.Ask.of({
+      ask: Effect.fn("Ask.ask")(function* <A, R>(
+        options: Ask.PromptOptions<A, R> & { readonly available?: ReadonlyArray<string> },
       ) {
-        const spelling = yield* onlySpelling(asking.param);
+        const spelling = yield* onlySpelling(options.param);
         const usage = commandToRun(yield* Ask.CommandTree, spelling);
         if (usage === undefined) {
           return yield* Effect.die(new Error(`asked for ${spelling}, which the command lacks`));
@@ -63,7 +59,7 @@ const nonInteractive = (commandToRun: CommandToRun) =>
         return yield* new CliKitError.MissingInput({
           flags: [spelling],
           usage,
-          ...(asking.available === undefined ? {} : { available: asking.available }),
+          ...(options.available === undefined ? {} : { available: options.available }),
         });
       }),
     }),
@@ -78,7 +74,7 @@ const nonInteractive = (commandToRun: CommandToRun) =>
 export type CommandToRun = (root: Command.Command.Any, asked: string) => string | undefined;
 
 /**
- * The `Asker` for this run.
+ * The `Ask` service for this run.
  *
  * **Details**
  *

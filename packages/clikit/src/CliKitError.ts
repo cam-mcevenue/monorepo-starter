@@ -52,7 +52,7 @@ export const isCliKitError = (u: unknown): u is CliKitError => Predicate.hasProp
  *
  * **Details**
  *
- * The `Asker` fails with it when stdin or stdout isn't a terminal, or
+ * `Ask` fails with it when stdin or stdout isn't a terminal, or
  * `--no-input` was given. Its message names the flags that answer the prompt,
  * the choices when there were any, and the whole command to run instead.
  *

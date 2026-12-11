@@ -2,7 +2,7 @@
  * How commands offer packages to pick: each by the name naming it gives back,
  * shown as `<name> (<path>)`, so two packages in folders of one name stay apart.
  */
-import { Effect, Option, Path, Schema } from "effect";
+import { Effect, Path, Schema } from "effect";
 import { Prompt } from "effect/cli";
 import * as Ask from "@camocado/clikit/Ask";
 import * as Model from "../../Model.ts";
@@ -54,18 +54,12 @@ export const listingAvailable =
  *
  * @internal
  */
-export const choosePackage = Effect.fnUntraced(function* <E, R>(options: {
-  /** The name given on the command line, if any. */
-  readonly provided: Option.Option<string>;
-  /** The argument that answers this, as the command declares it. */
-  readonly param: Ask.SelectOptions["param"];
-  /** The question shown at the prompt. */
-  readonly message: string;
-  /** The packages to pick from, read only when no name was given. */
-  readonly choices: Effect.Effect<ReadonlyArray<Model.ListedPackage>, E, R>;
-  /** What the choices are, for `EmptyChoices`. */
-  readonly what: string;
-}) {
+export const choosePackage = Effect.fnUntraced(function* <E, R>(
+  options: Omit<Ask.SelectOptions, "choices"> & {
+    /** The packages to pick from, read only when no name was given. */
+    readonly choices: Effect.Effect<ReadonlyArray<Model.ListedPackage>, E, R>;
+  },
+) {
   return yield* Model.decodePackageRef(
     yield* Ask.Select({ ...options, choices: asChoices(options.choices) }),
   );

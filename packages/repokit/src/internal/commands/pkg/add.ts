@@ -6,7 +6,7 @@ import * as Model from "../../../Model.ts";
 import * as Plan from "../../../Plan.ts";
 import * as Repo from "../../../Repo.ts";
 import * as Output from "@camocado/clikit/Output";
-import * as Prompt from "./prompt.ts";
+import * as Questions from "./questions.ts";
 import * as PlanOutput from "../plan-output.ts";
 import { applyPlan } from "../apply.ts";
 import * as Options from "../options.ts";
@@ -62,13 +62,13 @@ export const add = Command.make(
       // Load it now, so an unknown template is refused before the other prompts.
       const template = yield* repo.template(templateName);
       const name = yield* Model.decodeNewPackageName(
-        yield* Ask.String({ ...Prompt.packageName, provided: options.name }),
+        yield* Ask.String({ ...Questions.packageName, provided: options.name }),
       );
       const { visibility } = options;
       // A public name's scope sets the Repo's public scope when it has none, as --public-scope would.
       const scope =
         visibility === "public"
-          ? yield* Prompt.resolvePublicScope({
+          ? yield* Questions.resolvePublicScope({
               provided: options.publicScope,
               fromName: name.scope,
             })
