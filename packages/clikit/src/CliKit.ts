@@ -160,12 +160,14 @@ const base = (options: { readonly invocation: string }) =>
   Layer.unwrap(
     Effect.gen(function* () {
       const args = yield* (yield* Stdio.Stdio).args;
+      const noInput = yield* RunMode.noInput(args);
+      const environment = yield* Effect.context<Command.Environment>();
       return Layer.mergeAll(
         Layer.succeed(Invocation, options.invocation),
         BuiltIns.layer,
         Style.layer,
         AskLayer.layer({
-          noInput: RunMode.noInput(args),
+          noInput,
           buildCommandToRun: (root, asked) =>
             CommandToRun.toRun({
               invocation: options.invocation,
@@ -173,7 +175,7 @@ const base = (options: { readonly invocation: string }) =>
               builtIns: BuiltIns.flags,
               args,
               asked,
-            }),
+            }).pipe(Effect.provideContext(environment)),
         }).pipe(Layer.provideMerge(Spacer.layer)),
       );
     }),

@@ -13,7 +13,7 @@ import * as Spacer from "./spacing.ts";
 const resolveAsked = (buildCommandToRun: BuildCommandToRun) =>
   Effect.fnUntraced(function* (param: Param.Any) {
     const named = yield* CommandToRun.onlyName(param);
-    const usage = buildCommandToRun(yield* Ask.CommandTree, named);
+    const usage = yield* buildCommandToRun(yield* Ask.CommandTree, named);
     if (usage === undefined) {
       return yield* Effect.die(
         new Error(`asked for ${CommandToRun.spell(named)}, which the command lacks`),
@@ -79,7 +79,7 @@ const nonInteractive = (buildCommandToRun: BuildCommandToRun) => {
 export type BuildCommandToRun = (
   root: Command.Command.Any,
   asked: CommandToRun.Named,
-) => string | undefined;
+) => Effect.Effect<string | undefined>;
 
 /**
  * The `Ask` service for this run.

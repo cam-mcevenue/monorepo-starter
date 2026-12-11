@@ -170,15 +170,15 @@ const argumentPlaceholder = (argument: CommandSpec.Argument) =>
  *
  * @internal
  */
-export const toRun = (options: {
+export const toRun = Effect.fnUntraced(function* (options: {
   readonly invocation: string;
   /** The root command, with its global flags. */
   readonly root: Command.Command.Any;
   readonly builtIns: Arguments.BuiltIns;
   readonly args: ReadonlyArray<string>;
   readonly asked: Named;
-}): string | undefined => {
-  const reading = Arguments.read(options);
+}) {
+  const reading = yield* Arguments.read(options);
   if (Option.isNone(reading)) {
     return undefined;
   }
@@ -215,4 +215,4 @@ export const toRun = (options: {
       .filter((parameter) => !parameter.given && (parameter.suggested || isAsked(parameter.named)))
       .map((parameter) => parameter.placeholder),
   });
-};
+});
