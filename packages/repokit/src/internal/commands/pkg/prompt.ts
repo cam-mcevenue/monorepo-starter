@@ -7,7 +7,7 @@ import { Prompt } from "effect/cli";
 import * as Model from "../../../Model.ts";
 import * as RepoError from "../../../RepoError.ts";
 import * as Repo from "../../../Repo.ts";
-import * as Interaction from "@camocado/clikit/Interaction";
+import * as Ask from "@camocado/clikit/Ask";
 import * as Options from "../options.ts";
 import * as Style from "@camocado/clikit/Style";
 import * as Settings from "../../../Settings.ts";
@@ -18,7 +18,7 @@ import * as SettingsBlock from "../../settings-block.ts";
  *
  * @internal
  */
-export const packageName: Interaction.Question = {
+export const packageName: Omit<Ask.StringOptions, "provided"> = {
   message: "Package name?",
   param: Options.nameArgument,
   validate: (value) =>
@@ -63,8 +63,7 @@ export const resolvePublicScope = Effect.fnUntraced(function* (options: {
   if (fromName !== undefined) {
     return fromName;
   }
-  const interaction = yield* Interaction.Interaction;
-  const answer = yield* interaction.ask(
+  const answer = yield* Ask.Prompt(
     Prompt.String({
       message: "Public scope?",
       validate: (value) => Model.decodeScope(value).pipe(Effect.mapError((error) => error.message)),

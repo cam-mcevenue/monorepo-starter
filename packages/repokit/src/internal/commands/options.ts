@@ -1,7 +1,6 @@
-import { Effect } from "effect";
-import { Argument, Command, Flag, Prompt } from "effect/cli";
+import { Argument, Command, Flag } from "effect/cli";
 import * as CliKit from "@camocado/clikit/CliKit";
-import * as Interaction from "@camocado/clikit/Interaction";
+import * as Ask from "@camocado/clikit/Ask";
 
 /** @internal */
 export const nameArgument = Argument.String("name").pipe(
@@ -9,7 +8,7 @@ export const nameArgument = Argument.String("name").pipe(
     "The package's package.json name, scope included, e.g. @repo/widget (prompts when omitted)",
   ),
   Argument.optional,
-  CliKit.prompted,
+  CliKit.canAsk,
 );
 
 /**
@@ -21,7 +20,7 @@ export const yesFlag = Flag.Boolean("yes").pipe(
   Flag.withDescription("Skip the confirmation prompt"),
   Flag.withAlias("y"),
   Flag.withDefault(false),
-  CliKit.prompted,
+  CliKit.canAsk,
 );
 
 /**
@@ -31,20 +30,17 @@ export const yesFlag = Flag.Boolean("yes").pipe(
  *
  * @internal
  */
-export const confirmed = Effect.fnUntraced(function* (options: {
+export const confirmed = (options: {
   readonly yes: boolean;
   readonly dryRun: boolean;
   /** The question, such as `Delete @repo/widget (packages/widget)?`. */
   readonly message: string;
-}) {
-  if (options.yes || options.dryRun) {
-    return true;
-  }
-  const interaction = yield* Interaction.Interaction;
-  return yield* interaction.ask(Prompt.Confirm({ message: options.message, initial: false }), {
+}) =>
+  Ask.Confirm({
     param: yesFlag,
+    provided: options.yes || options.dryRun,
+    message: options.message,
   });
-});
 
 /** @internal */
 export const dryRunFlag = Flag.Boolean("dry-run").pipe(

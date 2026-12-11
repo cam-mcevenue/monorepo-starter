@@ -7,13 +7,13 @@ import { Command, CommandSpec, type Param } from "effect/cli";
 import * as Arguments from "./arguments.ts";
 
 /**
- * Marks a flag or argument as a prompted parameter: one its command may ask
+ * Marks a flag or argument as an askable parameter: one its command may ask
  * for, and so names as a placeholder when nobody can answer. Set by
- * `CliKit.prompted`, read from `CommandSpec`.
+ * `CliKit.canAsk`, read from `CommandSpec`.
  *
  * @internal
  */
-export const Prompted = Context.Service<never, true>("@camocado/clikit/CliKit/Prompted");
+export const CanAsk = Context.Service<never, true>("@camocado/clikit/CliKit/CanAsk");
 
 /**
  * The invocation in place of the root command's name, the rest of the command
@@ -67,8 +67,8 @@ export const spellings = (param: Param.Any): ReadonlyArray<string> =>
     },
   );
 
-const isPrompted = (param: { readonly annotations: Context.Context<never> }) =>
-  Option.isSome(Context.getOption(param.annotations, Prompted));
+const isAskable = (param: { readonly annotations: Context.Context<never> }) =>
+  Option.isSome(Context.getOption(param.annotations, CanAsk));
 
 /**
  * `--flag <metavar>`, or `--flag` for a boolean. A repeatable flag ends in
@@ -90,7 +90,7 @@ const argumentPlaceholder = (argument: CommandSpec.Argument) =>
 /**
  * The command to run instead of answering the question `asked` names (`--flag`
  * or `<name>`): the invocation, the command path, the arguments exactly as
- * given, then a placeholder for every prompted parameter not given, and for
+ * given, then a placeholder for every askable parameter not given, and for
  * `asked` when it isn't one. A placeholder for a parameter that repeats says
  * so, as `<name...>` or `--flag <metavar>...`. `undefined` when the arguments don't choose a
  * command, or the command has no parameter `asked`.
@@ -116,13 +116,13 @@ export const toRun = (options: {
       spelled: argumentSpelling(argument),
       placeholder: argumentPlaceholder(argument),
       given: index < positionals,
-      prompted: isPrompted(argument),
+      askable: isAskable(argument),
     })),
     ...spec.flags.map((flag) => ({
       spelled: flagSpelling(flag),
       placeholder: flagPlaceholder(flag),
       given: flags.has(flag.name),
-      prompted: isPrompted(flag),
+      askable: isAskable(flag),
     })),
   ];
   if (!parameters.some((parameter) => isAsked(parameter.spelled))) {
@@ -133,7 +133,7 @@ export const toRun = (options: {
     reading: reading.value,
     args: options.args,
     missing: parameters
-      .filter((parameter) => !parameter.given && (parameter.prompted || isAsked(parameter.spelled)))
+      .filter((parameter) => !parameter.given && (parameter.askable || isAsked(parameter.spelled)))
       .map((parameter) => parameter.placeholder),
   });
 };

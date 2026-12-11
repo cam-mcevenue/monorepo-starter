@@ -52,7 +52,7 @@ export const isCliKitError = (u: unknown): u is CliKitError => Predicate.hasProp
  *
  * **Details**
  *
- * `Interaction` fails with it when stdin or stdout isn't a terminal, or
+ * The `Asker` fails with it when stdin or stdout isn't a terminal, or
  * `--no-input` was given. Its message names the flags that answer the prompt,
  * the choices when there were any, and the whole command to run instead.
  *
@@ -102,7 +102,7 @@ export class MissingInput extends Schema.TaggedError<
  *
  * **Details**
  *
- * `Interaction.orChoose` fails with it whether or not anyone could pick,
+ * `Ask.Select` and `Ask.MultiSelect` fail with it whether or not anyone could pick,
  * since there is nothing to pick from.
  *
  * **Example** (The printed message)

@@ -1,7 +1,7 @@
 import { Effect, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
 import * as CliKit from "@camocado/clikit/CliKit";
-import * as Interaction from "@camocado/clikit/Interaction";
+import * as Ask from "@camocado/clikit/Ask";
 import * as Model from "../../../Model.ts";
 import * as Plan from "../../../Plan.ts";
 import * as Repo from "../../../Repo.ts";
@@ -30,7 +30,7 @@ const text = (result: AddResult) =>
 const templateFlag = Flag.String("template").pipe(
   Flag.withDescription("Template name (prompts when omitted)"),
   Flag.optional,
-  CliKit.prompted,
+  CliKit.canAsk,
 );
 
 /** @internal */
@@ -52,7 +52,7 @@ export const add = Command.make(
   (options) =>
     Effect.gen(function* () {
       const repo = yield* Repo.Repo;
-      const templateName = yield* Interaction.orChoose({
+      const templateName = yield* Ask.Select({
         provided: options.template,
         param: templateFlag,
         message: "Which template?",
@@ -62,7 +62,7 @@ export const add = Command.make(
       // Load it now, so an unknown template is refused before the other prompts.
       const template = yield* repo.template(templateName);
       const name = yield* Model.decodeNewPackageName(
-        yield* Interaction.orAsk(options.name, Prompt.packageName),
+        yield* Ask.String({ ...Prompt.packageName, provided: options.name }),
       );
       const { visibility } = options;
       // A public name's scope sets the Repo's public scope when it has none, as --public-scope would.

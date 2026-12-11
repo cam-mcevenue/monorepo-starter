@@ -29,9 +29,9 @@ import {
   TerminalCapabilities,
 } from "effect/cli";
 import { TestConsole } from "effect/testing";
+import * as Ask from "@camocado/clikit/Ask";
 import * as CliKit from "@camocado/clikit/CliKit";
 import * as CliKitError from "@camocado/clikit/CliKitError";
-import * as Interaction from "@camocado/clikit/Interaction";
 import * as Output from "@camocado/clikit/Output";
 import * as Spacing from "@camocado/clikit/Spacing";
 import * as Style from "@camocado/clikit/Style";
@@ -125,17 +125,17 @@ const deep = Command.make("deep").pipe(
   Command.withSubcommands([failing("down", new Plain({ message: "deep down" }))]),
 );
 
-const deployTarget = Argument.String("target").pipe(Argument.optional, CliKit.prompted);
+const deployTarget = Argument.String("target").pipe(Argument.optional, CliKit.canAsk);
 const deployTag = Flag.String("tag").pipe(
   Flag.withMetavar("image-tag"),
   Flag.withAlias("t"),
   Flag.optional,
-  CliKit.prompted,
+  CliKit.canAsk,
 );
 const deployRegion = Flag.String("region").pipe(Flag.optional);
 
 /**
- * Two prompted parameters, a positional `<target>` and `--tag` with a
+ * Two askable parameters, a positional `<target>` and `--tag` with a
  * metavar, and `--region`, asked only for production, so not marked.
  */
 const deploy = Command.make(
@@ -148,17 +148,19 @@ const deploy = Command.make(
   },
   (options) =>
     Effect.gen(function* () {
-      const target = yield* Interaction.orAsk(options.target, {
-        message: "Target?",
+      const target = yield* Ask.String({
         param: deployTarget,
+        provided: options.target,
+        message: "Target?",
       });
-      const tag = yield* Interaction.orAsk(options.tag, {
-        message: "Image tag?",
+      const tag = yield* Ask.String({
         param: deployTag,
+        provided: options.tag,
+        message: "Image tag?",
       });
       const region =
         target === "production"
-          ? yield* Interaction.orAsk(options.region, { message: "Region?", param: deployRegion })
+          ? yield* Ask.String({ param: deployRegion, provided: options.region, message: "Region?" })
           : "local";
       return { target, tag, region };
     }).pipe(
@@ -169,15 +171,14 @@ const deploy = Command.make(
     ),
 );
 
-const wipeYes = Flag.Boolean("yes").pipe(Flag.withDefault(false), CliKit.prompted);
+const wipeYes = Flag.Boolean("yes").pipe(Flag.withDefault(false), CliKit.canAsk);
 
-/** Any Effect prompt, asked through `Interaction.ask`: a confirmation `--yes` answers. */
+/** Any Effect prompt, asked through `Ask.Prompt`: a confirmation `--yes` answers. */
 const wipe = Command.make("wipe", { yes: wipeYes }, (options) =>
   Effect.gen(function* () {
-    const interaction = yield* Interaction.Interaction;
     const wiped =
       options.yes ||
-      (yield* interaction.ask(Prompt.Confirm({ message: "Wipe?", initial: false }), {
+      (yield* Ask.Prompt(Prompt.Confirm({ message: "Wipe?", initial: false }), {
         param: wipeYes,
       }));
     return { wiped };
@@ -189,7 +190,7 @@ const wipe = Command.make("wipe", { yes: wipeYes }, (options) =>
   ),
 );
 
-const pickSize = Flag.String("size").pipe(Flag.optional, CliKit.prompted);
+const pickSize = Flag.String("size").pipe(Flag.optional, CliKit.canAsk);
 
 /** A choice built at run time: `--size` from `sizes`, which `--none` empties. */
 const pick = Command.make(
@@ -200,9 +201,9 @@ const pick = Command.make(
     titled: Flag.Boolean("titled").pipe(Flag.withDefault(false)),
   },
   (options) =>
-    Interaction.orChoose({
-      provided: options.size,
+    Ask.Select({
       param: pickSize,
+      provided: options.size,
       message: "Size?",
       choices: Effect.succeed(
         options.none
@@ -224,8 +225,8 @@ const pick = Command.make(
     ),
 );
 
-const surveyName = Flag.String("name").pipe(Flag.optional, CliKit.prompted);
-const surveyColour = Flag.String("colour").pipe(Flag.optional, CliKit.prompted);
+const surveyName = Flag.String("name").pipe(Flag.optional, CliKit.canAsk);
+const surveyColour = Flag.String("colour").pipe(Flag.optional, CliKit.canAsk);
 
 /**
  * Two questions, the second with an explainer, then the Result, or a failure
@@ -240,10 +241,15 @@ const survey = Command.make(
   },
   (options) =>
     Effect.gen(function* () {
-      const name = yield* Interaction.orAsk(options.name, { message: "Name?", param: surveyName });
-      const colour = yield* Interaction.orAsk(options.colour, {
-        message: "Colour?",
+      const name = yield* Ask.String({
+        param: surveyName,
+        provided: options.name,
+        message: "Name?",
+      });
+      const colour = yield* Ask.String({
         param: surveyColour,
+        provided: options.colour,
+        message: "Colour?",
         intro: Console.error("The colour goes on the badge."),
       });
       if (options.fail) {
@@ -258,11 +264,11 @@ const survey = Command.make(
     ),
 );
 
-const manySizes = Flag.String("size").pipe(Flag.atLeast(0), CliKit.prompted);
+const manySizes = Flag.String("size").pipe(Flag.atLeast(0), CliKit.canAsk);
 
 /**
  * Several values picked from a list built at run time: `--size`, repeated,
- * from `sizes`, which `--none` empties. `--optional` lets nothing be picked.
+ * from `sizes`, which `--none` empties: at least one, unless `--optional`.
  */
 const many = Command.make(
   "many",
@@ -272,13 +278,13 @@ const many = Command.make(
     optional: Flag.Boolean("optional").pipe(Flag.withDefault(false)),
   },
   (options) =>
-    Interaction.orChooseMany({
-      provided: options.sizes,
+    Ask.MultiSelect({
       param: manySizes,
+      provided: options.sizes,
       message: "Sizes?",
       choices: Effect.succeed(options.none ? [] : ["small", "medium", "large"]),
       what: "sizes",
-      required: !options.optional,
+      min: options.optional ? 0 : 1,
     }).pipe(
       Effect.map((sizes) => ({ sizes })),
       Output.command({
@@ -288,8 +294,8 @@ const many = Command.make(
     ),
 );
 
-const labelFiles = Argument.String("file").pipe(Argument.variadic(), CliKit.prompted);
-const labelTags = Flag.String("tag").pipe(Flag.atLeast(0), CliKit.prompted);
+const labelFiles = Argument.String("file").pipe(Argument.variadic(), CliKit.canAsk);
+const labelTags = Flag.String("tag").pipe(Flag.atLeast(0), CliKit.canAsk);
 
 /**
  * Several values from a variadic argument and a repeatable flag in one
@@ -297,19 +303,21 @@ const labelTags = Flag.String("tag").pipe(Flag.atLeast(0), CliKit.prompted);
  */
 const label = Command.make("label", { files: labelFiles, tags: labelTags }, (options) =>
   Effect.gen(function* () {
-    const files = yield* Interaction.orChooseMany({
-      provided: options.files,
+    const files = yield* Ask.MultiSelect({
       param: labelFiles,
+      provided: options.files,
       message: "Files?",
       choices: Effect.succeed(["a.ts", "b.ts"]),
       what: "files",
+      min: 1,
     });
-    const tags = yield* Interaction.orChooseMany({
-      provided: options.tags,
+    const tags = yield* Ask.MultiSelect({
       param: labelTags,
+      provided: options.tags,
       message: "Tags?",
       choices: Effect.succeed(["new", "old"]),
       what: "tags",
+      min: 1,
     });
     return { files, tags };
   }).pipe(
@@ -337,9 +345,10 @@ const miswired = Command.make(
   "miswired",
   { either: thisOrThat, ambiguous: Flag.Boolean("ambiguous").pipe(Flag.withDefault(false)) },
   (options) =>
-    Interaction.orAsk(options.either, {
-      message: "Which?",
+    Ask.String({
       param: options.ambiguous ? thisOrThat : stray,
+      provided: options.either,
+      message: "Which?",
     }),
 );
 
@@ -609,9 +618,10 @@ const onScreen = Effect.fnUntraced(function* (
  * fails `vpr check`. Never run.
  */
 const asks = Command.make("asks", {}, () =>
-  Interaction.orAsk(Option.none(), {
-    message: "Name?",
+  Ask.String({
     param: Argument.String("name").pipe(Argument.optional),
+    provided: Option.none(),
+    message: "Name?",
   }),
 );
 /** The services a command's handler needs. */
@@ -622,40 +632,43 @@ type Needs<C> =
 /** Whether a command needs `S`. */
 type NeedsService<C, S> = [S] extends [Needs<C>] ? true : false;
 export const runModeTypes: [
-  asking: NeedsService<typeof asks, Interaction.CommandTree>,
+  asking: NeedsService<typeof asks, Ask.CommandTree>,
   withRunMode: NeedsService<
     ReturnType<
       typeof CliKit.withRunMode<"asks", {}, {}, CliKitError.MissingInput, Needs<typeof asks>>
     >,
-    Interaction.CommandTree
+    Ask.CommandTree
   >,
 ] = [true, false];
 
 /**
- * Type-level: `orAsk` and `orChoose` take only a parameter whose value is an
- * `Option<string>`, `orChooseMany` only one whose value is a
- * `ReadonlyArray<string>`, and `ask` takes any. A parameter of the wrong type
- * doesn't compile. If any of these stops holding, its line fails `vpr check`.
- * Never run.
+ * Type-level: `Ask.String` and `Ask.Select` take only a parameter whose value
+ * is an `Option<string>`, `Ask.MultiSelect` only one whose value is a
+ * `ReadonlyArray<string>`, `Ask.Confirm` only a boolean one, and `Ask.Prompt`
+ * any. A parameter of the wrong type doesn't compile. If any of these stops
+ * holding, its line fails `vpr check`. Never run.
  */
 type Takes<Slot, P> = [P] extends [Slot] ? true : false;
-type OrAsk = Interaction.Question["param"];
-type OrChoose = Parameters<typeof Interaction.orChoose>[0]["param"];
-type OrChooseMany = Parameters<typeof Interaction.orChooseMany>[0]["param"];
-type Ask = Interaction.Asking["param"];
+type StringParam = Ask.StringOptions["param"];
+type SelectParam = Ask.SelectOptions["param"];
+type MultiSelectParam = Ask.MultiSelectOptions["param"];
+type ConfirmParam = Ask.ConfirmOptions["param"];
+type PromptParam = Ask.Asking["param"];
 export const paramTypes: [
-  orAskOptionalText: Takes<OrAsk, typeof deployTarget>,
-  orAskRequiredText: Takes<OrAsk, Flag.Flag<string>>,
-  orAskOptionalNumber: Takes<OrAsk, Flag.Flag<Option.Option<number>>>,
-  orChooseOptionalText: Takes<OrChoose, typeof pickSize>,
-  orChooseRepeated: Takes<OrChoose, typeof manySizes>,
-  orChooseManyVariadic: Takes<OrChooseMany, typeof labelFiles>,
-  orChooseManyRepeated: Takes<OrChooseMany, typeof manySizes>,
-  orChooseManyOptionalText: Takes<OrChooseMany, typeof pickSize>,
-  orChooseManyNumbers: Takes<OrChooseMany, Flag.Flag<ReadonlyArray<number>>>,
-  askBoolean: Takes<Ask, typeof wipeYes>,
-  askNumber: Takes<Ask, Flag.Flag<number>>,
-] = [true, false, false, true, false, true, true, false, false, true, true];
+  stringOptionalText: Takes<StringParam, typeof deployTarget>,
+  stringRequiredText: Takes<StringParam, Flag.Flag<string>>,
+  stringOptionalNumber: Takes<StringParam, Flag.Flag<Option.Option<number>>>,
+  selectOptionalText: Takes<SelectParam, typeof pickSize>,
+  selectRepeated: Takes<SelectParam, typeof manySizes>,
+  multiSelectVariadic: Takes<MultiSelectParam, typeof labelFiles>,
+  multiSelectRepeated: Takes<MultiSelectParam, typeof manySizes>,
+  multiSelectOptionalText: Takes<MultiSelectParam, typeof pickSize>,
+  multiSelectNumbers: Takes<MultiSelectParam, Flag.Flag<ReadonlyArray<number>>>,
+  confirmBoolean: Takes<ConfirmParam, typeof wipeYes>,
+  confirmOptionalText: Takes<ConfirmParam, typeof pickSize>,
+  promptBoolean: Takes<PromptParam, typeof wipeYes>,
+  promptNumber: Takes<PromptParam, Flag.Flag<number>>,
+] = [true, false, false, true, false, true, true, false, false, true, false, true, true];
 
 describe("a result", () => {
   it.effect("prints as text on stdout, exiting 0", () =>
@@ -725,7 +738,7 @@ describe("a Result's text, styled", () => {
   );
 });
 
-describe("a prompted parameter", () => {
+describe("an askable parameter", () => {
   it.effect("given, is not asked for", () =>
     Effect.gen(function* () {
       expect(yield* run(["deploy", "staging", "--tag", "v1", "--json"])).toBe(0);
@@ -1012,7 +1025,7 @@ describe("several choices", () => {
     }),
   );
 
-  it.effect("required, won't take nothing picked", () =>
+  it.effect("with a min of 1, won't take nothing picked", () =>
     Effect.gen(function* () {
       const { code } = yield* onScreen(
         ["many"],
@@ -1023,14 +1036,16 @@ describe("several choices", () => {
     }),
   );
 
-  it.effect("required, with nobody to answer, fails naming the flag and listing the choices", () =>
-    Effect.gen(function* () {
-      expect(yield* run(["many"])).toBe(1);
-      expect(yield* stdoutLines).toEqual([]);
-      expect(yield* stderr).toContain(
-        "so pass --size. Available: small, medium, large\n  toy many --size <size>...",
-      );
-    }),
+  it.effect(
+    "with a min of 1 and nobody to answer, fails naming the flag and listing the choices",
+    () =>
+      Effect.gen(function* () {
+        expect(yield* run(["many"])).toBe(1);
+        expect(yield* stdoutLines).toEqual([]);
+        expect(yield* stderr).toContain(
+          "so pass --size. Available: small, medium, large\n  toy many --size <size>...",
+        );
+      }),
   );
 
   it.effect("from a variadic argument, given, are returned without asking", () =>
@@ -1074,7 +1089,7 @@ describe("several choices", () => {
     }),
   );
 
-  it.effect("not required, take nothing picked as none", () =>
+  it.effect("with a min of 0, take nothing picked as none", () =>
     Effect.gen(function* () {
       const { code } = yield* onScreen(["many", "--optional", "--json"], [press("return")]);
       expect(code).toBe(0);
@@ -1082,7 +1097,7 @@ describe("several choices", () => {
     }),
   );
 
-  it.effect("not required, with nobody to answer, are none", () =>
+  it.effect("with a min of 0 and nobody to answer, are none", () =>
     Effect.gen(function* () {
       expect(yield* run(["many", "--optional", "--json"])).toBe(0);
       expect(yield* json).toEqual({ sizes: [] });

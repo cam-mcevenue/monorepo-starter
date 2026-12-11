@@ -1,7 +1,7 @@
 import { Effect, FileSystem, Layer, Path, Terminal } from "effect";
 import { type Command, type Param, Prompt, TerminalCapabilities } from "effect/cli";
 import * as CliKitError from "../CliKitError.ts";
-import * as Interaction from "../Interaction.ts";
+import * as Ask from "../Ask.ts";
 import { spellings } from "./command-to-run.ts";
 import * as Spacer from "./spacing.ts";
 
@@ -23,14 +23,14 @@ const onlySpelling = (param: Param.Any) => {
 };
 
 const interactive = Layer.effect(
-  Interaction.Interaction,
+  Ask.Asker,
   Effect.gen(function* () {
     const context = yield* Effect.context<FileSystem.FileSystem | Path.Path | Terminal.Terminal>();
     const spacer = yield* Spacer.Spacer;
-    return Interaction.Interaction.of({
-      ask: Effect.fn("Interaction.ask")(function* <A, R>(
+    return Ask.Asker.of({
+      ask: Effect.fn("Asker.ask")(function* <A, R>(
         prompt: Prompt.Prompt<A>,
-        asking: Interaction.Asking<R>,
+        asking: Ask.Asking<R>,
       ) {
         yield* onlySpelling(asking.param);
         return yield* spacer.spaced(
@@ -49,14 +49,14 @@ const interactive = Layer.effect(
 
 const nonInteractive = (commandToRun: CommandToRun) =>
   Layer.succeed(
-    Interaction.Interaction,
-    Interaction.Interaction.of({
-      ask: Effect.fn("Interaction.ask")(function* <A, R>(
+    Ask.Asker,
+    Ask.Asker.of({
+      ask: Effect.fn("Asker.ask")(function* <A, R>(
         _prompt: Prompt.Prompt<A>,
-        asking: Interaction.Asking<R>,
+        asking: Ask.Asking<R>,
       ) {
         const spelling = yield* onlySpelling(asking.param);
-        const usage = commandToRun(yield* Interaction.CommandTree, spelling);
+        const usage = commandToRun(yield* Ask.CommandTree, spelling);
         if (usage === undefined) {
           return yield* Effect.die(new Error(`asked for ${spelling}, which the command lacks`));
         }
@@ -78,7 +78,7 @@ const nonInteractive = (commandToRun: CommandToRun) =>
 export type CommandToRun = (root: Command.Command.Any, asked: string) => string | undefined;
 
 /**
- * The `Interaction` for this run.
+ * The `Asker` for this run.
  *
  * **Details**
  *
