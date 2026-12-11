@@ -8,6 +8,7 @@ import * as Model from "../../../Model.ts";
 import * as RepoError from "../../../RepoError.ts";
 import * as Repo from "../../../Repo.ts";
 import * as Interaction from "@camocado/clikit/Interaction";
+import * as Options from "../options.ts";
 import * as Style from "@camocado/clikit/Style";
 import * as Settings from "../../../Settings.ts";
 import * as SettingsBlock from "../../settings-block.ts";
@@ -19,7 +20,7 @@ import * as SettingsBlock from "../../settings-block.ts";
  */
 export const packageName: Interaction.Question = {
   message: "Package name?",
-  flag: "<name>",
+  param: Options.nameArgument,
   validate: (value) =>
     Model.decodeNewPackageName(value).pipe(
       Effect.as(value),
@@ -68,7 +69,7 @@ export const resolvePublicScope = Effect.fnUntraced(function* (options: {
       message: "Public scope?",
       validate: (value) => Model.decodeScope(value).pipe(Effect.mapError((error) => error.message)),
     }),
-    { flag: "--public-scope", intro: explainScope },
+    { param: Options.publicScopeFlag, intro: explainScope },
   );
   return yield* Model.decodeScope(answer);
 });

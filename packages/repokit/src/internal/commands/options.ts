@@ -42,7 +42,7 @@ export const confirmed = Effect.fnUntraced(function* (options: {
   }
   const interaction = yield* Interaction.Interaction;
   return yield* interaction.ask(Prompt.Confirm({ message: options.message, initial: false }), {
-    flag: "--yes",
+    param: yesFlag,
   });
 });
 

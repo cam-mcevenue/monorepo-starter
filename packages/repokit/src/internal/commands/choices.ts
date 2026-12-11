@@ -3,6 +3,7 @@
  * shown as `<name> (<path>)`, so two packages in folders of one name stay apart.
  */
 import { Effect, Option, Path, Schema } from "effect";
+import type { Param } from "effect/cli";
 import * as Interaction from "@camocado/clikit/Interaction";
 import * as Model from "../../Model.ts";
 import * as Repo from "../../Repo.ts";
@@ -56,8 +57,8 @@ export const listingAvailable =
 export const choosePackage = Effect.fnUntraced(function* <E, R>(options: {
   /** The name given on the command line, if any. */
   readonly provided: Option.Option<string>;
-  /** The argument that answers this, such as `<name>`. */
-  readonly flag: string;
+  /** The argument that answers this, as the command declares it. */
+  readonly param: Param.Param<Param.ParamKind, Option.Option<string>>;
   /** The question shown at the prompt. */
   readonly message: string;
   /** The packages to pick from, read only when no name was given. */

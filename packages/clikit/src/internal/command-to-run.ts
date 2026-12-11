@@ -3,7 +3,7 @@
  * so no command spells out its own usage.
  */
 import { Context, Option } from "effect";
-import type { Command, CommandSpec } from "effect/cli";
+import { Command, CommandSpec, type Param } from "effect/cli";
 import * as Arguments from "./arguments.ts";
 
 /**
@@ -42,6 +42,31 @@ export const make = (options: {
   ].join(" ");
 };
 
+/** A flag as a question names it, `--name`. */
+const flagSpelling = (flag: CommandSpec.Flag) => `--${flag.name}`;
+
+/** An argument as a question names it, `<name>`. */
+const argumentSpelling = (argument: CommandSpec.Argument) => `<${argument.name}>`;
+
+/** The name of the one-parameter command `spellings` reads a parameter from. */
+const PARAM_HOLDER = "param";
+
+/**
+ * Every name `param` has, as a question names it: `--name` for a flag,
+ * `<name>` for an argument. Read the way Effect reads a command's, from its
+ * `CommandSpec`, so a parameter built from several (`orElse`) has several.
+ *
+ * @internal
+ */
+export const spellings = (param: Param.Any): ReadonlyArray<string> =>
+  Option.match(
+    CommandSpec.resolve(Command.make(PARAM_HOLDER, { param }), [PARAM_HOLDER], { builtIns: [] }),
+    {
+      onNone: () => [],
+      onSome: (spec) => [...spec.arguments.map(argumentSpelling), ...spec.flags.map(flagSpelling)],
+    },
+  );
+
 const isPrompted = (param: { readonly annotations: Context.Context<never> }) =>
   Option.isSome(Context.getOption(param.annotations, Prompted));
 
@@ -52,7 +77,7 @@ const isPrompted = (param: { readonly annotations: Context.Context<never> }) =>
  */
 const flagPlaceholder = (flag: CommandSpec.Flag) => {
   if (flag.type._tag === "Boolean") {
-    return `--${flag.name}`;
+    return flagSpelling(flag);
   }
   const placeholder = `--${flag.name} <${flag.metavar ?? flag.name}>`;
   return flag.variadic === undefined ? placeholder : `${placeholder}...`;
@@ -88,13 +113,13 @@ export const toRun = (options: {
   const isAsked = (spelled: string) => spelled === options.asked;
   const parameters = [
     ...spec.arguments.map((argument, index) => ({
-      spelled: `<${argument.name}>`,
+      spelled: argumentSpelling(argument),
       placeholder: argumentPlaceholder(argument),
       given: index < positionals,
       prompted: isPrompted(argument),
     })),
     ...spec.flags.map((flag) => ({
-      spelled: `--${flag.name}`,
+      spelled: flagSpelling(flag),
       placeholder: flagPlaceholder(flag),
       given: flags.has(flag.name),
       prompted: isPrompted(flag),

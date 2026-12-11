@@ -52,7 +52,7 @@ export const makePublic = Command.make(
       const repo = yield* Repo.Repo;
       const name = yield* Choices.choosePackage({
         provided: options.name,
-        flag: "<name>",
+        param: Options.nameArgument,
         message: "Which package?",
         choices: repo.privatePackages,
         what: "private packages in packages/",

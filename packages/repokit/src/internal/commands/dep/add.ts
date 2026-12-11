@@ -103,7 +103,7 @@ export const add = Command.make(
       });
       const dependency = yield* Choices.choosePackage({
         provided: options.dependency,
-        flag: "<dependency>",
+        param: Arguments.dependencyArgument,
         message: `Which package does ${target} depend on?`,
         choices: repo.addableDependencies({ target, field }),
         what: `packages in ${RepoDependencies.SIDES.dependency.where} that ${target} doesn't list in ${field}`,

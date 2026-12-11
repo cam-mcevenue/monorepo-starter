@@ -1,8 +1,23 @@
 import { Effect, FileSystem, Layer, Path, Terminal } from "effect";
-import { type Command, Prompt, TerminalCapabilities } from "effect/cli";
+import { type Command, type Param, Prompt, TerminalCapabilities } from "effect/cli";
 import * as CliKitError from "../CliKitError.ts";
 import * as Interaction from "../Interaction.ts";
+import { spellings } from "./command-to-run.ts";
 import * as Spacer from "./spacing.ts";
+
+/**
+ * The parameter a question names, as `--flag` or `<name>`; a defect naming
+ * every name it has when that isn't one, however the question is asked.
+ */
+const spelled = (param: Param.Any) => {
+  const names = spellings(param);
+  const [only, ...more] = names;
+  return only !== undefined && more.length === 0
+    ? Effect.succeed(only)
+    : Effect.die(
+        new Error(`asked for ${names.join(" or ")}, one parameter with ${names.length} names`),
+      );
+};
 
 const interactive = Layer.effect(
   Interaction.Interaction,
@@ -14,6 +29,7 @@ const interactive = Layer.effect(
         prompt: Prompt.Prompt<A>,
         asking: Interaction.Asking<R>,
       ) {
+        yield* spelled(asking.param);
         return yield* spacer.spaced(
           Effect.andThen(
             asking.intro ?? Effect.void,
@@ -36,12 +52,13 @@ const nonInteractive = (commandToRun: CommandToRun) =>
         _prompt: Prompt.Prompt<A>,
         asking: Interaction.Asking<R>,
       ) {
-        const usage = commandToRun(yield* Interaction.CommandTree, asking.flag);
+        const flag = yield* spelled(asking.param);
+        const usage = commandToRun(yield* Interaction.CommandTree, flag);
         if (usage === undefined) {
-          return yield* Effect.die(new Error(`asked for ${asking.flag}, which the command lacks`));
+          return yield* Effect.die(new Error(`asked for ${flag}, which the command lacks`));
         }
         return yield* new CliKitError.MissingInput({
-          flags: [asking.flag],
+          flags: [flag],
           usage,
           ...(asking.available === undefined ? {} : { available: asking.available }),
         });

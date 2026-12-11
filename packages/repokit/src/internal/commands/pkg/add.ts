@@ -27,16 +27,18 @@ const text = (result: AddResult) =>
     `${show.tag("Created", "addition")} ${result.visibility} package ${show.style.code(result.packageName)} at ${show.path(result.packagePath)} from the template -> ${show.path(result.template)}`,
   ]);
 
+const templateFlag = Flag.String("template").pipe(
+  Flag.withDescription("Template name (prompts when omitted)"),
+  Flag.optional,
+  CliKit.prompted,
+);
+
 /** @internal */
 export const add = Command.make(
   "add",
   {
     name: Options.nameArgument,
-    template: Flag.String("template").pipe(
-      Flag.withDescription("Template name (prompts when omitted)"),
-      Flag.optional,
-      CliKit.prompted,
-    ),
+    template: templateFlag,
     visibility: Flag.Literals("visibility", ["public", "private"]).pipe(
       Flag.withDescription(
         "public: published to npm, in the repo's public scope; private: used only inside the repo (the default)",
@@ -52,7 +54,7 @@ export const add = Command.make(
       const repo = yield* Repo.Repo;
       const templateName = yield* Interaction.orChoose({
         provided: options.template,
-        flag: "--template",
+        param: templateFlag,
         message: "Which template?",
         choices: repo.templates,
         what: "templates",

@@ -50,7 +50,7 @@ export const chooseTarget = Effect.fnUntraced(function* (options: {
   const repo = yield* Repo.Repo;
   return yield* Choices.choosePackage({
     ...options,
-    flag: "<target>",
+    param: targetArgument,
     choices: repo.dependencyTargets,
     what: `packages in ${RepoDependencies.SIDES.target.where}`,
   });

@@ -11,15 +11,16 @@
  * Asking needs the CLI's `CommandTree`, which `CliKit.withRunMode` provides:
  * a command that asks doesn't compile until the root command has it.
  *
- * Every question names the one flag or argument that answers it, as `--tag`
- * or `<name>`. Mark the parameters a command may ask for with
+ * Every question names the one flag or argument that answers it: the
+ * `Flag` or `Argument` the command declares, as `param`. A refusal spells it
+ * `--tag` or `<name>`. Mark the parameters a command may ask for with
  * `CliKit.prompted`, so a refusal names every one still missing. A quit at a
  * prompt (Ctrl-C, or the end of input) interrupts the run, which exits 130.
  *
  * @since 1.0.0
  */
 import { Context, Effect, Option } from "effect";
-import { type Command, Prompt } from "effect/cli";
+import { type Command, type Param, Prompt } from "effect/cli";
 import * as CliKitError from "./CliKitError.ts";
 
 /**
@@ -46,8 +47,11 @@ export class CommandTree extends Context.Service<CommandTree, Command.Command.An
  * @since 1.0.0
  */
 export interface Asking<R = never> {
-  /** The flag or argument that answers it, as `--flag` or `<name>`. */
-  readonly flag: string;
+  /**
+   * The flag or argument that answers it, as the command declares it. It has
+   * one name, and the command being run has it: either failing is a defect.
+   */
+  readonly param: Param.Any;
   /** The values to list when nobody can answer, for a choice. */
   readonly available?: ReadonlyArray<string>;
   /** Runs before the prompt, and only when it is asked, such as an explainer on stderr. */
@@ -80,12 +84,15 @@ export interface Service {
  *
  * ```ts
  * import { Effect } from "effect"
- * import { Prompt } from "effect/cli"
+ * import { Flag, Prompt } from "effect/cli"
+ * import * as CliKit from "@camocado/clikit/CliKit"
  * import * as Interaction from "@camocado/clikit/Interaction"
+ *
+ * const yes = Flag.Boolean("yes").pipe(Flag.withDefault(false), CliKit.prompted)
  *
  * const confirm = Effect.gen(function* () {
  *   const interaction = yield* Interaction.Interaction
- *   return yield* interaction.ask(Prompt.Confirm({ message: "Remove it?" }), { flag: "--yes" })
+ *   return yield* interaction.ask(Prompt.Confirm({ message: "Remove it?" }), { param: yes })
  * })
  * ```
  *
@@ -105,8 +112,8 @@ export class Interaction extends Context.Service<Interaction, Service>()(
 export interface Question<R = never> {
   /** The question shown at the prompt. */
   readonly message: string;
-  /** The flag or argument that answers it, as `--flag` or `<name>`. */
-  readonly flag: string;
+  /** The optional text flag or argument that answers it, as the command declares it. */
+  readonly param: Param.Param<Param.ParamKind, Option.Option<string>>;
   /** Fails with the sentence to show, and the question is asked again. */
   readonly validate?: (value: string) => Effect.Effect<string, string>;
   /** Runs before the question, and only when it is asked. */
@@ -130,11 +137,15 @@ export interface Question<R = never> {
  *
  * ```ts
  * import { Option } from "effect"
+ * import { Argument } from "effect/cli"
+ * import * as CliKit from "@camocado/clikit/CliKit"
  * import * as Interaction from "@camocado/clikit/Interaction"
+ *
+ * const nameArgument = Argument.String("name").pipe(Argument.optional, CliKit.prompted)
  *
  * declare const given: Option.Option<string>
  *
- * const name = Interaction.orAsk(given, { message: "Package name?", flag: "<name>" })
+ * const name = Interaction.orAsk(given, { message: "Package name?", param: nameArgument })
  * ```
  *
  * @category utils
@@ -154,7 +165,7 @@ export const orAsk = Effect.fn("Interaction.orAsk")(function* <R = never>(
       ...(question.validate === undefined ? {} : { validate: question.validate }),
     }),
     {
-      flag: question.flag,
+      param: question.param,
       ...(question.intro === undefined ? {} : { intro: question.intro }),
     },
   );
@@ -174,14 +185,15 @@ export interface Choice {
 }
 
 /**
- * What `orChoose` and `orChooseMany` need beyond the values given.
+ * What `orChoose` and `orChooseMany` need beyond the values given, which
+ * `param` parses as an `A`.
  *
  * @category models
  * @since 1.0.0
  */
-export interface Choosing<E, R> {
-  /** The flag or argument that answers this, as `--flag` or `<name>`. */
-  readonly flag: string;
+export interface Choosing<A, E, R> {
+  /** The flag or argument that answers this, as the command declares it. */
+  readonly param: Param.Param<Param.ParamKind, A>;
   /** The question shown at the prompt. */
   readonly message: string;
   /** The values to pick from, read only when no value was given. */
@@ -194,7 +206,7 @@ export interface Choosing<E, R> {
  * The choices `options` offers, each as a `Choice`, and how `ask` lists them
  * when nobody can pick; failing with `EmptyChoices` when there are none.
  */
-const offered = Effect.fnUntraced(function* <E, R>(options: Choosing<E, R>) {
+const offered = Effect.fnUntraced(function* <A, E, R>(options: Choosing<A, E, R>) {
   const choices = (yield* options.choices).map((choice): Choice =>
     typeof choice === "string" ? { title: choice, value: choice } : choice,
   );
@@ -202,7 +214,7 @@ const offered = Effect.fnUntraced(function* <E, R>(options: Choosing<E, R>) {
     return yield* new CliKitError.EmptyChoices({ what: options.what });
   }
   const asking: Asking = {
-    flag: options.flag,
+    param: options.param,
     available: choices.map((choice) => choice.title),
   };
   return { choices, asking };
@@ -229,13 +241,17 @@ const offered = Effect.fnUntraced(function* <E, R>(options: Choosing<E, R>) {
  *
  * ```ts
  * import { Effect, Option } from "effect"
+ * import { Flag } from "effect/cli"
+ * import * as CliKit from "@camocado/clikit/CliKit"
  * import * as Interaction from "@camocado/clikit/Interaction"
+ *
+ * const templateFlag = Flag.String("template").pipe(Flag.optional, CliKit.prompted)
  *
  * declare const given: Option.Option<string>
  *
  * const template = Interaction.orChoose({
  *   provided: given,
- *   flag: "--template",
+ *   param: templateFlag,
  *   message: "Which template?",
  *   choices: Effect.succeed(["pkg-effect"]),
  *   what: "templates"
@@ -246,7 +262,7 @@ const offered = Effect.fnUntraced(function* <E, R>(options: Choosing<E, R>) {
  * @since 1.0.0
  */
 export const orChoose = Effect.fn("Interaction.orChoose")(function* <E, R>(
-  options: Choosing<E, R> & {
+  options: Choosing<Option.Option<string>, E, R> & {
     /** The value given on the command line, if any. */
     readonly provided: Option.Option<string>;
   },
@@ -283,13 +299,17 @@ export const orChoose = Effect.fn("Interaction.orChoose")(function* <E, R>(
  *
  * ```ts
  * import { Effect } from "effect"
+ * import { Flag } from "effect/cli"
+ * import * as CliKit from "@camocado/clikit/CliKit"
  * import * as Interaction from "@camocado/clikit/Interaction"
+ *
+ * const packageFlag = Flag.String("package").pipe(Flag.atLeast(0), CliKit.prompted)
  *
  * declare const given: ReadonlyArray<string>
  *
  * const packages = Interaction.orChooseMany({
  *   provided: given,
- *   flag: "--package",
+ *   param: packageFlag,
  *   message: "Which packages?",
  *   choices: Effect.succeed(["clikit", "repokit"]),
  *   what: "packages"
@@ -300,7 +320,7 @@ export const orChoose = Effect.fn("Interaction.orChoose")(function* <E, R>(
  * @since 1.0.0
  */
 export const orChooseMany = Effect.fn("Interaction.orChooseMany")(function* <E, R>(
-  options: Choosing<E, R> & {
+  options: Choosing<ReadonlyArray<string>, E, R> & {
     /** The values given on the command line, if any. */
     readonly provided: ReadonlyArray<string>;
     /** Whether at least one must be picked; `true` unless set. */
