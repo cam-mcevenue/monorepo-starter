@@ -8,9 +8,11 @@
  * stripped from that message, so a path outside the root stays absolute.
  * `MissingInput` prints the suggested command with the arguments as given.
  */
-import { Effect, Layer, Path } from "effect";
+import { Effect, Layer, Path, Predicate } from "effect";
 import { CliError, CliOutput, type HelpDoc, TerminalCapabilities } from "effect/cli";
-import { MissingInput } from "../CliKitError.ts";
+import { isCliKitError } from "../CliKitError.ts";
+
+const isMissingInput = Predicate.and(isCliKitError, Predicate.isTagged("MissingInput"));
 
 const withInvocation = (doc: HelpDoc.HelpDoc, invocation: string): HelpDoc.HelpDoc => {
   const root = doc.commandPath?.[0];
@@ -40,9 +42,7 @@ export const layer = (options: { readonly invocation: string; readonly root?: st
         ...base,
         formatHelpDoc: (doc) => base.formatHelpDoc(withInvocation(doc, options.invocation)),
         formatError: (error) =>
-          prefix !== undefined &&
-          error._tag === "UserError" &&
-          !(error.cause instanceof MissingInput)
+          prefix !== undefined && error._tag === "UserError" && !isMissingInput(error.cause)
             ? base.formatError(
                 new CliError.UserError({
                   cause: error.cause,
