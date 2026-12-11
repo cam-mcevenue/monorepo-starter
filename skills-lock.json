@@ -358,15 +358,15 @@
       "sourceType": "github"
     },
     "typescript": {
-      "commit": "1c3371905b76f146bf0df103b0383a56e17bd019",
-      "computedHash": "d1270d5f09cd388df356c39868ca9dad3da40bfd073731a58ecff10bdb2ffb6f",
+      "commit": "ef5c2b6e8dce69358c0641367d2c7ce07afb0872",
+      "computedHash": "4a33c59703f76a75160d5c0eff40aee9b8f4ba9cfeaeade6acf7489df655c02c",
       "skillPath": "skills/stack-typescript/typescript/SKILL.md",
       "source": "camocado/skills",
       "sourceType": "github"
     },
     "typescript-effect": {
-      "commit": "a646b8df3a10f337706709b3ffd69e2677b04949",
-      "computedHash": "e84597b285a5f7c3db6cbf1e038e6891b3972acf6388ecc29c96dcd4fd196f61",
+      "commit": "ef5c2b6e8dce69358c0641367d2c7ce07afb0872",
+      "computedHash": "74cdf629e6176ac347e8ac7ab1829144c6f4053054aa7b9cfff06a2c60990d5f",
       "skillPath": "skills/stack-typescript/typescript-effect/SKILL.md",
       "source": "camocado/skills",
       "sourceType": "github"

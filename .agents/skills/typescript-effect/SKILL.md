@@ -67,6 +67,7 @@ This skill is read after [[typescript]], and its rules still hold in Effect code
 - Use `Effect.fnUntraced` only for internal helpers where stack-frame/span metadata is intentionally unnecessary.
 - Prefer `Context.Service` for application services when the codebase has not standardized on another current service-tag style.
 - Name the tag class after its module and its shape `Service`, as Effect's own packages do: `class UserRepo extends Context.Service<UserRepo, Service>()(...)`, imported as `import * as UserRepo`.
+- When a module of yours exports a name an Effect import also has, such as an `Ask.Prompt` beside Effect's `Prompt`, import Effect's under an `Effect` prefix (`import { Prompt as EffectPrompt } from "effect/cli"`), so a reader sees which is Effect's primitive. Never another alias, such as `CliPrompt`.
 - Build real service implementations as a `make` effect returning `UserRepo.of({ ... })`, provided by `Layer.effect(UserRepo, make)`.
 - Model records with `Schema.Struct(...)` plus a same-name `interface`.
 - Model typed Effect errors with `Schema.TaggedError`.
