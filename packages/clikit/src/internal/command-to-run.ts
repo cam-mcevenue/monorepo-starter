@@ -3,7 +3,7 @@
  * so no command spells out its own usage.
  */
 import { Context, Effect, Option } from "effect";
-import { Command, CommandSpec, type Param } from "effect/cli";
+import { Command, CommandSpec, Param } from "effect/cli";
 import * as Arguments from "./arguments.ts";
 
 /**
@@ -69,12 +69,27 @@ export interface Named {
  * @internal
  */
 export const spell = (named: Named): string =>
-  named.kind === "flag" ? `--${named.name}` : `<${named.name}>`;
+  named.kind === Param.flagKind ? `--${named.name}` : `<${named.name}>`;
+
+/** A flag from Effect's `CommandSpec`, by its name. */
+const flagNamed = (flag: Pick<CommandSpec.Flag, "name">): Named => ({
+  name: flag.name,
+  kind: Param.flagKind,
+});
+
+/** An argument from Effect's `CommandSpec`, by its name. */
+const argumentNamed = (argument: Pick<CommandSpec.Argument, "name">): Named => ({
+  name: argument.name,
+  kind: Param.argumentKind,
+});
 
 const isSame = (a: Named, b: Named) => a.name === b.name && a.kind === b.kind;
 
-/** The name of the one-parameter command `names` reads a parameter from. */
-const PARAM_HOLDER = "param";
+/**
+ * The name of a command made only to hold one parameter, so Effect's
+ * `CommandSpec` can be read for that parameter's names.
+ */
+const SINGLE_PARAM_COMMAND = "param";
 
 /**
  * Every name `param` has. Read the way Effect reads a command's, from its
@@ -82,13 +97,12 @@ const PARAM_HOLDER = "param";
  */
 const names = (param: Param.Any): ReadonlyArray<Named> =>
   Option.match(
-    CommandSpec.resolve(Command.make(PARAM_HOLDER, { param }), [PARAM_HOLDER], { builtIns: [] }),
+    CommandSpec.resolve(Command.make(SINGLE_PARAM_COMMAND, { param }), [SINGLE_PARAM_COMMAND], {
+      builtIns: [],
+    }),
     {
       onNone: () => [],
-      onSome: (spec) => [
-        ...spec.arguments.map(({ name }): Named => ({ name, kind: "argument" })),
-        ...spec.flags.map(({ name }): Named => ({ name, kind: "flag" })),
-      ],
+      onSome: (spec) => [...spec.arguments.map(argumentNamed), ...spec.flags.map(flagNamed)],
     },
   );
 
@@ -122,7 +136,7 @@ const isSuggested = (param: { readonly annotations: Context.Context<never> }) =>
  * its own for a flag.
  */
 const flagPlaceholder = (flag: CommandSpec.Flag) => {
-  const spelled = spell({ name: flag.name, kind: "flag" });
+  const spelled = spell(flagNamed(flag));
   if (flag.type._tag === "Boolean") {
     return spelled;
   }
@@ -132,14 +146,15 @@ const flagPlaceholder = (flag: CommandSpec.Flag) => {
 
 /** `<name>`, or `<name...>` for a variadic argument, as Effect's usage line writes it. */
 const argumentPlaceholder = (argument: CommandSpec.Argument) =>
-  argument.variadic === undefined ? `<${argument.name}>` : `<${argument.name}...>`;
+  argument.variadic === undefined ? spell(argumentNamed(argument)) : `<${argument.name}...>`;
 
 /**
- * The command to run instead of answering the question `asked` names: the invocation, the command path, the arguments exactly as
- * given, then a placeholder for every suggested parameter not given, and for
- * `asked` when it isn't one. A placeholder for a parameter that repeats says
- * so, as `<name...>` or `--flag <metavar>...`. `undefined` when the arguments don't choose a
- * command, or the command has no parameter `asked`.
+ * The command to run instead of answering the question `asked` names: the
+ * invocation, the command path, the arguments exactly as given, then a
+ * placeholder for every suggested parameter not given, and for `asked` when
+ * it isn't one. A placeholder for a parameter that repeats says so, as
+ * `<name...>` or `--flag <metavar>...`. `undefined` when the arguments don't
+ * choose a command, or the command has no parameter `asked`.
  *
  * @internal
  */
@@ -159,13 +174,13 @@ export const toRun = (options: {
   const isAsked = (named: Named) => isSame(named, options.asked);
   const parameters = [
     ...spec.arguments.map((argument, index) => ({
-      named: { name: argument.name, kind: "argument" } satisfies Named,
+      named: argumentNamed(argument),
       placeholder: argumentPlaceholder(argument),
       given: index < positionals,
       suggested: isSuggested(argument),
     })),
     ...spec.flags.map((flag) => ({
-      named: { name: flag.name, kind: "flag" } satisfies Named,
+      named: flagNamed(flag),
       placeholder: flagPlaceholder(flag),
       given: flags.has(flag.name),
       suggested: isSuggested(flag),

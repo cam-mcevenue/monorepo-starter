@@ -166,7 +166,7 @@ const base = (options: { readonly invocation: string }) =>
         Style.layer,
         AskLayer.layer({
           noInput: RunMode.noInput(args),
-          commandToRun: (root, asked) =>
+          buildCommandToRun: (root, asked) =>
             CommandToRun.toRun({
               invocation: options.invocation,
               root,

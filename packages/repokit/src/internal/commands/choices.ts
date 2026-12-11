@@ -3,7 +3,7 @@
  * shown as `<name> (<path>)`, so two packages in folders of one name stay apart.
  */
 import { Effect, Path, Schema } from "effect";
-import { Prompt } from "effect/cli";
+import { Prompt as EffectPrompt } from "effect/cli";
 import * as Ask from "@camocado/clikit/Ask";
 import * as Model from "../../Model.ts";
 import * as Repo from "../../Repo.ts";
@@ -20,7 +20,7 @@ export const asChoices = Effect.fnUntraced(function* <E, R>(
 ) {
   const path = yield* Path.Path;
   const { root } = yield* Repo.Repo;
-  return (yield* listed).map((one): Prompt.SelectChoice<string> => ({
+  return (yield* listed).map((one): EffectPrompt.SelectChoice<string> => ({
     title: Packages.shown({ path, root, listed: one }),
     value: one.packageName,
   }));

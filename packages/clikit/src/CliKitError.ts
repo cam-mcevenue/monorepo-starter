@@ -12,7 +12,7 @@
  * @since 1.0.0
  */
 import { Predicate, Schema } from "effect";
-import { CliError } from "effect/cli";
+import { CliError, Param } from "effect/cli";
 import { spell } from "./internal/command-to-run.ts";
 
 const TypeId = "~@camocado/clikit/CliKitError";
@@ -84,7 +84,7 @@ export class MissingInput extends Schema.TaggedError<
   /** The name of the flag or argument that answers the prompt. */
   param: Schema.String,
   /** Whether `param` is a flag or an argument. */
-  kind: Schema.Literals(["flag", "argument"]),
+  kind: Schema.Literals([Param.flagKind, Param.argumentKind]),
   /** The whole command to run instead: what was given, with `<placeholders>` for what is missing. */
   usage: Schema.String,
   /** The values the prompt would have offered, when it was a choice. */

@@ -3,9 +3,11 @@
  * prompts (ADR-0001).
  *
  * Each question runs one of Effect's prompts and is named for it:
- * `Ask.String`, `Ask.Select`, `Ask.MultiSelect` and `Ask.Confirm`, with
- * `Ask.Prompt` for any other. A value given on the command line is returned
- * without asking. Otherwise the question is asked when someone can answer,
+ * `Ask.String`, `Ask.Select`, `Ask.MultiSelect` and `Ask.Toggle`, with
+ * `Ask.Prompt` for any other. Confirming before acting has three, from the
+ * most convenient to the strictest: `Ask.Confirm`, `Ask.ConfirmToggle` and
+ * `Ask.ConfirmTyped`. A value given on the command line is returned without
+ * asking. Otherwise the question is asked when someone can answer,
  * and when nobody can, it fails with `MissingInput`, naming the parameter
  * that answers it and the whole command to run instead.
  *
@@ -13,8 +15,9 @@
  * the command declares, spelled `--tag` or `<name>` in a refusal, and marked
  * with when the command asks for it: `Ask.ifMissing`, whenever it wasn't
  * given, or `Ask.conditionally`, only in some runs. A question takes only a
- * marked parameter, and a refusal names every `ifMissing` one still missing. A quit at a prompt (Ctrl-C, or the end of input)
- * interrupts the run, which exits 130.
+ * marked parameter, and a refusal names every `ifMissing` one still missing.
+ * A quit at a prompt (Ctrl-C, or the end of input) interrupts the run, which
+ * exits 130.
  *
  * Asking needs the CLI's `CommandTree`, which `CliKit.withRunMode` provides:
  * a command that asks doesn't compile until the root command has it.
@@ -34,7 +37,10 @@ import * as CommandToRun from "./internal/command-to-run.ts";
  *
  * Effect hands a handler only its own input, so the command to run instead is
  * read from the whole tree. A command never reads it itself: `Ask` does,
- * when nobody can answer a question.
+ * when nobody can answer a question. Every question requires it, on purpose:
+ * a CLI whose commands ask doesn't compile until `withRunMode` provides it.
+ *
+ * @effect-leakable-service
  *
  * @category services
  * @since 1.0.0
@@ -166,6 +172,11 @@ export interface PromptOptions<A, R = never> {
  */
 export interface Service {
   /**
+   * Dies when `param` hasn't one name or the command being run lacks it, as
+   * `ask` would, for a question to check before it does anything else.
+   */
+  readonly check: (param: Param.Any & Asked) => Effect.Effect<void, never, CommandTree>;
+  /**
    * Ask `prompt` when someone can answer; otherwise fail with `MissingInput`,
    * listing `available` for a choice.
    */
@@ -180,9 +191,8 @@ export interface Service {
  *
  * **When to use**
  *
- * Ask through `Ask.String`, `Ask.Select`, `Ask.MultiSelect`, `Ask.Confirm`
- * and `Ask.Prompt`; a command never reads the service itself. A test can
- * provide its own.
+ * Ask through the questions, from `Ask.String` to `Ask.Prompt`; a command
+ * never reads the service itself. A test can provide its own.
  *
  * @category services
  * @since 1.0.0
@@ -200,13 +210,13 @@ export class Ask extends Context.Service<Ask, Service>()("@camocado/clikit/Ask")
  * **Example** (Asking for a number)
  *
  * ```ts
- * import { Flag, Prompt } from "effect/cli"
+ * import { Flag, Prompt as EffectPrompt } from "effect/cli"
  * import * as Ask from "@camocado/clikit/Ask"
  *
  * const port = Flag.Int("port").pipe(Flag.optional, Ask.ifMissing)
  *
  * const chosen = Ask.Prompt({
- *   prompt: Prompt.Int({ message: "Port?" }),
+ *   prompt: EffectPrompt.Int({ message: "Port?" }),
  *   param: port
  * })
  * ```
@@ -255,6 +265,17 @@ const answeredBy = <R>(options: {
   param: options.param,
   ...(options.intro === undefined ? {} : { intro: options.intro }),
 });
+
+/** `given`'s value when there is one, and otherwise `prompt` asked. */
+const givenOrAsked = <A, R>(
+  given: Option.Option<A>,
+  options: { readonly param: Param.Any & Asked; readonly intro?: Effect.Effect<void, never, R> },
+  prompt: () => EffectPrompt.Prompt<A>,
+) =>
+  Option.match(given, {
+    onSome: (value) => Effect.succeed(value),
+    onNone: () => Prompt({ prompt: prompt(), ...answeredBy(options) }),
+  });
 
 /** Effect's own options for a question's prompt: all but what `Ask` adds. */
 const effectOptions = <
@@ -306,13 +327,9 @@ const effectOptions = <
  * @since 1.0.0
  */
 export const String = Effect.fn("Ask.String")(function* <R = never>(options: StringOptions<R>) {
-  if (Option.isSome(options.provided)) {
-    return options.provided.value;
-  }
-  return yield* Prompt({
-    prompt: EffectPrompt.String(effectOptions(options)),
-    ...answeredBy(options),
-  });
+  return yield* givenOrAsked(options.provided, options, () =>
+    EffectPrompt.String(effectOptions(options)),
+  );
 });
 
 /**
@@ -367,6 +384,25 @@ const offered = Effect.fnUntraced(function* <A, E, R>(options: Choosing<A, E, R>
 });
 
 /**
+ * `given`'s value when there is one, and otherwise a pick from `options`'
+ * choices at `prompt`. The parameter is checked before the choices are read,
+ * so a miswired one is a defect even when there are none to pick.
+ */
+const givenOrPicked = Effect.fnUntraced(function* <B, A, E, R>(
+  given: Option.Option<B>,
+  options: Choosing<A, E, R>,
+  prompt: (choices: ReadonlyArray<EffectPrompt.SelectChoice<string>>) => EffectPrompt.Prompt<B>,
+) {
+  if (Option.isSome(given)) {
+    return given.value;
+  }
+  const ask = yield* Ask;
+  yield* ask.check(options.param);
+  const { choices, available } = yield* offered(options);
+  return yield* ask.ask({ prompt: prompt(choices), ...answeredBy(options), available });
+});
+
+/**
  * Returns a choice's value when it was given, and otherwise one picked at
  * Effect's `Prompt.Select`.
  *
@@ -409,16 +445,9 @@ const offered = Effect.fnUntraced(function* <A, E, R>(options: Choosing<A, E, R>
 export const Select = Effect.fn("Ask.Select")(function* <E = never, R = never>(
   options: SelectOptions<E, R>,
 ) {
-  if (Option.isSome(options.provided)) {
-    return options.provided.value;
-  }
-  const { choices, available } = yield* offered(options);
-  const ask = yield* Ask;
-  return yield* ask.ask({
-    prompt: EffectPrompt.Select({ ...effectOptions(options), choices }),
-    ...answeredBy(options),
-    available,
-  });
+  return yield* givenOrPicked(options.provided, options, (choices) =>
+    EffectPrompt.Select({ ...effectOptions(options), choices }),
+  );
 });
 
 /**
@@ -505,17 +534,17 @@ export const MultiSelect = Effect.fn("Ask.MultiSelect")(function* <E = never, R 
   if (options.provided.length > 0) {
     return yield* withinBounds(options);
   }
-  const { choices, available } = yield* offered(options);
-  const ask = yield* Ask;
-  const picked = ask.ask({
-    prompt: EffectPrompt.MultiSelect({ ...effectOptions(options), choices }),
-    ...answeredBy(options),
-    available,
-  });
+  const picked = givenOrPicked(Option.none(), options, (choices) =>
+    EffectPrompt.MultiSelect({ ...effectOptions(options), choices }),
+  );
   return yield* (options.min ?? 0) > 0
     ? picked
     : Effect.catchTag(picked, "MissingInput", () => Effect.succeed([]));
 });
+
+/** A confirmation's flag as given: `true` when given, otherwise nothing, to ask. */
+const confirmed = (provided: boolean): Option.Option<boolean> =>
+  provided ? Option.some(true) : Option.none();
 
 /**
  * The options of `Ask.Confirm`: Effect's `Prompt.Confirm` options, answered
@@ -537,12 +566,9 @@ export interface ConfirmOptions<R = never>
  *
  * The convenient confirmation, for a change that is easy to undo. For one
  * that isn't, `Ask.ConfirmToggle` takes two deliberate keys and
- * `Ask.ConfirmTyped` a typed `yes`.
- *
- * Use to confirm before acting, with a flag such as `--auto-confirm` to skip
- * it.
- * Give `provided` as `true` for anything else that skips it too, such as a
- * dry run.
+ * `Ask.ConfirmTyped` a typed `yes`. A flag such as `--auto-confirm` skips
+ * it; give `provided` as `true` for anything else that skips it too, such as
+ * a dry run.
  *
  * **Details**
  *
@@ -565,13 +591,9 @@ export interface ConfirmOptions<R = never>
  * @since 1.0.0
  */
 export const Confirm = Effect.fn("Ask.Confirm")(function* <R = never>(options: ConfirmOptions<R>) {
-  if (options.provided) {
-    return true;
-  }
-  return yield* Prompt({
-    prompt: EffectPrompt.Confirm({ ...effectOptions(options), initial: false }),
-    ...answeredBy(options),
-  });
+  return yield* givenOrAsked(confirmed(options.provided), options, () =>
+    EffectPrompt.Confirm({ ...effectOptions(options), initial: false }),
+  );
 });
 
 /**
@@ -619,18 +641,14 @@ export interface ConfirmToggleOptions<R = never>
 export const ConfirmToggle = Effect.fn("Ask.ConfirmToggle")(function* <R = never>(
   options: ConfirmToggleOptions<R>,
 ) {
-  if (options.provided) {
-    return true;
-  }
-  return yield* Prompt({
-    prompt: EffectPrompt.Toggle({
+  return yield* givenOrAsked(confirmed(options.provided), options, () =>
+    EffectPrompt.Toggle({
       active: "yes",
       inactive: "no",
       ...effectOptions(options),
       initial: false,
     }),
-    ...answeredBy(options),
-  });
+  );
 });
 
 /**
@@ -686,15 +704,11 @@ const yesOrNo = (value: string) =>
 export const ConfirmTyped = Effect.fn("Ask.ConfirmTyped")(function* <R = never>(
   options: ConfirmTypedOptions<R>,
 ) {
-  if (options.provided) {
-    return true;
-  }
-  return yield* Prompt({
-    prompt: EffectPrompt.String({ ...effectOptions(options), validate: yesOrNo }).pipe(
+  return yield* givenOrAsked(confirmed(options.provided), options, () =>
+    EffectPrompt.String({ ...effectOptions(options), validate: yesOrNo }).pipe(
       EffectPrompt.map((answer) => answer === "yes"),
     ),
-    ...answeredBy(options),
-  });
+  );
 });
 
 /**
@@ -742,11 +756,7 @@ export interface ToggleOptions<R = never>
  * @since 1.0.0
  */
 export const Toggle = Effect.fn("Ask.Toggle")(function* <R = never>(options: ToggleOptions<R>) {
-  if (Option.isSome(options.provided)) {
-    return options.provided.value;
-  }
-  return yield* Prompt({
-    prompt: EffectPrompt.Toggle(effectOptions(options)),
-    ...answeredBy(options),
-  });
+  return yield* givenOrAsked(options.provided, options, () =>
+    EffectPrompt.Toggle(effectOptions(options)),
+  );
 });

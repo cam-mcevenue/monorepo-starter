@@ -1,8 +1,8 @@
 import { Effect, FileSystem, Layer, Path, Terminal } from "effect";
-import { type Command, type Param, Prompt, TerminalCapabilities } from "effect/cli";
+import { type Command, type Param, Prompt as EffectPrompt, TerminalCapabilities } from "effect/cli";
 import * as CliKitError from "../CliKitError.ts";
 import * as Ask from "../Ask.ts";
-import { type Named, onlyName, spell } from "./command-to-run.ts";
+import * as CommandToRun from "./command-to-run.ts";
 import * as Spacer from "./spacing.ts";
 
 /**
@@ -10,17 +10,19 @@ import * as Spacer from "./spacing.ts";
  * it; a defect when the parameter hasn't one name or the command being run
  * lacks it, whether or not anyone could answer.
  */
-const checked = (commandToRun: CommandToRun) =>
+const resolveAsked = (buildCommandToRun: BuildCommandToRun) =>
   Effect.fnUntraced(function* (param: Param.Any) {
-    const named = yield* onlyName(param);
-    const usage = commandToRun(yield* Ask.CommandTree, named);
+    const named = yield* CommandToRun.onlyName(param);
+    const usage = buildCommandToRun(yield* Ask.CommandTree, named);
     if (usage === undefined) {
-      return yield* Effect.die(new Error(`asked for ${spell(named)}, which the command lacks`));
+      return yield* Effect.die(
+        new Error(`asked for ${CommandToRun.spell(named)}, which the command lacks`),
+      );
     }
     return { named, usage };
   });
 
-const interactive = (commandToRun: CommandToRun) =>
+const interactive = (buildCommandToRun: BuildCommandToRun) =>
   Layer.effect(
     Ask.Ask,
     Effect.gen(function* () {
@@ -28,13 +30,15 @@ const interactive = (commandToRun: CommandToRun) =>
         FileSystem.FileSystem | Path.Path | Terminal.Terminal
       >();
       const spacer = yield* Spacer.Spacer;
+      const resolve = resolveAsked(buildCommandToRun);
       return Ask.Ask.of({
+        check: (param) => Effect.asVoid(resolve(param)),
         ask: Effect.fn("Ask.ask")(function* <A, R>(options: Ask.PromptOptions<A, R>) {
-          yield* checked(commandToRun)(options.param);
+          yield* resolve(options.param);
           return yield* spacer.spaced(
             Effect.andThen(
               options.intro ?? Effect.void,
-              Prompt.run(options.prompt).pipe(
+              EffectPrompt.run(options.prompt).pipe(
                 Effect.provideContext(context),
                 Effect.catchTag("QuitError", () => Effect.interrupt),
               ),
@@ -45,14 +49,16 @@ const interactive = (commandToRun: CommandToRun) =>
     }),
   );
 
-const nonInteractive = (commandToRun: CommandToRun) =>
-  Layer.succeed(
+const nonInteractive = (buildCommandToRun: BuildCommandToRun) => {
+  const resolve = resolveAsked(buildCommandToRun);
+  return Layer.succeed(
     Ask.Ask,
     Ask.Ask.of({
+      check: (param) => Effect.asVoid(resolve(param)),
       ask: Effect.fn("Ask.ask")(function* <A, R>(
         options: Ask.PromptOptions<A, R> & { readonly available?: ReadonlyArray<string> },
       ) {
-        const { named, usage } = yield* checked(commandToRun)(options.param);
+        const { named, usage } = yield* resolve(options.param);
         return yield* new CliKitError.MissingInput({
           param: named.name,
           kind: named.kind,
@@ -62,6 +68,7 @@ const nonInteractive = (commandToRun: CommandToRun) =>
       }),
     }),
   );
+};
 
 /**
  * Builds the command to run instead of answering the question `asked` names,
@@ -69,7 +76,10 @@ const nonInteractive = (commandToRun: CommandToRun) =>
  *
  * @internal
  */
-export type CommandToRun = (root: Command.Command.Any, asked: Named) => string | undefined;
+export type BuildCommandToRun = (
+  root: Command.Command.Any,
+  asked: CommandToRun.Named,
+) => string | undefined;
 
 /**
  * The `Ask` service for this run.
@@ -85,13 +95,13 @@ export type CommandToRun = (root: Command.Command.Any, asked: Named) => string |
  */
 export const layer = (options: {
   readonly noInput: boolean;
-  readonly commandToRun: CommandToRun;
+  readonly buildCommandToRun: BuildCommandToRun;
 }) =>
   Layer.unwrap(
     Effect.gen(function* () {
       const { canPrompt } = yield* TerminalCapabilities.TerminalCapabilities;
       return canPrompt && !options.noInput
-        ? interactive(options.commandToRun)
-        : nonInteractive(options.commandToRun);
+        ? interactive(options.buildCommandToRun)
+        : nonInteractive(options.buildCommandToRun);
     }),
   );

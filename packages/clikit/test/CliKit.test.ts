@@ -25,7 +25,7 @@ import {
   Command,
   Flag,
   GlobalFlag,
-  Prompt,
+  Prompt as EffectPrompt,
   TerminalCapabilities,
 } from "effect/cli";
 import { TestConsole } from "effect/testing";
@@ -179,7 +179,7 @@ const wipe = Command.make("wipe", { autoConfirm: wipeAutoConfirm }, (options) =>
     const wiped =
       options.autoConfirm ||
       (yield* Ask.Prompt({
-        prompt: Prompt.Confirm({ message: "Wipe?", initial: false }),
+        prompt: EffectPrompt.Confirm({ message: "Wipe?", initial: false }),
         param: wipeAutoConfirm,
       }));
     return { wiped };
@@ -435,6 +435,17 @@ const miswired = Command.make(
     }),
 );
 
+/** A choice naming `--stray`, which its command lacks, from no choices at all. */
+const miswiredPick = Command.make("miswired-pick", {}, () =>
+  Ask.Select({
+    param: stray,
+    provided: Option.none(),
+    message: "Which?",
+    choices: Effect.succeed([]),
+    what: "strays",
+  }),
+);
+
 /**
  * A global flag that takes a value, which Effect reads anywhere on the line,
  * so its value can come before a subcommand spelled the same.
@@ -461,6 +472,7 @@ const toy = Command.make("toy").pipe(
     watch,
     pair,
     miswired,
+    miswiredPick,
     failing("refuse", new Refused({ what: "go" })),
     Command.make(
       "lose",
@@ -1064,6 +1076,16 @@ describe("a question's parameter", () => {
     ({ terminal }) =>
       Effect.gen(function* () {
         expect(yield* defectOf(["miswired"], { terminal, keys: [] })).toEqual(
+          Option.some(new Error("asked for --stray, which the command lacks")),
+        );
+      }),
+  );
+
+  it.effect.each([{ terminal: false }, { terminal: true }])(
+    "the command lacks is a defect for a choice too, before its choices are read (terminal: $terminal)",
+    ({ terminal }) =>
+      Effect.gen(function* () {
+        expect(yield* defectOf(["miswired-pick"], { terminal, keys: [] })).toEqual(
           Option.some(new Error("asked for --stray, which the command lacks")),
         );
       }),

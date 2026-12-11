@@ -3,7 +3,7 @@
  * asked only when the repo has none.
  */
 import { Console, Effect, Option } from "effect";
-import { Prompt } from "effect/cli";
+import { Prompt as EffectPrompt } from "effect/cli";
 import * as Model from "../../../Model.ts";
 import * as RepoError from "../../../RepoError.ts";
 import * as Repo from "../../../Repo.ts";
@@ -64,7 +64,7 @@ export const resolvePublicScope = Effect.fnUntraced(function* (options: {
     return fromName;
   }
   const answer = yield* Ask.Prompt({
-    prompt: Prompt.String({
+    prompt: EffectPrompt.String({
       message: "Public scope?",
       validate: (value) => Model.decodeScope(value).pipe(Effect.mapError((error) => error.message)),
     }),
