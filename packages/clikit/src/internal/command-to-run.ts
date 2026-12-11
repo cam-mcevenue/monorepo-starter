@@ -45,14 +45,29 @@ export const make = (options: {
 const isPrompted = (param: { readonly annotations: Context.Context<never> }) =>
   Option.isSome(Context.getOption(param.annotations, Prompted));
 
-const flagPlaceholder = (flag: CommandSpec.Flag) =>
-  flag.type._tag === "Boolean" ? `--${flag.name}` : `--${flag.name} <${flag.metavar ?? flag.name}>`;
+/**
+ * `--flag <metavar>`, or `--flag` for a boolean. A repeatable flag ends in
+ * `...`, as a usage line marks what may repeat: Effect's help has no mark of
+ * its own for a flag.
+ */
+const flagPlaceholder = (flag: CommandSpec.Flag) => {
+  if (flag.type._tag === "Boolean") {
+    return `--${flag.name}`;
+  }
+  const placeholder = `--${flag.name} <${flag.metavar ?? flag.name}>`;
+  return flag.variadic === undefined ? placeholder : `${placeholder}...`;
+};
+
+/** `<name>`, or `<name...>` for a variadic argument, as Effect's usage line writes it. */
+const argumentPlaceholder = (argument: CommandSpec.Argument) =>
+  argument.variadic === undefined ? `<${argument.name}>` : `<${argument.name}...>`;
 
 /**
  * The command to run instead of answering the question `asked` names (`--flag`
  * or `<name>`): the invocation, the command path, the arguments exactly as
  * given, then a placeholder for every prompted parameter not given, and for
- * `asked` when it isn't one. `undefined` when the arguments don't choose a
+ * `asked` when it isn't one. A placeholder for a parameter that repeats says
+ * so, as `<name...>` or `--flag <metavar>...`. `undefined` when the arguments don't choose a
  * command, or the command has no parameter `asked`.
  *
  * @internal
@@ -74,7 +89,7 @@ export const toRun = (options: {
   const parameters = [
     ...spec.arguments.map((argument, index) => ({
       spelled: `<${argument.name}>`,
-      placeholder: `<${argument.name}>`,
+      placeholder: argumentPlaceholder(argument),
       given: index < positionals,
       prompted: isPrompted(argument),
     })),

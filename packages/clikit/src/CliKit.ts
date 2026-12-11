@@ -35,6 +35,7 @@ import * as Interaction from "./Interaction.ts";
 import * as InteractionLayer from "./internal/interaction.ts";
 import * as RootSearch from "./internal/root.ts";
 import * as RunMode from "./internal/run-mode.ts";
+import * as Spacer from "./internal/spacing.ts";
 import * as Style from "./Style.ts";
 
 /**
@@ -182,7 +183,10 @@ export const withRunMode = <Name extends string, Input, ContextInput, E, R>(
   self: Command.Command<Name, Input, ContextInput, E, R>,
 ) => {
   const root = self.pipe(Command.withGlobalFlags(RunMode.settings));
-  return root.pipe(Command.provideSync(Interaction.CommandTree, root));
+  return root.pipe(
+    Command.provide(Spacer.closeOnFailure),
+    Command.provideSync(Interaction.CommandTree, root),
+  );
 };
 
 /** The services every CliKit CLI has, whatever its root. */
@@ -204,7 +208,7 @@ const base = (options: { readonly invocation: string }) =>
               args,
               asked,
             }),
-        }),
+        }).pipe(Layer.provideMerge(Spacer.layer)),
       );
     }),
   );

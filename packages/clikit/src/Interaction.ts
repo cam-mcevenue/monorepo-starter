@@ -73,7 +73,7 @@ export interface Service {
  *
  * **When to use**
  *
- * Use `orAsk` and `orChoose` for a parameter that wasn't given. Use `ask`
+ * Use `orAsk`, `orChoose` and `orChooseMany` for a parameter that wasn't given. Use `ask`
  * directly only for a prompt they don't cover.
  *
  * **Example** (Asking for confirmation)
@@ -174,6 +174,41 @@ export interface Choice {
 }
 
 /**
+ * What `orChoose` and `orChooseMany` need beyond the values given.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface Choosing<E, R> {
+  /** The flag or argument that answers this, as `--flag` or `<name>`. */
+  readonly flag: string;
+  /** The question shown at the prompt. */
+  readonly message: string;
+  /** The values to pick from, read only when no value was given. */
+  readonly choices: Effect.Effect<ReadonlyArray<string | Choice>, E, R>;
+  /** What the choices are, such as `templates`, for `EmptyChoices`. */
+  readonly what: string;
+}
+
+/**
+ * The choices `options` offers, each as a `Choice`, and how `ask` lists them
+ * when nobody can pick; failing with `EmptyChoices` when there are none.
+ */
+const offered = Effect.fnUntraced(function* <E, R>(options: Choosing<E, R>) {
+  const choices = (yield* options.choices).map((choice): Choice =>
+    typeof choice === "string" ? { title: choice, value: choice } : choice,
+  );
+  if (choices.length === 0) {
+    return yield* new CliKitError.EmptyChoices({ what: options.what });
+  }
+  const asking: Asking = {
+    flag: options.flag,
+    available: choices.map((choice) => choice.title),
+  };
+  return { choices, asking };
+});
+
+/**
  * Returns a choice's value when it was given, and otherwise one picked from
  * `choices`.
  *
@@ -210,30 +245,79 @@ export interface Choice {
  * @category utils
  * @since 1.0.0
  */
-export const orChoose = Effect.fn("Interaction.orChoose")(function* <E, R>(options: {
-  /** The value given on the command line, if any. */
-  readonly provided: Option.Option<string>;
-  /** The flag or argument that answers this, as `--flag` or `<name>`. */
-  readonly flag: string;
-  /** The question shown at the prompt. */
-  readonly message: string;
-  /** The values to pick from, read only when no value was given. */
-  readonly choices: Effect.Effect<ReadonlyArray<string | Choice>, E, R>;
-  /** What the choices are, such as `templates`, for `EmptyChoices`. */
-  readonly what: string;
-}) {
+export const orChoose = Effect.fn("Interaction.orChoose")(function* <E, R>(
+  options: Choosing<E, R> & {
+    /** The value given on the command line, if any. */
+    readonly provided: Option.Option<string>;
+  },
+) {
   if (Option.isSome(options.provided)) {
     return options.provided.value;
   }
-  const choices = (yield* options.choices).map((choice): Choice =>
-    typeof choice === "string" ? { title: choice, value: choice } : choice,
-  );
-  if (choices.length === 0) {
-    return yield* new CliKitError.EmptyChoices({ what: options.what });
-  }
+  const { choices, asking } = yield* offered(options);
   const interaction = yield* Interaction;
-  return yield* interaction.ask(Prompt.Select({ message: options.message, choices }), {
-    flag: options.flag,
-    available: choices.map((choice) => choice.title),
-  });
+  return yield* interaction.ask(Prompt.Select({ message: options.message, choices }), asking);
+});
+
+/**
+ * Returns the values given when there are any, and otherwise several picked
+ * from `choices`.
+ *
+ * **When to use**
+ *
+ * Use for a repeatable flag or a variadic argument whose values are only
+ * known when the command runs, such as the packages to act on.
+ *
+ * **Details**
+ *
+ * `choices` runs only when no value was given, and is shown as `orChoose`
+ * shows it, failing the same way with `EmptyChoices` when it comes up empty.
+ * The picks come back in the order `choices` lists them.
+ *
+ * `required`, `true` unless set, means at least one must be picked: the
+ * prompt won't submit nothing, and when nobody can pick, this fails with
+ * `MissingInput`, listing the choices. Not required, nothing picked, or
+ * nobody to pick, gives an empty list.
+ *
+ * **Example** (Choosing packages)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import * as Interaction from "@camocado/clikit/Interaction"
+ *
+ * declare const given: ReadonlyArray<string>
+ *
+ * const packages = Interaction.orChooseMany({
+ *   provided: given,
+ *   flag: "--package",
+ *   message: "Which packages?",
+ *   choices: Effect.succeed(["clikit", "repokit"]),
+ *   what: "packages"
+ * })
+ * ```
+ *
+ * @category utils
+ * @since 1.0.0
+ */
+export const orChooseMany = Effect.fn("Interaction.orChooseMany")(function* <E, R>(
+  options: Choosing<E, R> & {
+    /** The values given on the command line, if any. */
+    readonly provided: ReadonlyArray<string>;
+    /** Whether at least one must be picked; `true` unless set. */
+    readonly required?: boolean;
+  },
+) {
+  if (options.provided.length > 0) {
+    return options.provided;
+  }
+  const required = options.required ?? true;
+  const { choices, asking } = yield* offered(options);
+  const interaction = yield* Interaction;
+  const picked = interaction.ask(
+    Prompt.MultiSelect({ message: options.message, choices, ...(required ? { min: 1 } : {}) }),
+    asking,
+  );
+  return yield* required
+    ? picked
+    : Effect.catchTag(picked, "MissingInput", () => Effect.succeed([]));
 });

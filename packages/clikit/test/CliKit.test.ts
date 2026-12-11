@@ -32,6 +32,7 @@ import * as CliKit from "@camocado/clikit/CliKit";
 import * as CliKitError from "@camocado/clikit/CliKitError";
 import * as Interaction from "@camocado/clikit/Interaction";
 import * as Output from "@camocado/clikit/Output";
+import * as Spacing from "@camocado/clikit/Spacing";
 import * as Style from "@camocado/clikit/Style";
 
 /**
@@ -215,6 +216,103 @@ const pick = Command.make(
 );
 
 /**
+ * Two questions, the second with an explainer, then the Result, or a failure
+ * under `--fail`.
+ */
+const survey = Command.make(
+  "survey",
+  {
+    name: Flag.String("name").pipe(Flag.optional, CliKit.prompted),
+    colour: Flag.String("colour").pipe(Flag.optional, CliKit.prompted),
+    fail: Flag.Boolean("fail").pipe(Flag.withDefault(false)),
+  },
+  (options) =>
+    Effect.gen(function* () {
+      const name = yield* Interaction.orAsk(options.name, { message: "Name?", flag: "--name" });
+      const colour = yield* Interaction.orAsk(options.colour, {
+        message: "Colour?",
+        flag: "--colour",
+        intro: Console.error("The colour goes on the badge."),
+      });
+      if (options.fail) {
+        return yield* new Refused({ what: "paint" });
+      }
+      return { name, colour };
+    }).pipe(
+      Output.command({
+        result: Schema.Struct({ name: Schema.String, colour: Schema.String }),
+        text: (result) => Effect.succeed([`${result.name} ${result.colour}`]),
+      }),
+    ),
+);
+
+/**
+ * Several values picked from a list built at run time: `--size`, repeated,
+ * from `sizes`, which `--none` empties. `--optional` lets nothing be picked.
+ */
+const many = Command.make(
+  "many",
+  {
+    sizes: Flag.String("size").pipe(Flag.atLeast(0), CliKit.prompted),
+    none: Flag.Boolean("none").pipe(Flag.withDefault(false)),
+    optional: Flag.Boolean("optional").pipe(Flag.withDefault(false)),
+  },
+  (options) =>
+    Interaction.orChooseMany({
+      provided: options.sizes,
+      flag: "--size",
+      message: "Sizes?",
+      choices: Effect.succeed(options.none ? [] : ["small", "medium", "large"]),
+      what: "sizes",
+      required: !options.optional,
+    }).pipe(
+      Effect.map((sizes) => ({ sizes })),
+      Output.command({
+        result: Schema.Struct({ sizes: Schema.Array(Schema.String) }),
+        text: (result) => Effect.succeed([result.sizes.join(",")]),
+      }),
+    ),
+);
+
+/**
+ * Several values from a variadic argument and a repeatable flag in one
+ * command: `<file...>`, then `--tag`, each picked when none was given.
+ */
+const label = Command.make(
+  "label",
+  {
+    files: Argument.String("file").pipe(Argument.variadic(), CliKit.prompted),
+    tags: Flag.String("tag").pipe(Flag.atLeast(0), CliKit.prompted),
+  },
+  (options) =>
+    Effect.gen(function* () {
+      const files = yield* Interaction.orChooseMany({
+        provided: options.files,
+        flag: "<file>",
+        message: "Files?",
+        choices: Effect.succeed(["a.ts", "b.ts"]),
+        what: "files",
+      });
+      const tags = yield* Interaction.orChooseMany({
+        provided: options.tags,
+        flag: "--tag",
+        message: "Tags?",
+        choices: Effect.succeed(["new", "old"]),
+        what: "tags",
+      });
+      return { files, tags };
+    }).pipe(
+      Output.command({
+        result: Schema.Struct({
+          files: Schema.Array(Schema.String),
+          tags: Schema.Array(Schema.String),
+        }),
+        text: (result) => Effect.succeed([`${result.files.join(",")} ${result.tags.join(",")}`]),
+      }),
+    ),
+);
+
+/**
  * A global flag that takes a value, which Effect reads anywhere on the line,
  * so its value can come before a subcommand spelled the same.
  */
@@ -230,6 +328,9 @@ const toy = Command.make("toy").pipe(
     adviseFailing,
     deploy,
     pick,
+    many,
+    label,
+    survey,
     wipe,
     failing("refuse", new Refused({ what: "go" })),
     Command.make(
@@ -261,12 +362,18 @@ const toy = Command.make("toy").pipe(
 interface Machine {
   /** stdin and stdout are terminals, so a prompt can be answered. */
   readonly terminal?: boolean;
-  /** The terminal's input ends at the first prompt, as on Ctrl-C. */
+  /** The terminal's input ends at the first prompt, or after `keys`, as on Ctrl-C. */
   readonly cancelled?: boolean;
+  /** The keys a person presses at the terminal's prompts, in order. */
+  readonly keys?: ReadonlyArray<Terminal.UserInput>;
+  /** Where the terminal records that it showed a prompt, as `prompt`. */
+  readonly screen?: Array<string>;
   /** The terminal shows colour. */
   readonly colors?: boolean;
   /** The directory the run starts in. */
   readonly cwd?: string;
+  /** The CLI's own spacing, given as `Spacing.layer` is; CliKit's defaults when left out. */
+  readonly spacing?: Partial<Spacing.Service>;
 }
 
 /** A terminal whose input has already ended: what a prompt sees on Ctrl-C. */
@@ -286,6 +393,55 @@ const cancellingTerminal = Layer.succeed(
   }),
 );
 
+/** A key pressed at a prompt, by its name, such as `return` or `down`. */
+const press = (name: string): Terminal.UserInput => ({
+  input: Option.none(),
+  key: { name, ctrl: false, meta: false, shift: false },
+});
+
+/** Text typed at a prompt, then return. */
+const type = (text: string): ReadonlyArray<Terminal.UserInput> => [
+  ...Array.from(text, (char) => ({
+    input: Option.some(char),
+    key: { name: char, ctrl: false, meta: false, shift: false },
+  })),
+  press("return"),
+];
+
+/**
+ * A terminal a person answers by pressing `keys`, recording each prompt it
+ * shows on `screen` as one `prompt` line, however many frames it draws. Its
+ * input ends after `keys` when `quits`, as on Ctrl-C.
+ */
+const answeringTerminal = (
+  keys: ReadonlyArray<Terminal.UserInput>,
+  screen: Array<string>,
+  quits: boolean,
+) =>
+  Layer.effect(
+    Terminal.Terminal,
+    Effect.gen(function* () {
+      const input = yield* Queue.make<Terminal.UserInput, Cause.Done>();
+      yield* Queue.offerAll(input, keys);
+      if (quits) {
+        yield* Queue.end(input);
+      }
+      return Terminal.make({
+        columns: Effect.succeed(80),
+        rows: Effect.succeed(24),
+        size: Effect.die("not used by this test"),
+        readInput: Effect.succeed(input),
+        readLine: Effect.die("not used by this test"),
+        display: () =>
+          Effect.sync(() => {
+            if (screen.at(-1) !== "prompt") {
+              screen.push("prompt");
+            }
+          }),
+      });
+    }),
+  );
+
 /** The platform's paths, with `cwd` as the current directory. */
 const pathsFrom = (cwd: string) =>
   Layer.effect(
@@ -300,7 +456,11 @@ const platform = (args: ReadonlyArray<string>, machine: Machine) =>
   Layer.mergeAll(
     NodeServices.layer,
     machine.cwd === undefined ? Layer.empty : pathsFrom(machine.cwd),
-    machine.cancelled === true ? cancellingTerminal : Layer.empty,
+    machine.spacing === undefined ? Layer.empty : Spacing.layer(machine.spacing),
+    machine.cancelled === true && machine.keys === undefined ? cancellingTerminal : Layer.empty,
+    machine.keys === undefined
+      ? Layer.empty
+      : answeringTerminal(machine.keys, machine.screen ?? [], machine.cancelled === true),
     Stdio.layerTest({ args: Effect.succeed(args) }),
     ConfigProvider.layer(ConfigProvider.fromUnknown({})),
     Layer.succeed(TerminalCapabilities.TerminalCapabilities, {
@@ -361,8 +521,10 @@ const json = Effect.map(stdoutLines, (lines): unknown => {
  * Run `effect`, keeping its output as a terminal shows it: stdout and stderr
  * in the order written, each line marked with its stream.
  */
-const interleaved = Effect.fnUntraced(function* <A, E, R>(effect: Effect.Effect<A, E, R>) {
-  const written: Array<string> = [];
+const interleaved = Effect.fnUntraced(function* <A, E, R>(
+  effect: Effect.Effect<A, E, R>,
+  written: Array<string> = [],
+) {
   const console = yield* Console.consoleWith(Effect.succeed);
   const recording: Console.Console = {
     ...console,
@@ -377,6 +539,24 @@ const interleaved = Effect.fnUntraced(function* <A, E, R>(effect: Effect.Effect<
   };
   const value = yield* effect.pipe(Effect.provideService(Console.Console, recording));
   return { value, written };
+});
+
+/**
+ * Run the toy on `args` at a terminal where a person presses `keys`: its exit
+ * code, and the screen as they see it, with stdout and stderr in the order
+ * written and each prompt as one `prompt` line.
+ */
+const onScreen = Effect.fnUntraced(function* (
+  args: ReadonlyArray<string>,
+  keys: ReadonlyArray<Terminal.UserInput>,
+  machine: Machine = {},
+) {
+  const screen: Array<string> = [];
+  const { value: code } = yield* interleaved(
+    run(args, { ...machine, terminal: true, keys, screen }),
+    screen,
+  );
+  return { code, screen };
 });
 
 /**
@@ -586,6 +766,244 @@ describe("a choice", () => {
       Effect.gen(function* () {
         expect(yield* run(["pick", "--none"], machine)).toBe(1);
         expect(yield* stdoutLines).toEqual([]);
+        expect(yield* stderr).toContain("ERROR\n  No sizes found");
+      }),
+  );
+});
+
+describe("questions", () => {
+  it.effect(
+    "stand after a blank line, with none between them, and --- follows the last answer",
+    () =>
+      Effect.gen(function* () {
+        const { code, screen } = yield* onScreen(["survey"], [...type("ada"), ...type("red")]);
+        expect(code).toBe(0);
+        expect(screen).toEqual([
+          "stderr ",
+          "prompt",
+          "stderr The colour goes on the badge.",
+          "prompt",
+          "stderr ---",
+          "stdout ada red",
+        ]);
+      }),
+  );
+
+  it.effect("are followed by --- before the ERROR of a failure", () =>
+    Effect.gen(function* () {
+      const { code, screen } = yield* onScreen(["survey", "--fail", "--name", "ada"], type("red"));
+      expect(code).toBe(1);
+      // Effect's own formatter starts an error with a blank line, question or not.
+      expect(screen.slice(-2)).toEqual(["stderr ---", "stderr \nERROR\n  the toy won't paint"]);
+      expect(yield* stdoutLines).toEqual([]);
+    }),
+  );
+
+  it.effect("under --json leave stdout exactly the Result", () =>
+    Effect.gen(function* () {
+      const { code, screen } = yield* onScreen(
+        ["survey", "--json"],
+        [...type("ada"), ...type("red")],
+      );
+      expect(code).toBe(0);
+      expect(yield* json).toEqual({ name: "ada", colour: "red" });
+      expect(screen.at(-2)).toBe("stderr ---");
+    }),
+  );
+
+  it.effect.each([
+    { args: ["survey", "--name", "ada", "--colour", "red"], code: 0 },
+    { args: ["survey", "--name", "ada", "--colour", "red", "--fail"], code: 1 },
+  ])("not asked leave the output as it was ($args)", ({ args, code }) =>
+    Effect.gen(function* () {
+      const { code: exitCode, screen } = yield* onScreen(args, []);
+      expect(exitCode).toBe(code);
+      expect(screen).toEqual(
+        code === 0 ? ["stdout ada red"] : ["stderr \nERROR\n  the toy won't paint"],
+      );
+    }),
+  );
+
+  it.effect("are spaced as the CLI sets: above, between, below, and around its separator", () =>
+    Effect.gen(function* () {
+      const { code, screen } = yield* onScreen(["survey"], [...type("ada"), ...type("red")], {
+        spacing: {
+          questionTopPadding: 2,
+          questionGap: 1,
+          questionBottomPadding: 1,
+          resultSeparator: Option.some("==="),
+          resultSeparatorBottomPadding: 1,
+        },
+      });
+      expect(code).toBe(0);
+      expect(screen).toEqual([
+        "stderr ",
+        "stderr ",
+        "prompt",
+        "stderr ",
+        "stderr The colour goes on the badge.",
+        "prompt",
+        "stderr ",
+        "stderr ===",
+        "stderr ",
+        "stdout ada red",
+      ]);
+    }),
+  );
+
+  it.effect("without a separator, leave out the padding below it", () =>
+    Effect.gen(function* () {
+      const { screen } = yield* onScreen(["survey", "--name", "ada"], type("red"), {
+        spacing: {
+          questionBottomPadding: 1,
+          resultSeparator: Option.none(),
+          resultSeparatorBottomPadding: 2,
+        },
+      });
+      expect(screen.slice(-3)).toEqual(["prompt", "stderr ", "stdout ada red"]);
+    }),
+  );
+
+  it.effect("with spacing and the separator turned off, print around nothing", () =>
+    Effect.gen(function* () {
+      const spacing = { questionTopPadding: 0, resultSeparator: Option.none() };
+      const answered = yield* onScreen(["survey"], [...type("ada"), ...type("red")], { spacing });
+      expect(answered.screen).toEqual([
+        "prompt",
+        "stderr The colour goes on the badge.",
+        "prompt",
+        "stdout ada red",
+      ]);
+      const failed = yield* onScreen(["survey", "--fail", "--name", "ada"], type("red"), {
+        spacing,
+      });
+      expect(failed.screen.at(-1)).toBe("stderr \nERROR\n  the toy won't paint");
+      expect(failed.screen.at(-2)).toBe("prompt");
+    }),
+  );
+
+  it.effect("quit at, after an earlier answer, leave no ---", () =>
+    Effect.gen(function* () {
+      const { code, screen } = yield* onScreen(["survey"], type("ada"), { cancelled: true });
+      expect(code).toBe(130);
+      expect(screen).not.toContain("stderr ---");
+    }),
+  );
+});
+
+describe("several choices", () => {
+  /** Down to the `n`th choice from the top of the prompt, past its select-all and inverse lines. */
+  const toChoice = (n: number) => Array.from({ length: n + 2 }, () => press("down"));
+
+  it.effect("given, are returned without asking", () =>
+    Effect.gen(function* () {
+      const { code, screen } = yield* onScreen(["many", "--size", "small", "--size", "large"], []);
+      expect(code).toBe(0);
+      expect(screen).toEqual(["stdout small,large"]);
+    }),
+  );
+
+  it.effect("missing, are picked at a multi-select", () =>
+    Effect.gen(function* () {
+      const { code, screen } = yield* onScreen(
+        ["many"],
+        [
+          ...toChoice(0),
+          press("space"),
+          press("down"),
+          press("down"),
+          press("space"),
+          press("return"),
+        ],
+      );
+      expect(code).toBe(0);
+      expect(screen).toEqual(["stderr ", "prompt", "stderr ---", "stdout small,large"]);
+    }),
+  );
+
+  it.effect("required, won't take nothing picked", () =>
+    Effect.gen(function* () {
+      const { code } = yield* onScreen(
+        ["many"],
+        [press("return"), ...toChoice(1), press("space"), press("return")],
+      );
+      expect(code).toBe(0);
+      expect(yield* stdoutLines).toEqual(["medium"]);
+    }),
+  );
+
+  it.effect("required, with nobody to answer, fails naming the flag and listing the choices", () =>
+    Effect.gen(function* () {
+      expect(yield* run(["many"])).toBe(1);
+      expect(yield* stdoutLines).toEqual([]);
+      expect(yield* stderr).toContain(
+        "so pass --size. Available: small, medium, large\n  toy many --size <size>...",
+      );
+    }),
+  );
+
+  it.effect("from a variadic argument, given, are returned without asking", () =>
+    Effect.gen(function* () {
+      expect(yield* run(["label", "a.ts", "b.ts", "--tag", "new"])).toBe(0);
+      expect(yield* stdoutLines).toEqual(["a.ts,b.ts new"]);
+    }),
+  );
+
+  it.effect("from a variadic argument, missing, are picked at a multi-select", () =>
+    Effect.gen(function* () {
+      const { code } = yield* onScreen(
+        ["label", "--tag", "old"],
+        [...toChoice(1), press("space"), press("return")],
+      );
+      expect(code).toBe(0);
+      expect(yield* stdoutLines).toEqual(["b.ts old"]);
+    }),
+  );
+
+  it.effect("from a variadic argument and a repeatable flag, mix in any order", () =>
+    Effect.gen(function* () {
+      expect(yield* run(["label", "a.ts", "--tag", "new", "b.ts", "--tag", "old"])).toBe(0);
+      expect(yield* stdoutLines).toEqual(["a.ts,b.ts new,old"]);
+    }),
+  );
+
+  it.effect.each([
+    {
+      args: ["label"],
+      message: "so pass <file>. Available: a.ts, b.ts\n  toy label <file...> --tag <tag>...",
+    },
+    {
+      args: ["label", "a.ts"],
+      message: "so pass --tag. Available: new, old\n  toy label a.ts --tag <tag>...",
+    },
+  ])("with nobody to answer, $args names each still missing as repeatable", ({ args, message }) =>
+    Effect.gen(function* () {
+      expect(yield* run(args)).toBe(1);
+      expect(yield* stderr).toContain(message);
+    }),
+  );
+
+  it.effect("not required, take nothing picked as none", () =>
+    Effect.gen(function* () {
+      const { code } = yield* onScreen(["many", "--optional", "--json"], [press("return")]);
+      expect(code).toBe(0);
+      expect(yield* json).toEqual({ sizes: [] });
+    }),
+  );
+
+  it.effect("not required, with nobody to answer, are none", () =>
+    Effect.gen(function* () {
+      expect(yield* run(["many", "--optional", "--json"])).toBe(0);
+      expect(yield* json).toEqual({ sizes: [] });
+      expect(yield* stderr).toBe("");
+    }),
+  );
+
+  it.effect.each([{ terminal: false }, { terminal: true }])(
+    "built empty, fail with EmptyChoices (terminal: $terminal)",
+    (machine) =>
+      Effect.gen(function* () {
+        expect(yield* run(["many", "--none"], machine)).toBe(1);
         expect(yield* stderr).toContain("ERROR\n  No sizes found");
       }),
   );

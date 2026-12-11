@@ -2,22 +2,26 @@ import { Effect, FileSystem, Layer, Path, Terminal } from "effect";
 import { type Command, Prompt, TerminalCapabilities } from "effect/cli";
 import * as CliKitError from "../CliKitError.ts";
 import * as Interaction from "../Interaction.ts";
+import * as Spacer from "./spacing.ts";
 
 const interactive = Layer.effect(
   Interaction.Interaction,
   Effect.gen(function* () {
     const context = yield* Effect.context<FileSystem.FileSystem | Path.Path | Terminal.Terminal>();
+    const spacer = yield* Spacer.Spacer;
     return Interaction.Interaction.of({
       ask: Effect.fn("Interaction.ask")(function* <A, R>(
         prompt: Prompt.Prompt<A>,
         asking: Interaction.Asking<R>,
       ) {
-        if (asking.intro !== undefined) {
-          yield* asking.intro;
-        }
-        return yield* Prompt.run(prompt).pipe(
-          Effect.provideContext(context),
-          Effect.catchTag("QuitError", () => Effect.interrupt),
+        return yield* spacer.spaced(
+          Effect.andThen(
+            asking.intro ?? Effect.void,
+            Prompt.run(prompt).pipe(
+              Effect.provideContext(context),
+              Effect.catchTag("QuitError", () => Effect.interrupt),
+            ),
+          ),
         );
       }),
     });
