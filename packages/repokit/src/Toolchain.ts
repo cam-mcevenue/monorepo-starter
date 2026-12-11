@@ -9,7 +9,8 @@
  */
 import { Context, Effect, Layer, Schema, Stdio } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import * as Process from "./internal/process.ts";
+import type * as CliKitError from "@camocado/clikit/CliKitError";
+import * as Subprocess from "@camocado/clikit/Subprocess";
 import * as RepoError from "./RepoError.ts";
 
 /**
@@ -22,17 +23,14 @@ export interface Service {
   /** Absolute paths of the repo's packages, as pnpm resolves pnpm-workspace.yaml. */
   readonly listMembers: (
     root: string,
-  ) => Effect.Effect<
-    ReadonlyArray<string>,
-    RepoError.ProcessNotStarted | RepoError.UnexpectedOutput
-  >;
+  ) => Effect.Effect<ReadonlyArray<string>, CliKitError.ProcessFailed | RepoError.UnexpectedOutput>;
   /** Run the repo formatter over files the CLI wrote as plain `JSON.stringify` output. */
   readonly format: (
     root: string,
     files: ReadonlyArray<string>,
-  ) => Effect.Effect<void, RepoError.ProcessFailed>;
+  ) => Effect.Effect<void, CliKitError.ProcessFailed>;
   /** Relink the repo's packages, with the install's output shown on stderr as it runs. */
-  readonly install: (root: string) => Effect.Effect<void, RepoError.ProcessFailed>;
+  readonly install: (root: string) => Effect.Effect<void, CliKitError.ProcessFailed>;
   /**
    * Typecheck the project `project` with `compiler`, a tsc-compatible command
    * the Repo has installed, writing nothing. Gives the compiler's report as
@@ -44,7 +42,7 @@ export interface Service {
     readonly project: string;
     /** The command and any arguments before `-p`, such as `["effect-tsgo", "tsrs"]`. */
     readonly compiler: Compiler;
-  }) => Effect.Effect<Typechecked, RepoError.ProcessNotStarted>;
+  }) => Effect.Effect<Typechecked, CliKitError.ProcessNotStarted>;
 }
 
 /**
@@ -113,7 +111,7 @@ export const make = Effect.gen(function* () {
   const listMembers = Effect.fn("Toolchain.listMembers")(function* (root: string) {
     const args = ["ls", "-r", "--depth", "-1", "--json"];
     const label = `pnpm ${args.join(" ")}`;
-    const output = yield* Process.output({
+    const output = yield* Subprocess.output({
       command: ChildProcess.make("pnpm", args, { cwd: root }),
       label,
     }).pipe(Effect.provideContext(context));
@@ -128,7 +126,7 @@ export const make = Effect.gen(function* () {
     files: ReadonlyArray<string>,
   ) {
     if (files.length > 0) {
-      yield* Process.run({
+      yield* Subprocess.run({
         command: ChildProcess.make("vp", ["fmt", ...files], { cwd: root }),
         label: "vp fmt",
       }).pipe(Effect.provideContext(context));
@@ -136,12 +134,8 @@ export const make = Effect.gen(function* () {
   });
 
   const install = Effect.fn("Toolchain.install")(function* (root: string) {
-    yield* Process.runToStderr({
-      command: ChildProcess.make("vp", ["install"], {
-        cwd: root,
-        stdout: "pipe",
-        stderr: "inherit",
-      }),
+    yield* Subprocess.run({
+      command: ChildProcess.make("vp", ["install"], { cwd: root }),
       label: "vp install",
     }).pipe(Effect.provideContext(context));
   });
@@ -154,9 +148,8 @@ export const make = Effect.gen(function* () {
     // Through pnpm, so it is the Repo's own install however rk was started.
     const args = ["exec", ...options.compiler, "-p", options.project, "--pretty", "false"];
     const command = `pnpm ${args.join(" ")}`;
-    // Errors come on stdout; anything on stderr is shown, so an unread pipe never stalls it.
-    const { output, exitCode } = yield* Process.outputAndExitCode({
-      command: ChildProcess.make("pnpm", args, { cwd: options.root, stderr: "inherit" }),
+    const { output, exitCode } = yield* Subprocess.outputAndExitCode({
+      command: ChildProcess.make("pnpm", args, { cwd: options.root }),
       label: command,
     }).pipe(Effect.provideContext(context));
     return { output, exitCode, command } satisfies Typechecked;

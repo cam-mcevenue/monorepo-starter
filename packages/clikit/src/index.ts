@@ -64,3 +64,10 @@ export * as Spacing from "./Spacing.ts";
  * @since 1.0.0
  */
 export * as Style from "./Style.ts";
+
+/**
+ * Running an Effect child process while keeping stdout for the CLI's Result.
+ *
+ * @since 1.0.0
+ */
+export * as Subprocess from "./Subprocess.ts";
