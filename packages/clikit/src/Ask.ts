@@ -21,7 +21,7 @@
  * @since 1.0.0
  */
 import { Context, Effect, Option } from "effect";
-import { type Command, type Param, Prompt as CliPrompt } from "effect/cli";
+import { type Command, type Param, Prompt as EffectPrompt } from "effect/cli";
 import * as CliKitError from "./CliKitError.ts";
 
 /**
@@ -68,7 +68,7 @@ export interface Asking<R = never> {
 export interface Service {
   /** Ask `prompt` when someone can answer; otherwise fail with `MissingInput`. */
   readonly ask: <A, R = never>(
-    prompt: CliPrompt.Prompt<A>,
+    prompt: EffectPrompt.Prompt<A>,
     asking: Asking<R>,
   ) => Effect.Effect<A, CliKitError.MissingInput, R | CommandTree>;
 }
@@ -112,7 +112,7 @@ export class Asker extends Context.Service<Asker, Service>()("@camocado/clikit/A
  * @since 1.0.0
  */
 export const Prompt = Effect.fn("Ask.Prompt")(function* <A, R = never>(
-  prompt: CliPrompt.Prompt<A>,
+  prompt: EffectPrompt.Prompt<A>,
   asking: Asking<R>,
 ) {
   const asker = yield* Asker;
@@ -143,7 +143,7 @@ export interface Answering<A, R = never> {
  * @since 1.0.0
  */
 export interface StringOptions<R = never>
-  extends Answering<Option.Option<string>, R>, CliPrompt.TextOptions {}
+  extends Answering<Option.Option<string>, R>, EffectPrompt.TextOptions {}
 
 /** `intro`, when there is one, for `Asking`. */
 const introOf = <R>(intro: Effect.Effect<void, never, R> | undefined) =>
@@ -181,7 +181,7 @@ export const String = Effect.fn("Ask.String")(function* <R = never>(options: Str
   if (Option.isSome(provided)) {
     return provided.value;
   }
-  return yield* Prompt(CliPrompt.String(text), { param, ...introOf(intro) });
+  return yield* Prompt(EffectPrompt.String(text), { param, ...introOf(intro) });
 });
 
 /**
@@ -192,9 +192,9 @@ export const String = Effect.fn("Ask.String")(function* <R = never>(options: Str
  * @since 1.0.0
  */
 export interface Choosing<A, E, R>
-  extends Answering<A, R>, Omit<CliPrompt.SelectOptions<string>, "choices"> {
+  extends Answering<A, R>, Omit<EffectPrompt.SelectOptions<string>, "choices"> {
   /** The values to pick from, read only when no value was given. */
-  readonly choices: Effect.Effect<ReadonlyArray<string | CliPrompt.SelectChoice<string>>, E, R>;
+  readonly choices: Effect.Effect<ReadonlyArray<string | EffectPrompt.SelectChoice<string>>, E, R>;
   /** What the choices are, such as `templates`, for `EmptyChoices`. */
   readonly what: string;
 }
@@ -219,7 +219,7 @@ export interface SelectOptions<E = never, R = never> extends Choosing<
  * @since 1.0.0
  */
 export interface MultiSelectOptions<E = never, R = never>
-  extends Choosing<ReadonlyArray<string>, E, R>, CliPrompt.MultiSelectOptions {}
+  extends Choosing<ReadonlyArray<string>, E, R>, EffectPrompt.MultiSelectOptions {}
 
 /** Effect's own select options, out of a question's. */
 const selectOptions = <
@@ -249,7 +249,7 @@ const selectOptions = <
  * listed when nobody can pick; failing with `EmptyChoices` when there are none.
  */
 const offered = Effect.fnUntraced(function* <A, E, R>(options: Choosing<A, E, R>) {
-  const choices = (yield* options.choices).map((choice): CliPrompt.SelectChoice<string> =>
+  const choices = (yield* options.choices).map((choice): EffectPrompt.SelectChoice<string> =>
     typeof choice === "string" ? { title: choice, value: choice } : choice,
   );
   if (choices.length === 0) {
@@ -311,7 +311,7 @@ export const Select = Effect.fn("Ask.Select")(function* <E = never, R = never>(
     return options.provided.value;
   }
   const { choices, asking } = yield* offered(options);
-  return yield* Prompt(CliPrompt.Select({ ...selectOptions(options), choices }), asking);
+  return yield* Prompt(EffectPrompt.Select({ ...selectOptions(options), choices }), asking);
 });
 
 /**
@@ -365,7 +365,7 @@ export const MultiSelect = Effect.fn("Ask.MultiSelect")(function* <E = never, R 
     return options.provided;
   }
   const { choices, asking } = yield* offered(options);
-  const picked = Prompt(CliPrompt.MultiSelect({ ...selectOptions(options), choices }), asking);
+  const picked = Prompt(EffectPrompt.MultiSelect({ ...selectOptions(options), choices }), asking);
   return yield* (options.min ?? 0) > 0
     ? picked
     : Effect.catchTag(picked, "MissingInput", () => Effect.succeed([]));
@@ -379,7 +379,7 @@ export const MultiSelect = Effect.fn("Ask.MultiSelect")(function* <E = never, R 
  * @since 1.0.0
  */
 export interface ConfirmOptions<R = never>
-  extends Answering<boolean, R>, CliPrompt.ConfirmOptions {}
+  extends Answering<boolean, R>, EffectPrompt.ConfirmOptions {}
 
 /**
  * Returns `true` when the flag was given, and otherwise asks at Effect's
@@ -417,7 +417,7 @@ export const Confirm = Effect.fn("Ask.Confirm")(function* <R = never>(options: C
   if (provided) {
     return true;
   }
-  return yield* Prompt(CliPrompt.Confirm({ initial: false, ...confirm }), {
+  return yield* Prompt(EffectPrompt.Confirm({ initial: false, ...confirm }), {
     param,
     ...introOf(intro),
   });
