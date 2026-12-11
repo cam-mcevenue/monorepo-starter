@@ -63,9 +63,9 @@ const checkExitCode = ({
  *
  * ```ts
  * import { ChildProcess } from "effect/process"
- * import * as Process from "@camocado/clikit/Process"
+ * import * as Subprocess from "@camocado/clikit/Subprocess"
  *
- * const install = Process.run({
+ * const install = Subprocess.run({
  *   command: ChildProcess.make("vp", ["install"]),
  *   label: "vp install"
  * })
@@ -74,7 +74,7 @@ const checkExitCode = ({
  * @category running
  * @since 1.0.0
  */
-export const run = Effect.fn("Process.run")(
+export const run = Effect.fn("Subprocess.run")(
   function* (options: Run) {
     const stdio = yield* Stdio.Stdio;
     const handle = yield* pipeOutput(options);
@@ -102,7 +102,7 @@ export const run = Effect.fn("Process.run")(
  * @category running
  * @since 1.0.0
  */
-export const outputAndExitCode = Effect.fn("Process.outputAndExitCode")(
+export const outputAndExitCode = Effect.fn("Subprocess.outputAndExitCode")(
   function* (options: Run) {
     const stdio = yield* Stdio.Stdio;
     const handle = yield* pipeOutput(options);
@@ -131,7 +131,7 @@ export const outputAndExitCode = Effect.fn("Process.outputAndExitCode")(
  * @category running
  * @since 1.0.0
  */
-export const output = Effect.fn("Process.output")(function* (options: Run) {
+export const output = Effect.fn("Subprocess.output")(function* (options: Run) {
   const { output, exitCode } = yield* outputAndExitCode(options);
   yield* checkExitCode({ command: labelOf(options), exitCode });
   return output;

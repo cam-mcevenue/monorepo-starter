@@ -15,7 +15,7 @@ import {
 import { Command, TerminalCapabilities } from "effect/cli";
 import { ChildProcess } from "effect/process";
 import { TestConsole } from "effect/testing";
-import { CliKit, Output, Process } from "@camocado/clikit";
+import { CliKit, Output, Subprocess } from "@camocado/clikit";
 
 const record = ({
   output,
@@ -32,11 +32,11 @@ const runCli = ({
   tool,
   stdio,
 }: {
-  readonly tool: Process.Run;
+  readonly tool: Subprocess.Run;
   readonly stdio?: Partial<Stdio.Stdio>;
 }) => {
   const command = Command.make("test", {}, () =>
-    Process.run(tool).pipe(
+    Subprocess.run(tool).pipe(
       Effect.as({ completed: true }),
       Output.command({
         result: Schema.Struct({ completed: Schema.Boolean }),
@@ -66,7 +66,7 @@ const runCli = ({
   }).pipe(Effect.provide(environment));
 };
 
-layer(NodeServices.layer)("Process", (it) => {
+layer(NodeServices.layer)("Subprocess", (it) => {
   it.effect("streams tool output to stderr while the tool is still running", () =>
     Effect.gen(function* () {
       const progress = yield* Deferred.make<void>();
@@ -143,7 +143,7 @@ layer(NodeServices.layer)("Process", (it) => {
          process.stderr.write("compiler notice\\n");
          process.exitCode = 2;`,
       ]);
-      const report = yield* Process.outputAndExitCode({ command }).pipe(Effect.provide(stdio));
+      const report = yield* Subprocess.outputAndExitCode({ command }).pipe(Effect.provide(stdio));
       expect(report).toEqual({ output: "type error\n", exitCode: 2 });
       expect(yield* Ref.get(stderr)).toBe("compiler notice\n");
     }),
@@ -155,7 +155,7 @@ layer(NodeServices.layer)("Process", (it) => {
         "-e",
         'process.stdout.write("[]"); process.exitCode = 3;',
       ]);
-      const error = yield* Process.output({ command, label: "test tool" }).pipe(Effect.flip);
+      const error = yield* Subprocess.output({ command, label: "test tool" }).pipe(Effect.flip);
       expect(error).toMatchObject({ _tag: "ProcessExited", command: "test tool", exitCode: 3 });
     }),
   );

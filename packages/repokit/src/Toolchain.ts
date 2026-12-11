@@ -10,7 +10,7 @@
 import { Context, Effect, Layer, Schema, Stdio } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import type * as CliKitError from "@camocado/clikit/CliKitError";
-import * as Process from "@camocado/clikit/Process";
+import * as Subprocess from "@camocado/clikit/Subprocess";
 import * as RepoError from "./RepoError.ts";
 
 /**
@@ -111,7 +111,7 @@ export const make = Effect.gen(function* () {
   const listMembers = Effect.fn("Toolchain.listMembers")(function* (root: string) {
     const args = ["ls", "-r", "--depth", "-1", "--json"];
     const label = `pnpm ${args.join(" ")}`;
-    const output = yield* Process.output({
+    const output = yield* Subprocess.output({
       command: ChildProcess.make("pnpm", args, { cwd: root }),
       label,
     }).pipe(Effect.provideContext(context));
@@ -126,7 +126,7 @@ export const make = Effect.gen(function* () {
     files: ReadonlyArray<string>,
   ) {
     if (files.length > 0) {
-      yield* Process.run({
+      yield* Subprocess.run({
         command: ChildProcess.make("vp", ["fmt", ...files], { cwd: root }),
         label: "vp fmt",
       }).pipe(Effect.provideContext(context));
@@ -134,7 +134,7 @@ export const make = Effect.gen(function* () {
   });
 
   const install = Effect.fn("Toolchain.install")(function* (root: string) {
-    yield* Process.run({
+    yield* Subprocess.run({
       command: ChildProcess.make("vp", ["install"], { cwd: root }),
       label: "vp install",
     }).pipe(Effect.provideContext(context));
@@ -148,7 +148,7 @@ export const make = Effect.gen(function* () {
     // Through pnpm, so it is the Repo's own install however rk was started.
     const args = ["exec", ...options.compiler, "-p", options.project, "--pretty", "false"];
     const command = `pnpm ${args.join(" ")}`;
-    const { output, exitCode } = yield* Process.outputAndExitCode({
+    const { output, exitCode } = yield* Subprocess.outputAndExitCode({
       command: ChildProcess.make("pnpm", args, { cwd: options.root }),
       label: command,
     }).pipe(Effect.provideContext(context));
