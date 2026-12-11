@@ -592,7 +592,7 @@ export interface ConfirmOptions<R = never>
  */
 export const Confirm = Effect.fn("Ask.Confirm")(function* <R = never>(options: ConfirmOptions<R>) {
   return yield* givenOrAsked(confirmed(options.provided), options, () =>
-    EffectPrompt.Confirm({ ...effectOptions(options), initial: false }),
+    EffectPrompt.Confirm({ ...effectOptions(options), initial: false, placeholder: {} }),
   );
 });
 
@@ -705,7 +705,7 @@ export const ConfirmTyped = Effect.fn("Ask.ConfirmTyped")(function* <R = never>(
   options: ConfirmTypedOptions<R>,
 ) {
   return yield* givenOrAsked(confirmed(options.provided), options, () =>
-    EffectPrompt.String({ ...effectOptions(options), validate: yesOrNo }).pipe(
+    EffectPrompt.String({ ...effectOptions(options), default: "", validate: yesOrNo }).pipe(
       EffectPrompt.map((answer) => answer === "yes"),
     ),
   );

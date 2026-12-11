@@ -10,37 +10,6 @@ export const nameArgument = Argument.String("name").pipe(
   Ask.ifMissing,
 );
 
-/**
- * Skips a command's confirmation; asked for when nobody passed it and someone can answer.
- *
- * @internal
- */
-export const yesFlag = Flag.Boolean("yes").pipe(
-  Flag.withDescription("Skip the confirmation prompt"),
-  Flag.withAlias("y"),
-  Flag.withDefault(false),
-  Ask.ifMissing,
-);
-
-/**
- * Whether to go ahead with a change the operator confirms first: yes under
- * `--yes` or `--dry-run`, which changes nothing, and otherwise their answer
- * to `message`, no by default.
- *
- * @internal
- */
-export const confirmed = (options: {
-  readonly yes: boolean;
-  readonly dryRun: boolean;
-  /** The question, such as `Delete @repo/widget (packages/widget)?`. */
-  readonly message: string;
-}) =>
-  Ask.Confirm({
-    param: yesFlag,
-    provided: options.yes || options.dryRun,
-    message: options.message,
-  });
-
 /** @internal */
 export const dryRunFlag = Flag.Boolean("dry-run").pipe(
   Flag.withDescription("Print what would change, and change nothing"),

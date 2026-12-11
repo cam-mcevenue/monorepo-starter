@@ -32,6 +32,7 @@ import { TestConsole } from "effect/testing";
 import * as Ask from "@camocado/clikit/Ask";
 import * as CliKit from "@camocado/clikit/CliKit";
 import * as CliKitError from "@camocado/clikit/CliKitError";
+import * as Confirmation from "@camocado/clikit/Confirmation";
 import * as Output from "@camocado/clikit/Output";
 import * as Spacing from "@camocado/clikit/Spacing";
 import * as Style from "@camocado/clikit/Style";
@@ -295,11 +296,13 @@ const many = Command.make(
     ),
 );
 
-const autoConfirm = Flag.Boolean("auto-confirm").pipe(Flag.withDefault(false), Ask.ifMissing);
-
 /** A confirmation through `Ask.Confirm`, which `--auto-confirm` skips. */
-const erase = Command.make("erase", { autoConfirm }, (options) =>
-  Ask.Confirm({ param: autoConfirm, provided: options.autoConfirm, message: "Erase?" }).pipe(
+const erase = Command.make("erase", { autoConfirm: Confirmation.flag }, (options) =>
+  Confirmation.confirm({
+    question: Ask.Confirm,
+    provided: options.autoConfirm,
+    message: "Erase?",
+  }).pipe(
     Effect.map((erased) => ({ erased })),
     Output.command({
       result: Schema.Struct({ erased: Schema.Boolean }),
@@ -309,8 +312,12 @@ const erase = Command.make("erase", { autoConfirm }, (options) =>
 );
 
 /** A confirmation through `Ask.ConfirmToggle`, which `--auto-confirm` skips. */
-const flip = Command.make("flip", { autoConfirm }, (options) =>
-  Ask.ConfirmToggle({ param: autoConfirm, provided: options.autoConfirm, message: "Flip?" }).pipe(
+const flip = Command.make("flip", { autoConfirm: Confirmation.flag }, (options) =>
+  Confirmation.confirm({
+    question: Ask.ConfirmToggle,
+    provided: options.autoConfirm,
+    message: "Flip?",
+  }).pipe(
     Effect.map((flipped) => ({ flipped })),
     Output.command({
       result: Schema.Struct({ flipped: Schema.Boolean }),
@@ -319,12 +326,15 @@ const flip = Command.make("flip", { autoConfirm }, (options) =>
   ),
 );
 
+/** Options reused from a text prompt with a preset answer. */
+const typedOptions = { message: "Type yes to drop it", default: "yes" };
+
 /** A confirmation through `Ask.ConfirmTyped`, which `--auto-confirm` skips. */
-const typed = Command.make("typed", { autoConfirm }, (options) =>
-  Ask.ConfirmTyped({
-    param: autoConfirm,
+const typed = Command.make("typed", { autoConfirm: Confirmation.flag }, (options) =>
+  Confirmation.confirm({
+    ...typedOptions,
+    question: Ask.ConfirmTyped,
     provided: options.autoConfirm,
-    message: "Type yes to drop it",
   }).pipe(
     Effect.map((dropped) => ({ dropped })),
     Output.command({
@@ -768,10 +778,10 @@ export const takes: [
   multiSelectVariadic: Takes<MultiSelectParam, typeof labelFiles>,
   multiSelectRepeated: Takes<MultiSelectParam, typeof manySizes>,
   toggleOptionalBoolean: Takes<ToggleParam, typeof watchFlag>,
-  confirmBoolean: Takes<ConfirmParam, typeof autoConfirm>,
-  confirmToggleBoolean: Takes<ConfirmToggleParam, typeof autoConfirm>,
-  confirmTypedBoolean: Takes<ConfirmTypedParam, typeof autoConfirm>,
-  promptBoolean: Takes<PromptParam, typeof autoConfirm>,
+  confirmBoolean: Takes<ConfirmParam, typeof Confirmation.flag>,
+  confirmToggleBoolean: Takes<ConfirmToggleParam, typeof Confirmation.flag>,
+  confirmTypedBoolean: Takes<ConfirmTypedParam, typeof Confirmation.flag>,
+  promptBoolean: Takes<PromptParam, typeof Confirmation.flag>,
   promptNumber: Takes<PromptParam, Marked<Flag.Flag<number>>>,
   stringConditionally: Takes<StringParam, typeof deployRegion>,
 ] = [true, true, true, true, true, true, true, true, true, true, true];
@@ -782,7 +792,7 @@ export const refuses: [
   selectRepeated: Takes<SelectParam, typeof manySizes>,
   multiSelectOptionalText: Takes<MultiSelectParam, typeof pickSize>,
   multiSelectNumbers: Takes<MultiSelectParam, Marked<Flag.Flag<ReadonlyArray<number>>>>,
-  toggleBoolean: Takes<ToggleParam, typeof autoConfirm>,
+  toggleBoolean: Takes<ToggleParam, typeof Confirmation.flag>,
   confirmOptionalText: Takes<ConfirmParam, typeof pickSize>,
   confirmToggleOptionalBoolean: Takes<ConfirmToggleParam, typeof watchFlag>,
   confirmTypedOptionalText: Takes<ConfirmTypedParam, typeof pickSize>,
@@ -955,6 +965,36 @@ describe("any prompt", () => {
 });
 
 describe("a confirmation", () => {
+  it.effect("with nobody to answer, fails with MissingInput for --auto-confirm", () =>
+    Effect.gen(function* () {
+      const exit = yield* runCliExit({ command: toy, args: ["erase"] });
+      expect(exitCodeOf(exit)).toBe(1);
+      const error = Option.getOrUndefined(Exit.findErrorOption(exit));
+      expect(error).toBeInstanceOf(CliKitError.MissingInput);
+      expect(error).toMatchObject({
+        param: "auto-confirm",
+        kind: "flag",
+        usage: "toy erase --auto-confirm",
+      });
+      expect(yield* stderr).toContain("so pass --auto-confirm\n  toy erase --auto-confirm");
+      expect(yield* stdoutLines).toEqual([]);
+    }),
+  );
+
+  it.effect.each([
+    { given: ["--auto-confirm=false"] },
+    { given: ["--auto-confirm", "false"] },
+    { given: ["--no-auto-confirm"] },
+  ])("given $given, suggests the flag that confirms", ({ given }) =>
+    Effect.gen(function* () {
+      const exit = yield* runCliExit({ command: toy, args: ["erase", ...given, "--no-input"] });
+      expect(exitCodeOf(exit)).toBe(1);
+      const error = Option.getOrUndefined(Exit.findErrorOption(exit));
+      expect(error).toBeInstanceOf(CliKitError.MissingInput);
+      expect(error).toMatchObject({ usage: "toy erase --no-input --auto-confirm" });
+    }),
+  );
+
   it.effect("given its flag, is yes without asking", () =>
     Effect.gen(function* () {
       expect(yield* run(["erase", "--auto-confirm"])).toBe(0);
@@ -1022,9 +1062,9 @@ describe("a typed confirmation", () => {
 
   it.effect("won't take Enter alone, and asks again", () =>
     Effect.gen(function* () {
-      const { code } = yield* onScreen(["typed"], [press("return"), ...type("yes")]);
+      const { code } = yield* onScreen(["typed"], [press("return"), ...type("no")]);
       expect(code).toBe(0);
-      expect(yield* stdoutLines).toEqual(["true"]);
+      expect(yield* stdoutLines).toEqual(["false"]);
     }),
   );
 

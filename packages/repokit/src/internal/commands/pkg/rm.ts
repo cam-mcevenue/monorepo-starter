@@ -1,5 +1,7 @@
 import { Effect, Path, Schema } from "effect";
 import { Command } from "effect/cli";
+import { Confirm } from "@camocado/clikit/Ask";
+import * as Confirmation from "@camocado/clikit/Confirmation";
 import * as Plan from "../../../Plan.ts";
 import * as Repo from "../../../Repo.ts";
 import * as Output from "@camocado/clikit/Output";
@@ -51,7 +53,7 @@ export const rm = Command.make(
   "rm",
   {
     name: Options.nameArgument,
-    yes: Options.yesFlag,
+    autoConfirm: Confirmation.flag,
     dryRun: Options.dryRunFlag,
     install: Options.installFlag,
   },
@@ -73,7 +75,14 @@ export const rm = Command.make(
         .pipe(Choices.listingAvailable(repo.removablePackages));
       const target = { packageName: plan.packageName, packagePath: plan.packagePath };
       const message = `Delete ${plan.packageName} (${path.relative(repo.root, plan.packagePath)})?`;
-      if (!(yield* Options.confirmed({ ...options, message }))) {
+      const confirmed =
+        options.dryRun ||
+        (yield* Confirmation.confirm({
+          question: Confirm,
+          provided: options.autoConfirm,
+          message,
+        }));
+      if (!confirmed) {
         return RmResult.cases.Aborted.make(target);
       }
       const outcome = yield* Apply.applyPlan(plan, options);
@@ -82,7 +91,7 @@ export const rm = Command.make(
 ).pipe(
   Command.withDescription("Delete a package in packages/ that nothing depends on"),
   Options.examples([
-    { args: "@repo/widget --yes", description: "Delete without the confirmation prompt" },
+    { args: "@repo/widget --auto-confirm", description: "Delete without the confirmation prompt" },
     {
       args: "@repo/widget --dry-run",
       description: "Show what would be removed, and remove nothing",

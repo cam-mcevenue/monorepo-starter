@@ -25,6 +25,16 @@ export type AskWhen = "ifMissing" | "conditionally";
 export const AskWhen = Context.Service<never, AskWhen>("@camocado/clikit/Ask/AskWhen");
 
 /**
+ * Marks a flag whose given value is replaced in the suggested command when
+ * the handler asks for it, as when `--auto-confirm` was given as false.
+ *
+ * @internal
+ */
+export const ReplaceWhenAsked = Context.Service<never, true>(
+  "@camocado/clikit/Ask/ReplaceWhenAsked",
+);
+
+/**
  * The invocation in place of the root command's name, the rest of the command
  * path, then the arguments as
  * given without the path's words, so `--json` and `--no-input` carry over
@@ -38,14 +48,15 @@ export const make = (options: {
   readonly invocation: string;
   readonly reading: Pick<Arguments.Reading, "commandPath" | "pathPositions">;
   readonly args: ReadonlyArray<string>;
+  readonly replaced?: ReadonlyArray<number>;
   readonly missing?: ReadonlyArray<string>;
 }): string => {
   const { before, after } = Arguments.splitAtEnd(options.args);
-  const pathWords = new Set(options.reading.pathPositions);
+  const omitted = new Set([...options.reading.pathPositions, ...(options.replaced ?? [])]);
   return [
     options.invocation,
     ...options.reading.commandPath.slice(1),
-    ...before.filter((_, index) => !pathWords.has(index)),
+    ...before.filter((_, index) => !omitted.has(index)),
     ...(options.missing ?? []),
     ...after,
   ].join(" ");
@@ -150,28 +161,34 @@ const argumentPlaceholder = (argument: CommandSpec.Argument) =>
 
 /**
  * The command to run instead of answering the question `asked` names: the
- * invocation, the command path, the arguments exactly as given, then a
+ * invocation, the command path, the arguments as given, then a
  * placeholder for every suggested parameter not given, and for `asked` when
- * it isn't one. A placeholder for a parameter that repeats says so, as
+ * it isn't one. A given flag marked `ReplaceWhenAsked` is replaced when it
+ * is `asked`. A placeholder for a parameter that repeats says so, as
  * `<name...>` or `--flag <metavar>...`. `undefined` when the arguments don't
  * choose a command, or the command has no parameter `asked`.
  *
  * @internal
  */
-export const toRun = (options: {
+export const toRun = Effect.fnUntraced(function* (options: {
   readonly invocation: string;
   /** The root command, with its global flags. */
   readonly root: Command.Command.Any;
   readonly builtIns: Arguments.BuiltIns;
   readonly args: ReadonlyArray<string>;
   readonly asked: Named;
-}): string | undefined => {
-  const reading = Arguments.read(options);
+}) {
+  const reading = yield* Arguments.read(options);
   if (Option.isNone(reading)) {
     return undefined;
   }
   const { flags, positionals, spec } = reading.value;
   const isAsked = (named: Named) => isSame(named, options.asked);
+  const replace = spec.flags.find(
+    (flag) =>
+      isAsked(flagNamed(flag)) &&
+      Option.isSome(Context.getOption(flag.annotations, ReplaceWhenAsked)),
+  );
   const parameters = [
     ...spec.arguments.map((argument, index) => ({
       named: argumentNamed(argument),
@@ -182,7 +199,7 @@ export const toRun = (options: {
     ...spec.flags.map((flag) => ({
       named: flagNamed(flag),
       placeholder: flagPlaceholder(flag),
-      given: flags.has(flag.name),
+      given: flag !== replace && flags.has(flag.name),
       suggested: isSuggested(flag),
     })),
   ];
@@ -193,8 +210,9 @@ export const toRun = (options: {
     invocation: options.invocation,
     reading: reading.value,
     args: options.args,
+    replaced: replace === undefined ? [] : (flags.get(replace.name) ?? []),
     missing: parameters
       .filter((parameter) => !parameter.given && (parameter.suggested || isAsked(parameter.named)))
       .map((parameter) => parameter.placeholder),
   });
-};
+});

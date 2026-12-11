@@ -4,8 +4,8 @@
  * its path's words are, and which flags and how many positional arguments
  * they give it.
  */
-import { Option } from "effect";
-import { type Command, CommandSpec } from "effect/cli";
+import { Effect, Option } from "effect";
+import { type Command, CommandSpec, Primitive } from "effect/cli";
 
 /**
  * The arguments before a bare `--`, and the rest from it on, which are all positional.
@@ -31,8 +31,8 @@ export interface Reading {
   readonly commandPath: ReadonlyArray<string>;
   /** Where each of the path's words after the root's is in the arguments. */
   readonly pathPositions: ReadonlyArray<number>;
-  /** The names of the flags given, at any level. */
-  readonly flags: ReadonlySet<string>;
+  /** A given flag's token positions, including its separate value token when present. */
+  readonly flags: ReadonlyMap<string, ReadonlyArray<number>>;
   /** How many positional arguments the chosen command was given. */
   readonly positionals: number;
   /** The chosen command, as Effect describes it. */
@@ -46,15 +46,6 @@ export interface Reading {
  */
 export type BuiltIns = NonNullable<CommandSpec.ResolveOptions["builtIns"]>;
 
-/**
- * What a boolean flag takes as its value from the next argument, as in
- * `--yes true`: Effect's own true and false literals, which it doesn't export.
- */
-const BOOLEAN_LITERALS: ReadonlySet<string> = new Set([
-  ...["true", "yes", "on", "1", "y"],
-  ...["false", "no", "off", "0", "n"],
-]);
-
 /** Effect's lexer reads these as values, not options. */
 const NEGATIVE_NUMBER = /^-(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
 
@@ -63,9 +54,11 @@ const isValue = (arg: string) => !arg.startsWith("-") || arg === "-" || NEGATIVE
 /** Whether `flag`, given without an inline value, takes `next` as its value, as Effect's parser does. */
 const takesNext = (flag: CommandSpec.Flag, next: string | undefined) => {
   if (next === undefined || !isValue(next) || flag.optionalValue !== undefined) {
-    return false;
+    return Effect.succeed(false);
   }
-  return flag.type._tag === "Boolean" ? BOOLEAN_LITERALS.has(next) : true;
+  return flag.type._tag === "Boolean"
+    ? Effect.isSuccess(Primitive.Boolean.parse(next))
+    : Effect.succeed(true);
 };
 
 const optionToken = (arg: string, flags: ReadonlyArray<CommandSpec.Flag>) => {
@@ -92,18 +85,18 @@ const optionToken = (arg: string, flags: ReadonlyArray<CommandSpec.Flag>) => {
  *
  * @internal
  */
-export const read = (options: {
+export const read = Effect.fnUntraced(function* (options: {
   readonly root: Command.Command.Any;
   readonly args: ReadonlyArray<string>;
   readonly builtIns: BuiltIns;
-}): Option.Option<Reading> => {
+}) {
   const resolve = (path: ReadonlyArray<string>) =>
     CommandSpec.resolve(options.root, path, { builtIns: options.builtIns });
   const { before: tokens, after } = splitAtEnd(options.args);
   const commandPath = [options.root.name];
   const pathPositions: Array<number> = [];
   let spec = resolve(commandPath);
-  const flags = new Set<string>();
+  const flags = new Map<string, ReadonlyArray<number>>();
   let positionals = 0;
   let valueOf: CommandSpec.Flag | undefined;
   for (const [index, arg] of tokens.entries()) {
@@ -130,11 +123,13 @@ export const read = (options: {
       continue;
     }
     const { named, inline } = optionToken(arg, spec.value.flags);
-    for (const flag of named) {
-      flags.add(flag.name);
-    }
     const last = named.at(-1);
-    if (last !== undefined && !inline && takesNext(last, tokens[index + 1])) {
+    const consumesNext =
+      last !== undefined && !inline && (yield* takesNext(last, tokens[index + 1]));
+    for (const flag of named) {
+      flags.set(flag.name, consumesNext && flag === last ? [index, index + 1] : [index]);
+    }
+    if (consumesNext) {
       valueOf = last;
     }
   }
@@ -147,4 +142,4 @@ export const read = (options: {
     positionals: positionals + trailing,
     spec: resolved,
   }));
-};
+});

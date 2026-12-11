@@ -1,5 +1,7 @@
 import { Effect, Schema } from "effect";
 import { Command } from "effect/cli";
+import { Confirm } from "@camocado/clikit/Ask";
+import * as Confirmation from "@camocado/clikit/Confirmation";
 import * as Output from "@camocado/clikit/Output";
 import * as Manifest from "../../../Manifest.ts";
 import * as Plan from "../../../Plan.ts";
@@ -65,7 +67,7 @@ export const rm = Command.make(
   {
     target: Arguments.targetArgument,
     dependency: Arguments.dependencyArgument,
-    yes: Options.yesFlag,
+    autoConfirm: Confirmation.flag,
     dryRun: Options.dryRunFlag,
     install: Options.installFlag,
   },
@@ -91,7 +93,14 @@ export const rm = Command.make(
       }
       const { fields } = plan.change;
       const message = `Remove ${plan.dependency} from ${fields.join(" and ")} of ${plan.target.packageName}?`;
-      if (!(yield* Options.confirmed({ ...options, message }))) {
+      const confirmed =
+        options.dryRun ||
+        (yield* Confirmation.confirm({
+          question: Confirm,
+          provided: options.autoConfirm,
+          message,
+        }));
+      if (!confirmed) {
         return DepRmResult.cases.Aborted.make(named);
       }
       const outcome = yield* applyPlan(plan, options);
@@ -103,7 +112,7 @@ export const rm = Command.make(
   ),
   Options.examples([
     { args: "@repo/app @repo/core", description: "Stop depending on it, after confirming" },
-    { args: "@repo/app @repo/core --yes", description: "Without the confirmation prompt" },
+    { args: "@repo/app @repo/core --auto-confirm", description: "Without the confirmation prompt" },
     {
       args: "@repo/app @repo/gone",
       description: "Remove one no package is named, as sync reports",

@@ -6,7 +6,8 @@
  * the raw arguments, which settles whether to prompt before any command runs,
  * since Effect hands parsed flags only to the command it runs.
  */
-import { Flag, GlobalFlag } from "effect/cli";
+import { Effect, Option } from "effect";
+import { Flag, GlobalFlag, Primitive } from "effect/cli";
 import { splitAtEnd } from "./arguments.ts";
 
 const JSON_FLAG = "json";
@@ -47,19 +48,6 @@ export const NoInput = GlobalFlag.Setting(NO_INPUT_FLAG)({
  */
 export const settings = [Json, NoInput] as const;
 
-/** The values Effect's boolean flags read as true, as in `--json=yes`. */
-const TRUE_VALUES: ReadonlySet<string> = new Set(["true", "1", "y", "yes", "on"]);
-
-/** Whether `--<name>` was given before any `--`, read as Effect's boolean flags read it. */
-const isGiven = (options: { readonly args: ReadonlyArray<string>; readonly name: string }) => {
-  const flag = `--${options.name}`;
-  return splitAtEnd(options.args).before.some(
-    (arg) =>
-      arg === flag ||
-      (arg.startsWith(`${flag}=`) && TRUE_VALUES.has(arg.slice(flag.length + 1).toLowerCase())),
-  );
-};
-
 /**
  * Whether `--no-input` was given, read from the raw arguments before the
  * command line is parsed: whether anyone may be asked is settled before any
@@ -68,5 +56,17 @@ const isGiven = (options: { readonly args: ReadonlyArray<string>; readonly name:
  *
  * @internal
  */
-export const noInput = (args: ReadonlyArray<string>): boolean =>
-  isGiven({ args, name: NO_INPUT_FLAG });
+export const noInput = (args: ReadonlyArray<string>) => {
+  const flag = `--${NO_INPUT_FLAG}`;
+  const assignment = `${flag}=`;
+  return Effect.findFirst(splitAtEnd(args).before, (arg) => {
+    if (arg === flag) {
+      return Effect.succeed(true);
+    }
+    return arg.startsWith(assignment)
+      ? Primitive.Boolean.parse(arg.slice(assignment.length).toLowerCase()).pipe(
+          Effect.orElseSucceed(() => false),
+        )
+      : Effect.succeed(false);
+  }).pipe(Effect.map(Option.isSome));
+};

@@ -305,11 +305,11 @@ const run = (repo: Repo.Service, args: ReadonlyArray<string>, machine: Machine =
   runIn(Layer.succeed(Repo.Repo, repo), args, machine);
 
 describe("pkg rm", () => {
-  it.effect("without --yes and without a terminal, refuses with the command to run", () =>
+  it.effect("without --auto-confirm and without a terminal, refuses with the command to run", () =>
     Effect.gen(function* () {
       const { commits, repo } = yield* stub();
       expect(yield* run(repo, ["pkg", "rm", "@repo/foo"])).toBe(1);
-      expect(yield* stderr).toContain("vpr rk pkg rm @repo/foo --yes");
+      expect(yield* stderr).toContain("vpr rk pkg rm @repo/foo --auto-confirm");
       expect(yield* stdoutLines).toEqual([]);
       expect(yield* commits).toEqual([]);
     }),
@@ -321,7 +321,7 @@ describe("pkg rm", () => {
       expect(yield* run(repo, ["pkg", "rm", "@repo/foo", "--json"])).toBe(1);
       expect(yield* stdoutLines).toEqual([]);
       expect(yield* stderr).toContain(
-        "ERROR\n  no prompt can be answered here, so pass --yes\n  vpr rk pkg rm @repo/foo --json --yes",
+        "ERROR\n  no prompt can be answered here, so pass --auto-confirm\n  vpr rk pkg rm @repo/foo --json --auto-confirm",
       );
     }),
   );
@@ -378,10 +378,10 @@ describe("pkg rm", () => {
     }),
   );
 
-  it.effect("--yes applies the plan, installs, and says what it removed", () =>
+  it.effect("--auto-confirm applies the plan, installs, and says what it removed", () =>
     Effect.gen(function* () {
       const { commits, repo } = yield* stub();
-      expect(yield* run(repo, ["pkg", "rm", "@repo/foo", "--yes"])).toBe(0);
+      expect(yield* run(repo, ["pkg", "rm", "@repo/foo", "--auto-confirm"])).toBe(0);
       expect(yield* commits).toEqual([{ plan: removePlan, install: true }]);
       expect(yield* stdoutLines).toEqual(["[Removed] @repo/foo at packages/foo"]);
       expect(yield* stderrLines).toEqual([]);
@@ -391,7 +391,9 @@ describe("pkg rm", () => {
   it.effect("--no-install applies the plan and says on stderr what is left to do", () =>
     Effect.gen(function* () {
       const { commits, repo } = yield* stub();
-      expect(yield* run(repo, ["pkg", "rm", "@repo/foo", "--yes", "--no-install"])).toBe(0);
+      expect(yield* run(repo, ["pkg", "rm", "@repo/foo", "--auto-confirm", "--no-install"])).toBe(
+        0,
+      );
       expect(yield* commits).toEqual([{ plan: removePlan, install: false }]);
       expect(yield* stdoutLines).toEqual(["[Removed] @repo/foo at packages/foo"]);
       expect(yield* stderrLines).toEqual([
@@ -407,7 +409,9 @@ describe("pkg rm", () => {
         steps: [Plan.Step.Remove({ path: "/repo/packages/foo" })],
       };
       const { repo } = yield* stub({ overrides: { planRemove: () => Effect.succeed(removeOnly) } });
-      expect(yield* run(repo, ["pkg", "rm", "@repo/foo", "--yes", "--no-install"])).toBe(0);
+      expect(yield* run(repo, ["pkg", "rm", "@repo/foo", "--auto-confirm", "--no-install"])).toBe(
+        0,
+      );
       expect(yield* stderrLines).toEqual(["[Next] run vp install to relink the repo's packages"]);
     }),
   );
@@ -418,7 +422,7 @@ describe("pkg rm", () => {
       Effect.gen(function* () {
         const { repo } = yield* stub();
         expect(
-          yield* run(repo, ["pkg", "rm", "@repo/foo", "--yes", "--no-install", "--json"]),
+          yield* run(repo, ["pkg", "rm", "@repo/foo", "--auto-confirm", "--no-install", "--json"]),
         ).toBe(0);
         const result = yield* json;
         expect(result).toMatchObject({
@@ -440,7 +444,7 @@ describe("pkg rm", () => {
         const { repo } = yield* stub({
           overrides: { planRemove: () => Effect.succeed({ ...removePlan, wasPublic: true }) },
         });
-        expect(yield* run(repo, ["pkg", "rm", "@repo/foo", "--yes", "--json"])).toBe(0);
+        expect(yield* run(repo, ["pkg", "rm", "@repo/foo", "--auto-confirm", "--json"])).toBe(0);
         expect(yield* json).toMatchObject({ _tag: "Removed", wasPublic: true });
         expect(yield* stderrLines).toEqual([
           "[Note] any release already on npm is untouched; deprecate it there if needed",
@@ -465,7 +469,7 @@ describe("pkg rm", () => {
       expect(yield* run(repo, ["pkg", "rm", "@repo/foo", "--no-input"], { terminal: true })).toBe(
         1,
       );
-      expect(yield* stderr).toContain("vpr rk pkg rm @repo/foo --no-input --yes");
+      expect(yield* stderr).toContain("vpr rk pkg rm @repo/foo --no-input --auto-confirm");
       expect(yield* commits).toEqual([]);
     }),
   );
@@ -477,7 +481,7 @@ describe("pkg rm", () => {
           planRemove: () => Effect.fail(unknownInPackages("nope")),
         },
       });
-      expect(yield* run(repo, ["pkg", "rm", "nope", "--yes"])).toBe(1);
+      expect(yield* run(repo, ["pkg", "rm", "nope", "--auto-confirm"])).toBe(1);
       expect(yield* stderr).toContain(
         "ERROR\n  no package in packages/ is named nope. Available: @repo/foo (packages/foo)",
       );
@@ -490,7 +494,7 @@ describe("pkg rm", () => {
       const { repo } = yield* stub();
       expect(yield* run(repo, ["pkg", "rm"])).toBe(1);
       expect(yield* stderr).toContain(
-        "so pass <name>. Available: @repo/foo (packages/foo)\n  vpr rk pkg rm <name> --yes",
+        "so pass <name>. Available: @repo/foo (packages/foo)\n  vpr rk pkg rm <name> --auto-confirm",
       );
     }),
   );
@@ -1252,7 +1256,7 @@ describe("dep rm", () => {
     Effect.gen(function* () {
       const { commits, repo } = yield* stub();
       const { value, written } = yield* interleaved(
-        run(repo, ["dep", "rm", "@acme/a", "@acme/b", "--yes"]),
+        run(repo, ["dep", "rm", "@acme/a", "@acme/b", "--auto-confirm"]),
       );
       expect(value).toBe(0);
       expect(yield* commits).toHaveLength(1);
@@ -1266,9 +1270,9 @@ describe("dep rm", () => {
   it.effect("under --no-install, the install and format come before the check", () =>
     Effect.gen(function* () {
       const { repo } = yield* stub();
-      expect(yield* run(repo, ["dep", "rm", "@acme/a", "@acme/b", "--yes", "--no-install"])).toBe(
-        0,
-      );
+      expect(
+        yield* run(repo, ["dep", "rm", "@acme/a", "@acme/b", "--auto-confirm", "--no-install"]),
+      ).toBe(0);
       expect(yield* stderrLines).toEqual([
         "[Next] run vp install to relink the repo's packages, then vp fmt to format what it wrote",
         "[Next] run vpr check: @acme/a may still import @acme/b",
@@ -1276,11 +1280,11 @@ describe("dep rm", () => {
     }),
   );
 
-  it.effect("without --yes and without a terminal, refuses with the command to run", () =>
+  it.effect("without --auto-confirm and without a terminal, refuses with the command to run", () =>
     Effect.gen(function* () {
       const { commits, repo } = yield* stub();
       expect(yield* run(repo, ["dep", "rm", "@acme/a", "@acme/b"])).toBe(1);
-      expect(yield* stderr).toContain("vpr rk dep rm @acme/a @acme/b --yes");
+      expect(yield* stderr).toContain("vpr rk dep rm @acme/a @acme/b --auto-confirm");
       expect(yield* stdoutLines).toEqual([]);
       expect(yield* commits).toEqual([]);
     }),
@@ -1299,7 +1303,9 @@ describe("dep rm", () => {
   it.effect("--json gives the Result", () =>
     Effect.gen(function* () {
       const { repo } = yield* stub();
-      expect(yield* run(repo, ["dep", "rm", "@acme/a", "@acme/b", "--yes", "--json"])).toBe(0);
+      expect(
+        yield* run(repo, ["dep", "rm", "@acme/a", "@acme/b", "--auto-confirm", "--json"]),
+      ).toBe(0);
       expect(yield* json).toEqual({
         _tag: "Removed",
         dryRun: false,
@@ -1546,7 +1552,9 @@ describe("colour", () => {
     Effect.gen(function* () {
       const { repo } = yield* stub();
       expect(
-        yield* run(repo, ["pkg", "rm", "@repo/foo", "--yes", "--no-install"], { colors: true }),
+        yield* run(repo, ["pkg", "rm", "@repo/foo", "--auto-confirm", "--no-install"], {
+          colors: true,
+        }),
       ).toBe(0);
       // A tag is bold, in the colour of the change it reports: a removal is red.
       expect(yield* stdoutLines).toEqual([
@@ -1606,7 +1614,9 @@ describe("colour", () => {
   it.effect("with colour off, puts no escape code in a Result or its advice", () =>
     Effect.gen(function* () {
       const { repo } = yield* stub();
-      expect(yield* run(repo, ["pkg", "rm", "@repo/foo", "--yes", "--no-install"])).toBe(0);
+      expect(yield* run(repo, ["pkg", "rm", "@repo/foo", "--auto-confirm", "--no-install"])).toBe(
+        0,
+      );
       const output = [...(yield* stdoutLines), ...(yield* stderrLines)].join("\n");
       expect(output).toContain("[Removed]");
       expect(output).toContain("[Next]");
@@ -1706,7 +1716,9 @@ describe("paths", () => {
         },
       });
       expect(
-        yield* run(repo, ["pkg", "rm", "@repo/foo", "--yes", "--json"], { cwd: "/repo/packages" }),
+        yield* run(repo, ["pkg", "rm", "@repo/foo", "--auto-confirm", "--json"], {
+          cwd: "/repo/packages",
+        }),
       ).toBe(1);
       expect(yield* stdoutLines).toEqual([]);
       expect(yield* stderr).toContain(
@@ -1772,7 +1784,9 @@ describe("advice", () => {
       const { repo } = yield* stub({
         overrides: { planRemove: () => Effect.succeed({ ...removePlan, wasPublic: true }) },
       });
-      const { value, written } = yield* interleaved(run(repo, ["pkg", "rm", "@repo/foo", "--yes"]));
+      const { value, written } = yield* interleaved(
+        run(repo, ["pkg", "rm", "@repo/foo", "--auto-confirm"]),
+      );
       expect(value).toBe(0);
       expect(written).toEqual([
         "stdout [Removed] @repo/foo at packages/foo",
@@ -1785,7 +1799,7 @@ describe("advice", () => {
     Effect.gen(function* () {
       const { repo } = yield* stub();
       const { written } = yield* interleaved(
-        run(repo, ["pkg", "rm", "@repo/foo", "--yes", "--no-install", "--json"]),
+        run(repo, ["pkg", "rm", "@repo/foo", "--auto-confirm", "--no-install", "--json"]),
       );
       expect(written).toHaveLength(2);
       expect(written[0]).toMatch(/^stdout \{/);
@@ -1819,10 +1833,10 @@ describe("--help", () => {
     },
     { args: ["dep"], example: "vpr rk dep add --help" },
     { args: ["dep", "add"], example: "vpr rk dep add @repo/app @repo/core" },
-    { args: ["dep", "rm"], example: "vpr rk dep rm @repo/app @repo/core --yes" },
+    { args: ["dep", "rm"], example: "vpr rk dep rm @repo/app @repo/core --auto-confirm" },
     { args: ["pkg", "make-public"], example: "vpr rk pkg make-public @repo/widget" },
     { args: ["pkg", "sync"], example: "vpr rk pkg sync --check" },
-    { args: ["pkg", "rm"], example: "vpr rk pkg rm @repo/widget --yes" },
+    { args: ["pkg", "rm"], example: "vpr rk pkg rm @repo/widget --auto-confirm" },
   ])("`$args --help` shows an example invocation", ({ args, example }) =>
     Effect.gen(function* () {
       const { repo } = yield* stub();
@@ -1858,7 +1872,9 @@ describe("--help", () => {
     Effect.gen(function* () {
       const { repo } = yield* stub();
       expect(yield* run(repo, ["pkg", "rm", "--help", "--json"])).toBe(0);
-      expect((yield* stdoutLines).join("\n")).toContain("vpr rk pkg rm @repo/widget --yes");
+      expect((yield* stdoutLines).join("\n")).toContain(
+        "vpr rk pkg rm @repo/widget --auto-confirm",
+      );
     }),
   );
 });

@@ -30,6 +30,13 @@ export * as CliKit from "./CliKit.ts";
 export * as CliKitError from "./CliKitError.ts";
 
 /**
+ * The `--auto-confirm` flag and the helper for a command's chosen confirmation question.
+ *
+ * @since 1.0.0
+ */
+export * as Confirmation from "./Confirmation.ts";
+
+/**
  * Printing a command's Result, as JSON under `--json` and as text otherwise.
  *
  * @since 1.0.0
