@@ -275,6 +275,44 @@ const many = Command.make(
 );
 
 /**
+ * Several values from a variadic argument and a repeatable flag in one
+ * command: `<file...>`, then `--tag`, each picked when none was given.
+ */
+const label = Command.make(
+  "label",
+  {
+    files: Argument.String("file").pipe(Argument.variadic(), CliKit.prompted),
+    tags: Flag.String("tag").pipe(Flag.atLeast(0), CliKit.prompted),
+  },
+  (options) =>
+    Effect.gen(function* () {
+      const files = yield* Interaction.orChooseMany({
+        provided: options.files,
+        flag: "<file>",
+        message: "Files?",
+        choices: Effect.succeed(["a.ts", "b.ts"]),
+        what: "files",
+      });
+      const tags = yield* Interaction.orChooseMany({
+        provided: options.tags,
+        flag: "--tag",
+        message: "Tags?",
+        choices: Effect.succeed(["new", "old"]),
+        what: "tags",
+      });
+      return { files, tags };
+    }).pipe(
+      Output.command({
+        result: Schema.Struct({
+          files: Schema.Array(Schema.String),
+          tags: Schema.Array(Schema.String),
+        }),
+        text: (result) => Effect.succeed([`${result.files.join(",")} ${result.tags.join(",")}`]),
+      }),
+    ),
+);
+
+/**
  * A global flag that takes a value, which Effect reads anywhere on the line,
  * so its value can come before a subcommand spelled the same.
  */
@@ -291,6 +329,7 @@ const toy = Command.make("toy").pipe(
     deploy,
     pick,
     many,
+    label,
     survey,
     wipe,
     failing("refuse", new Refused({ what: "go" })),
@@ -867,8 +906,49 @@ describe("several choices", () => {
       expect(yield* run(["many"])).toBe(1);
       expect(yield* stdoutLines).toEqual([]);
       expect(yield* stderr).toContain(
-        "so pass --size. Available: small, medium, large\n  toy many --size <size>",
+        "so pass --size. Available: small, medium, large\n  toy many --size <size>...",
       );
+    }),
+  );
+
+  it.effect("from a variadic argument, given, are returned without asking", () =>
+    Effect.gen(function* () {
+      expect(yield* run(["label", "a.ts", "b.ts", "--tag", "new"])).toBe(0);
+      expect(yield* stdoutLines).toEqual(["a.ts,b.ts new"]);
+    }),
+  );
+
+  it.effect("from a variadic argument, missing, are picked at a multi-select", () =>
+    Effect.gen(function* () {
+      const { code } = yield* onScreen(
+        ["label", "--tag", "old"],
+        [...toChoice(1), press("space"), press("return")],
+      );
+      expect(code).toBe(0);
+      expect(yield* stdoutLines).toEqual(["b.ts old"]);
+    }),
+  );
+
+  it.effect("from a variadic argument and a repeatable flag, mix in any order", () =>
+    Effect.gen(function* () {
+      expect(yield* run(["label", "a.ts", "--tag", "new", "b.ts", "--tag", "old"])).toBe(0);
+      expect(yield* stdoutLines).toEqual(["a.ts,b.ts new,old"]);
+    }),
+  );
+
+  it.effect.each([
+    {
+      args: ["label"],
+      message: "so pass <file>. Available: a.ts, b.ts\n  toy label <file...> --tag <tag>...",
+    },
+    {
+      args: ["label", "a.ts"],
+      message: "so pass --tag. Available: new, old\n  toy label a.ts --tag <tag>...",
+    },
+  ])("with nobody to answer, $args names each still missing as repeatable", ({ args, message }) =>
+    Effect.gen(function* () {
+      expect(yield* run(args)).toBe(1);
+      expect(yield* stderr).toContain(message);
     }),
   );
 
