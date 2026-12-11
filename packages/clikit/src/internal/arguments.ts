@@ -31,8 +31,8 @@ export interface Reading {
   readonly commandPath: ReadonlyArray<string>;
   /** Where each of the path's words after the root's is in the arguments. */
   readonly pathPositions: ReadonlyArray<number>;
-  /** The names of the flags given, at any level. */
-  readonly flags: ReadonlySet<string>;
+  /** A given flag's token positions, including its separate value token when present. */
+  readonly flags: ReadonlyMap<string, ReadonlyArray<number>>;
   /** How many positional arguments the chosen command was given. */
   readonly positionals: number;
   /** The chosen command, as Effect describes it. */
@@ -48,7 +48,7 @@ export type BuiltIns = NonNullable<CommandSpec.ResolveOptions["builtIns"]>;
 
 /**
  * What a boolean flag takes as its value from the next argument, as in
- * `--yes true`: Effect's own true and false literals, which it doesn't export.
+ * `--auto-confirm true`: Effect's own true and false literals, which it doesn't export.
  */
 const BOOLEAN_LITERALS: ReadonlySet<string> = new Set([
   ...["true", "yes", "on", "1", "y"],
@@ -103,7 +103,7 @@ export const read = (options: {
   const commandPath = [options.root.name];
   const pathPositions: Array<number> = [];
   let spec = resolve(commandPath);
-  const flags = new Set<string>();
+  const flags = new Map<string, ReadonlyArray<number>>();
   let positionals = 0;
   let valueOf: CommandSpec.Flag | undefined;
   for (const [index, arg] of tokens.entries()) {
@@ -130,11 +130,12 @@ export const read = (options: {
       continue;
     }
     const { named, inline } = optionToken(arg, spec.value.flags);
-    for (const flag of named) {
-      flags.add(flag.name);
-    }
     const last = named.at(-1);
-    if (last !== undefined && !inline && takesNext(last, tokens[index + 1])) {
+    const consumesNext = last !== undefined && !inline && takesNext(last, tokens[index + 1]);
+    for (const flag of named) {
+      flags.set(flag.name, consumesNext && flag === last ? [index, index + 1] : [index]);
+    }
+    if (consumesNext) {
       valueOf = last;
     }
   }
