@@ -131,7 +131,7 @@ layer(NodeServices.layer)("Subprocess", (it) => {
     }),
   );
 
-  it.effect("returns the compiler's stdout and exit code while forwarding its stderr", () =>
+  it.effect("returns stdout and a non-zero exit code while forwarding stderr", () =>
     Effect.gen(function* () {
       const stderr = yield* Ref.make("");
       const stdio = Stdio.layerTest({

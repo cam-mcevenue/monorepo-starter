@@ -149,7 +149,7 @@ export class EmptyChoices extends Schema.TaggedError<
 }
 
 /**
- * The tool could not be started, or its output or exit code could not be read.
+ * The tool could not be started, such as one that isn't installed.
  *
  * @category errors
  * @since 1.0.0

@@ -3,7 +3,7 @@
  *
  * @since 1.0.0
  */
-import { Effect, Stdio, Stream, type PlatformError } from "effect";
+import { Effect, Stdio, Stream } from "effect";
 import { ChildProcess } from "effect/process";
 import * as CliKitError from "./CliKitError.ts";
 
@@ -27,20 +27,16 @@ export interface Run {
 
 const labelOf = ({ command, label }: Run) => label ?? command.command;
 
-const pipeOutput = ({ command }: Run) =>
-  ChildProcess.make(command.command, command.args, {
-    ...command.options,
+// Spawning waits for the process to start, so only a tool that didn't start fails here.
+const start = (options: Run) =>
+  ChildProcess.make(options.command.command, options.command.args, {
+    ...options.command.options,
     stdout: "pipe",
     stderr: "pipe",
-  });
-
-const processNotStarted = <A, R>(
-  effect: Effect.Effect<A, PlatformError.PlatformError, R>,
-  options: Run,
-) =>
-  Effect.mapError(
-    effect,
-    (cause) => new CliKitError.ProcessNotStarted({ command: labelOf(options), cause }),
+  }).pipe(
+    Effect.mapError(
+      (cause) => new CliKitError.ProcessNotStarted({ command: labelOf(options), cause }),
+    ),
   );
 
 const checkExitCode = ({
@@ -58,6 +54,12 @@ const checkExitCode = ({
  * **When to use**
  *
  * Use for a tool whose progress a person should see, such as an install.
+ *
+ * **Gotchas**
+ *
+ * Once the tool has started, a failure to read its output or to write it to
+ * the CLI's stderr is a defect, not a `ProcessNotStarted`. The same holds for
+ * `output` and `outputAndExitCode`.
  *
  * **Example** (Installing dependencies)
  *
@@ -77,15 +79,14 @@ const checkExitCode = ({
 export const run = Effect.fn("Subprocess.run")(
   function* (options: Run) {
     const stdio = yield* Stdio.Stdio;
-    const handle = yield* pipeOutput(options);
+    const handle = yield* start(options);
     const [, exitCode] = yield* Effect.all(
       [Stream.run(handle.all, stdio.stderr({ endOnDone: false })), handle.exitCode],
       { concurrency: "unbounded" },
-    );
+    ).pipe(Effect.orDie);
     return exitCode;
   },
   Effect.scoped,
-  processNotStarted,
   (effect, options) =>
     Effect.flatMap(effect, (exitCode) => checkExitCode({ command: labelOf(options), exitCode })),
 );
@@ -102,23 +103,21 @@ export const run = Effect.fn("Subprocess.run")(
  * @category running
  * @since 1.0.0
  */
-export const outputAndExitCode = Effect.fn("Subprocess.outputAndExitCode")(
-  function* (options: Run) {
-    const stdio = yield* Stdio.Stdio;
-    const handle = yield* pipeOutput(options);
-    const [output, exitCode] = yield* Effect.all(
-      [
-        Stream.mkString(Stream.decodeText(handle.stdout)),
-        handle.exitCode,
-        Stream.run(handle.stderr, stdio.stderr({ endOnDone: false })),
-      ],
-      { concurrency: "unbounded" },
-    );
-    return { output, exitCode };
-  },
-  Effect.scoped,
-  processNotStarted,
-);
+export const outputAndExitCode = Effect.fn("Subprocess.outputAndExitCode")(function* (
+  options: Run,
+) {
+  const stdio = yield* Stdio.Stdio;
+  const handle = yield* start(options);
+  const [output, exitCode] = yield* Effect.all(
+    [
+      Stream.mkString(Stream.decodeText(handle.stdout)),
+      handle.exitCode,
+      Stream.run(handle.stderr, stdio.stderr({ endOnDone: false })),
+    ],
+    { concurrency: "unbounded" },
+  ).pipe(Effect.orDie);
+  return { output, exitCode };
+}, Effect.scoped);
 
 /**
  * Returns a successful tool's stdout as UTF-8 text.
