@@ -9,7 +9,7 @@ import { Cause, Console, Context, Effect, Exit, Layer, Ref } from "effect";
 /** The shape of `Spacing`. */
 interface Service {
   /** Runs `question`, after a blank line, and marks that `---` is owed after it. */
-  readonly ask: <A, E, R>(question: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>;
+  readonly spaced: <A, E, R>(question: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>;
   /** Prints `---` when a question was answered since it last did. */
   readonly separate: Effect.Effect<void>;
 }
@@ -24,7 +24,7 @@ interface Service {
  * @internal
  */
 export const Spacing = Context.Reference<Service>("@camocado/clikit/internal/Spacing", {
-  defaultValue: () => ({ ask: (question) => question, separate: Effect.void }),
+  defaultValue: () => ({ spaced: (question) => question, separate: Effect.void }),
 });
 
 /**
@@ -32,22 +32,26 @@ export const Spacing = Context.Reference<Service>("@camocado/clikit/internal/Spa
  *
  * @internal
  */
-export const layer = Layer.effect(
-  Spacing,
-  Effect.gen(function* () {
-    const owed = yield* Ref.make(false);
-    return Spacing.of({
-      ask: (question) =>
-        Console.error("").pipe(
-          Effect.andThen(question),
-          Effect.tap(() => Ref.set(owed, true)),
-        ),
-      separate: Effect.flatMap(Ref.getAndSet(owed, false), (isOwed) =>
-        isOwed ? Console.error("---") : Effect.void,
+export const make = Effect.gen(function* () {
+  const owed = yield* Ref.make(false);
+  return Spacing.of({
+    spaced: (question) =>
+      Console.error("").pipe(
+        Effect.andThen(question),
+        Effect.tap(() => Ref.set(owed, true)),
       ),
-    });
-  }),
-);
+    separate: Effect.flatMap(Ref.getAndSet(owed, false), (isOwed) =>
+      isOwed ? Console.error("---") : Effect.void,
+    ),
+  });
+});
+
+/**
+ * `make`, as a layer.
+ *
+ * @internal
+ */
+export const layer = Layer.effect(Spacing, make);
 
 /**
  * Prints `---` when a handler fails after a question, before Effect prints

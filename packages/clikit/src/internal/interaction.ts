@@ -14,7 +14,7 @@ const interactive = Layer.effect(
         prompt: Prompt.Prompt<A>,
         asking: Interaction.Asking<R>,
       ) {
-        return yield* spacing.ask(
+        return yield* spacing.spaced(
           Effect.andThen(
             asking.intro ?? Effect.void,
             Prompt.run(prompt).pipe(
