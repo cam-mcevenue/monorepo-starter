@@ -28,11 +28,16 @@ const processExited = new CliKitError.ProcessExited({ command: "vp install", exi
 const errors = [missingInput, emptyChoices, processNotStarted, processExited];
 
 describe("CliKit's own errors", () => {
-  it("has a sample of every error class", () => {
+  it("are exactly the four ADR-0005 names", () => {
     const errorClasses = Object.entries(CliKitError).flatMap(([name, value]) =>
       Predicate.isFunction(value) && value.prototype instanceof Error ? [name] : [],
     );
-    expect(errorClasses.sort()).toEqual(errors.map((error) => error._tag).sort());
+    expect(errorClasses.sort()).toEqual([
+      "EmptyChoices",
+      "MissingInput",
+      "ProcessExited",
+      "ProcessNotStarted",
+    ]);
   });
 
   it.each(errors)("$_tag is recognised by isCliKitError", (error) => {
