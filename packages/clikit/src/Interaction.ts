@@ -190,7 +190,10 @@ export interface Choosing<E, R> {
   readonly what: string;
 }
 
-/** The choices `options` offers, each as a `Choice`, failing with `EmptyChoices` when there are none. */
+/**
+ * The choices `options` offers, each as a `Choice`, and how `ask` lists them
+ * when nobody can pick; failing with `EmptyChoices` when there are none.
+ */
 const offered = Effect.fnUntraced(function* <E, R>(options: Choosing<E, R>) {
   const choices = (yield* options.choices).map((choice): Choice =>
     typeof choice === "string" ? { title: choice, value: choice } : choice,
@@ -198,7 +201,11 @@ const offered = Effect.fnUntraced(function* <E, R>(options: Choosing<E, R>) {
   if (choices.length === 0) {
     return yield* new CliKitError.EmptyChoices({ what: options.what });
   }
-  return choices;
+  const asking: Asking = {
+    flag: options.flag,
+    available: choices.map((choice) => choice.title),
+  };
+  return { choices, asking };
 });
 
 /**
@@ -247,12 +254,9 @@ export const orChoose = Effect.fn("Interaction.orChoose")(function* <E, R>(
   if (Option.isSome(options.provided)) {
     return options.provided.value;
   }
-  const choices = yield* offered(options);
+  const { choices, asking } = yield* offered(options);
   const interaction = yield* Interaction;
-  return yield* interaction.ask(Prompt.Select({ message: options.message, choices }), {
-    flag: options.flag,
-    available: choices.map((choice) => choice.title),
-  });
+  return yield* interaction.ask(Prompt.Select({ message: options.message, choices }), asking);
 });
 
 /**
@@ -307,15 +311,11 @@ export const orChooseMany = Effect.fn("Interaction.orChooseMany")(function* <E, 
     return options.provided;
   }
   const required = options.required ?? true;
-  const choices = yield* offered(options);
+  const { choices, asking } = yield* offered(options);
   const interaction = yield* Interaction;
-  const picked: Effect.Effect<
-    ReadonlyArray<string>,
-    CliKitError.MissingInput,
-    CommandTree
-  > = interaction.ask(
+  const picked = interaction.ask(
     Prompt.MultiSelect({ message: options.message, choices, ...(required ? { min: 1 } : {}) }),
-    { flag: options.flag, available: choices.map((choice) => choice.title) },
+    asking,
   );
   return yield* required
     ? picked

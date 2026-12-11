@@ -78,7 +78,8 @@ export const command =
     Effect.gen(function* () {
       const json = yield* RunMode.Json;
       const result = yield* handler;
-      yield* (yield* Spacer.Spacer).separate;
+      const spacer = yield* Spacer.Spacer;
+      yield* spacer.separate;
       if (json) {
         const encoded = yield* Schema.encodeUnknownEffect(options.result)(result).pipe(
           Effect.orDie,

@@ -25,9 +25,9 @@ interface Service {
  *
  * @internal
  */
-export const Spacer = Context.Reference<Service>("@camocado/clikit/internal/Spacer", {
+export class Spacer extends Context.Reference<Service>("@camocado/clikit/internal/Spacer", {
   defaultValue: () => ({ spaced: (question) => question, separate: Effect.void }),
-});
+}) {}
 
 /**
  * A spacer for one run, owing no separator until a question is answered.
@@ -37,7 +37,7 @@ export const Spacer = Context.Reference<Service>("@camocado/clikit/internal/Spac
 export const make = Effect.gen(function* () {
   const owed = yield* Ref.make(false);
   return Spacer.of({
-    spaced: Effect.fnUntraced(function* <A, E, R>(question: Effect.Effect<A, E, R>) {
+    spaced: Effect.fn("Spacer.spaced")(function* <A, E, R>(question: Effect.Effect<A, E, R>) {
       const { questionSpacing } = yield* Spacing.Spacing;
       for (let line = 0; line < questionSpacing; line++) {
         yield* Console.error("");

@@ -362,7 +362,7 @@ const toy = Command.make("toy").pipe(
 interface Machine {
   /** stdin and stdout are terminals, so a prompt can be answered. */
   readonly terminal?: boolean;
-  /** The terminal's input ends at the first prompt, as on Ctrl-C. */
+  /** The terminal's input ends at the first prompt, or after `keys`, as on Ctrl-C. */
   readonly cancelled?: boolean;
   /** The keys a person presses at the terminal's prompts, in order. */
   readonly keys?: ReadonlyArray<Terminal.UserInput>;
@@ -410,14 +410,22 @@ const type = (text: string): ReadonlyArray<Terminal.UserInput> => [
 
 /**
  * A terminal a person answers by pressing `keys`, recording each prompt it
- * shows on `screen` as one `prompt` line, however many frames it draws.
+ * shows on `screen` as one `prompt` line, however many frames it draws. Its
+ * input ends after `keys` when `quits`, as on Ctrl-C.
  */
-const answeringTerminal = (keys: ReadonlyArray<Terminal.UserInput>, screen: Array<string>) =>
+const answeringTerminal = (
+  keys: ReadonlyArray<Terminal.UserInput>,
+  screen: Array<string>,
+  quits: boolean,
+) =>
   Layer.effect(
     Terminal.Terminal,
     Effect.gen(function* () {
       const input = yield* Queue.make<Terminal.UserInput, Cause.Done>();
       yield* Queue.offerAll(input, keys);
+      if (quits) {
+        yield* Queue.end(input);
+      }
       return Terminal.make({
         columns: Effect.succeed(80),
         rows: Effect.succeed(24),
@@ -449,10 +457,10 @@ const platform = (args: ReadonlyArray<string>, machine: Machine) =>
     NodeServices.layer,
     machine.cwd === undefined ? Layer.empty : pathsFrom(machine.cwd),
     machine.spacing === undefined ? Layer.empty : Spacing.layer(machine.spacing),
-    machine.cancelled === true ? cancellingTerminal : Layer.empty,
+    machine.cancelled === true && machine.keys === undefined ? cancellingTerminal : Layer.empty,
     machine.keys === undefined
       ? Layer.empty
-      : answeringTerminal(machine.keys, machine.screen ?? []),
+      : answeringTerminal(machine.keys, machine.screen ?? [], machine.cancelled === true),
     Stdio.layerTest({ args: Effect.succeed(args) }),
     ConfigProvider.layer(ConfigProvider.fromUnknown({})),
     Layer.succeed(TerminalCapabilities.TerminalCapabilities, {
@@ -852,10 +860,11 @@ describe("questions", () => {
     }),
   );
 
-  it.effect("quit at leave no ---", () =>
+  it.effect("quit at, after an earlier answer, leave no ---", () =>
     Effect.gen(function* () {
-      expect(yield* run(["survey"], { terminal: true, cancelled: true })).toBe(130);
-      expect(yield* stderr).not.toContain("---");
+      const { code, screen } = yield* onScreen(["survey"], type("ada"), { cancelled: true });
+      expect(code).toBe(130);
+      expect(screen).not.toContain("stderr ---");
     }),
   );
 });

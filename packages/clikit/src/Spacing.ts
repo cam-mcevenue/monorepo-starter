@@ -14,7 +14,21 @@
  *
  * @since 1.0.0
  */
-import { Context, Layer, Option } from "effect";
+import { Context, Layer, Option, Schema } from "effect";
+
+/**
+ * The settings `Spacing` holds: `questionSpacing`, the blank lines before
+ * each question or its intro, 0 or a whole number above it; and
+ * `resultSeparator`, the line after the last answer, before the Result or the
+ * error, or `Option.none()` for none.
+ *
+ * @category schemas
+ * @since 1.0.0
+ */
+export const Service = Schema.Struct({
+  questionSpacing: Schema.Natural,
+  resultSeparator: Schema.Option(Schema.String),
+});
 
 /**
  * The shape of `Spacing`.
@@ -22,12 +36,7 @@ import { Context, Layer, Option } from "effect";
  * @category models
  * @since 1.0.0
  */
-export interface Service {
-  /** Blank lines before each question, or before its intro; none when less than 1. */
-  readonly questionSpacing: number;
-  /** The line after the last answer, before the Result or the error; none when `Option.none()`. */
-  readonly resultSeparator: Option.Option<string>;
-}
+export interface Service extends Schema.Schema.Type<typeof Service> {}
 
 /**
  * The spacing a CLI sets nothing gets: one blank line before each question,
@@ -36,10 +45,10 @@ export interface Service {
  * @category constants
  * @since 1.0.0
  */
-export const defaults: Service = {
+export const defaults: Service = Service.make({
   questionSpacing: 1,
   resultSeparator: Option.some("---"),
-};
+});
 
 /**
  * The spacing of this CLI's questions, `defaults` unless the CLI provides its
@@ -60,6 +69,11 @@ export class Spacing extends Context.Reference<Service>("@camocado/clikit/Spacin
 /**
  * Builds a spacing from `defaults`, with the settings given in their place.
  *
+ * **Gotchas**
+ *
+ * Throws when `questionSpacing` isn't 0 or a whole number above it: a
+ * setting written wrong is a mistake in the CLI, found as it starts.
+ *
  * **Example** (No separator)
  *
  * ```ts
@@ -72,10 +86,16 @@ export class Spacing extends Context.Reference<Service>("@camocado/clikit/Spacin
  * @category constructors
  * @since 1.0.0
  */
-export const make = (options?: Partial<Service>): Service => ({ ...defaults, ...options });
+export const make = (options?: Partial<Service>): Service =>
+  Service.make({ ...defaults, ...options });
 
 /**
  * Sets the CLI's spacing: `defaults`, with the settings given in their place.
+ *
+ * **Gotchas**
+ *
+ * A `questionSpacing` that isn't 0 or a whole number above it fails building
+ * the layer, as a defect: the run exits 1 before any command runs.
  *
  * **Example** (Two blank lines, and `===` after the answers)
  *
@@ -97,4 +117,4 @@ export const make = (options?: Partial<Service>): Service => ({ ...defaults, ...
  * @since 1.0.0
  */
 export const layer = (options?: Partial<Service>): Layer.Layer<never> =>
-  Layer.succeed(Spacing, make(options));
+  Layer.sync(Spacing, () => make(options));

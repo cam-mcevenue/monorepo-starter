@@ -51,3 +51,11 @@ _Avoid_: global flags, output mode
 **Prompted parameter**:
 A flag or argument a command asks for when it was not given, and names as a placeholder in the command to run instead when nobody can answer.
 _Avoid_: interactive flag, optional flag
+
+**Question spacing**:
+The blank lines a CLI prints on stderr before each question, or before its intro, so a question stands apart from what came before it. Set per CLI with `Spacing`.
+_Avoid_: padding, margin, prompt gap
+
+**Result separator**:
+The line a CLI prints on stderr once after the last answer of a run, before the Result or the error, so what the person answered reads apart from what the command did. `---` unless the CLI sets its own, or none.
+_Avoid_: divider, answer separator, rule
