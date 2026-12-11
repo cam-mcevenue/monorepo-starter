@@ -6,7 +6,7 @@ Designed in issue #12; built by its sub-issues #13–#20. Made a package of its 
 
 ## Where it lives
 
-`packages/clikit`, the Public package `@camocado/clikit`: `Ask`, `CliKit`, `CliKitError`, `Confirmation`, `DryRun`, `Output`, `Spacing`, `Style` and `Subprocess`, with its internals under `src/internal/`. It runs from `src/` in this Repo and ships `dist/` beside `src/` from npm (ADR-0002).
+`packages/clikit`, the Public package `@camocado/clikit`: `Ask`, `Change`, `CliKit`, `CliKitError`, `Confirmation`, `Draft`, `DryRun`, `Output`, `Spacing`, `Style` and `Subprocess`, with its internals under `src/internal/`. It runs from `src/` in this Repo and ships `dist/` beside `src/` from npm (ADR-0002).
 
 - **Imports** follow Effect: the root re-exports each module as a namespace (`import { CliKit, Style } from "@camocado/clikit"`), and each is also its own path (`@camocado/clikit/Style`). `"sideEffects": false` lets a bundler drop what a CLI doesn't use. `@camocado/clikit/internal/*` is blocked.
 - **Dependencies**: `effect` is a peer at `~` the catalog's version (`~4.2.1` now), so a CLI and CliKit share one Effect. The range is one minor version, the one the tests run against: `effect/cli` is marked unstable, even its public API, so a later minor may break CliKit before any test of ours ran on it. A catalog bump raises the peer in the same change, once the tests and the release check pass on the new version, and the Release notes it. A wider range needs CI to run the tests at both ends of it. It is not `catalog:`, which pins an exact version and would publish an exact peer. `effect`, `@effect/platform-node` and `@effect/vitest` are devDependencies at `catalog:` for CliKit's own tests.
@@ -81,6 +81,16 @@ A CLI that works on files shows paths relative to a root it knows, as its toolch
 Commands that can preview changes declare `dryRun: DryRun.flag` in their config and pipe the command through `DryRun.provide`. The handler and its effects read `DryRun.DryRun` from context. Preview and real runs use the same Result schema. `Confirmation.confirm` returns `true` during a dry run without asking.
 
 `DryRun` has no default, because a missing one would make real changes during what was meant as a preview. Code that reads it, `Confirmation.confirm` included, has `DryRun` in its type, so a command that forgets `DryRun.provide` doesn't compile. A command with no dry run that calls such code provides it as `false` with `Effect.provideService(DryRun.DryRun, false)`.
+
+## The Draft
+
+A command changes files through the `Draft` service (ADR-0006), never by writing them itself. CliKit defines it and ships `Draft.layerMemory({ files })` for tests; it does no I/O of its own, and the disk layer comes with `clikit-fs`. `Draft` has no default, so a program that requires it without providing a layer doesn't compile.
+
+- **Reads** (`readFileString`, `exists`, `readDirectory`) see the run's earlier changes, falling through to the files as they are otherwise. They fail with Effect's `PlatformError`, as `FileSystem` does.
+- **Changes** (`writeFileString`, `copy`, `remove`) are held, in order. A write is reported as `Update` when the file was there before the command and `Create` otherwise, inside a copy too. A second write to a file nothing has touched since takes the first's place, so it is one change.
+- **After-commit actions**: `afterCommitAction(label, effect)` queues one, taking its requirements from where it is queued; `adviseAfterCommit(label)` queues one left for the person to run, such as an install `--no-install` turned off.
+- **`commit`** applies the changes in order, then runs the actions in order, and empties the Draft. It requires `DryRun`: under a dry run it applies and runs nothing, and reports the same. A Draft with no changes commits nothing and runs no action, so a retry that finds nothing to do does nothing.
+- **Its Result** is `Draft.Committed`, `{ dryRun, changes, runs, userRuns }`, each change a `Change.Change` (its own module, since other Results report changes too), the shape repokit's commands report. Pass `Draft.text` and `Draft.advice` to `Output.command`: a dry run lists what it would `copy`, `create`, `update` and `remove` and each action it would `run`; a real run prints `[Created]`, `[Updated]` and `[Removed]` lines, paths relative to `CliKit.Root` (so the CLI gives a `rootMarker`); and the actions left for the person are one `[Next] run …` line on stderr, under a dry run too. `Draft.advice(result, { purpose })` adds why to run each.
 
 ## Prompting
 

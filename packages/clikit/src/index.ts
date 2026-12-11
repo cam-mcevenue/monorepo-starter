@@ -15,6 +15,13 @@
 export * as Ask from "./Ask.ts";
 
 /**
+ * One change to files, as a command's Result reports it.
+ *
+ * @since 1.0.0
+ */
+export * as Change from "./Change.ts";
+
+/**
  * The run mode flags, the services every CliKit CLI has, and the layer that
  * provides them.
  *
@@ -35,6 +42,14 @@ export * as CliKitError from "./CliKitError.ts";
  * @since 1.0.0
  */
 export * as Confirmation from "./Confirmation.ts";
+
+/**
+ * The Draft: the changes a command has made to files but not yet written,
+ * committed or shown by a dry run, and printed as a Result.
+ *
+ * @since 1.0.0
+ */
+export * as Draft from "./Draft.ts";
 
 /**
  * The `--dry-run` flag and the dry-run mode available to a command's handler.
