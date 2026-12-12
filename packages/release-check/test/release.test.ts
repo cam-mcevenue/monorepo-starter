@@ -133,7 +133,7 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
 const EDIT_CONFIG = `
 import { NodeServices } from "@effect/platform-node";
 import { Draft, DryRun } from "@camocado/clikit";
-import { DiskDraft, Json } from "@camocado/clikit-fs";
+import { DraftDisk, Json } from "@camocado/clikit-fs";
 import { Effect, Layer } from "effect";
 
 const [file] = process.argv.slice(2);
@@ -143,7 +143,7 @@ const program = Effect.gen(function* () {
   return yield* draft.commit;
 }).pipe(
   Effect.provideService(DryRun.DryRun, false),
-  Effect.provide(DiskDraft.layer.pipe(Layer.provide(NodeServices.layer))),
+  Effect.provide(DraftDisk.layer.pipe(Layer.provide(NodeServices.layer))),
 );
 console.log(JSON.stringify(await Effect.runPromise(program)));
 `;

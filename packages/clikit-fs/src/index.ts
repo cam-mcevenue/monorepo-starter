@@ -11,7 +11,7 @@
  *
  * @since 1.0.0
  */
-export * as DiskDraft from "./DiskDraft.ts";
+export * as DraftDisk from "./DraftDisk.ts";
 
 /**
  * Editing a JSON file through the Draft, keeping its key order and layout.

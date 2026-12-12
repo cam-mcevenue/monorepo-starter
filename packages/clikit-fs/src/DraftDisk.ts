@@ -48,9 +48,9 @@ export const make = Effect.gen(function* () {
  * ```ts
  * import { NodeServices } from "@effect/platform-node"
  * import { Layer } from "effect"
- * import * as DiskDraft from "@camocado/clikit-fs/DiskDraft"
+ * import * as DraftDisk from "@camocado/clikit-fs/DraftDisk"
  *
- * const draft = DiskDraft.layer.pipe(Layer.provide(NodeServices.layer))
+ * const draft = DraftDisk.layer.pipe(Layer.provide(NodeServices.layer))
  * ```
  *
  * @category layers

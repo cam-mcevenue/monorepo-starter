@@ -1,6 +1,6 @@
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
-import * as DiskDraft from "@camocado/clikit-fs/DiskDraft";
+import * as DraftDisk from "@camocado/clikit-fs/DraftDisk";
 import { NodeServices } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, FileSystem, Layer, Path, Ref, type Scope } from "effect";
@@ -43,7 +43,7 @@ const onNode = <A, E>(
   effect: Effect.Effect<A, E, Draft.Draft | FileSystem.FileSystem | Path.Path | Scope.Scope>,
 ) =>
   effect.pipe(
-    Effect.provide(DiskDraft.layer.pipe(Layer.provideMerge(NodeServices.layer))),
+    Effect.provide(DraftDisk.layer.pipe(Layer.provideMerge(NodeServices.layer))),
     Effect.scoped,
   );
 
