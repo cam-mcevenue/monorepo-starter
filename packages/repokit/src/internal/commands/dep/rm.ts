@@ -115,7 +115,7 @@ export const rm = Command.make(
     { args: "@repo/app @repo/core --auto-confirm", description: "Without the confirmation prompt" },
     {
       args: "@repo/app @repo/gone",
-      description: "Remove one no package is named, as sync reports",
+      description: "Remove one no package is named, as pkg check reports",
     },
     { args: "@repo/app @repo/core --dry-run", description: "Show what would change" },
   ]),

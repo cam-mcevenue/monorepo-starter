@@ -18,7 +18,8 @@ import { pkg } from "./internal/commands/pkg.ts";
  * **When to use**
  *
  * Use to run repokit from another program, or to mount its commands in another
- * CLI. The `rk` executable runs it with CliKit's run mode and layer.
+ * CLI. The `rk` executable runs it with CliKit's run mode and layer, and
+ * provides its `Repo` and the Draft on the disk.
  *
  * @category commands
  * @since 1.0.0

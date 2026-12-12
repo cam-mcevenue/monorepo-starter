@@ -6,13 +6,24 @@
  * the root: Effect prints an error's `userMessage` through
  * `formatError`, as the cause of a `UserError`, and the root's prefix is
  * stripped from that message, so a path outside the root stays absolute.
- * `MissingInput` prints the suggested command with the arguments as given.
+ * `MissingInput` and `CheckFailed` print the command they suggest with the
+ * arguments as given.
  */
 import { Effect, Layer, Path, Schema } from "effect";
 import { CliError, CliOutput, type HelpDoc, TerminalCapabilities } from "effect/cli";
-import { MissingInput } from "../CliKitError.ts";
+import { CheckFailed, MissingInput } from "../CliKitError.ts";
 
 const isMissingInput = Schema.is(MissingInput);
+const isCheckFailed = Schema.is(CheckFailed);
+
+/** `error`'s message with `prefix` stripped, except from a command it suggests. */
+const withoutRoot = (error: CliError.UserError, prefix: string) => {
+  const strip = (text: string) => text.replaceAll(prefix, "");
+  const command = isCheckFailed(error.cause) ? error.cause.fixCommand : undefined;
+  return command === undefined
+    ? strip(error.message)
+    : error.message.split(command).map(strip).join(command);
+};
 
 const withInvocation = (doc: HelpDoc.HelpDoc, invocation: string): HelpDoc.HelpDoc => {
   const root = doc.commandPath?.[0];
@@ -45,7 +56,7 @@ export const layer = (options: { readonly invocation: string; readonly root: str
             ? base.formatError(
                 new CliError.UserError({
                   cause: error.cause,
-                  userMessage: error.message.replaceAll(prefix, ""),
+                  userMessage: withoutRoot(error, prefix),
                 }),
               )
             : base.formatError(error),

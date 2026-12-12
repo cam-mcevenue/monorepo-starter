@@ -6,7 +6,7 @@ Designed in issue #12; built by its sub-issues #13–#20. Made a package of its 
 
 ## Where it lives
 
-`packages/clikit`, the Public package `@camocado/clikit`: `Ask`, `Change`, `CliKit`, `CliKitError`, `Confirmation`, `Draft`, `DryRun`, `HeldChanges`, `Output`, `Spacing`, `Style` and `Subprocess`, with its internals under `src/internal/`, and test support under `src/testing/`. It runs from `src/` in this Repo and ships `dist/` beside `src/` from npm (ADR-0002).
+`packages/clikit`, the Public package `@camocado/clikit`: `Ask`, `Change`, `Check`, `CliKit`, `CliKitError`, `Confirmation`, `Draft`, `DryRun`, `Findings`, `HeldChanges`, `Output`, `Spacing`, `Style` and `Subprocess`, with its internals under `src/internal/`, and test support under `src/testing/`. It runs from `src/` in this Repo and ships `dist/` beside `src/` from npm (ADR-0002).
 
 - **Imports** follow Effect: the root re-exports each module as a namespace (`import { CliKit, Style } from "@camocado/clikit"`), and each is also its own path (`@camocado/clikit/Style`). `"sideEffects": false` lets a bundler drop what a CLI doesn't use. `@camocado/clikit/internal/*` is blocked. **Test support** follows `effect/testing`: `@camocado/clikit/testing` re-exports each testing module (`TestDraft`), which the root leaves out.
 - **Dependencies**: `effect` is a peer at `~` the catalog's version (`~4.2.1` now), so a CLI and CliKit share one Effect. The range is one minor version, the one the tests run against: `effect/cli` is marked unstable, even its public API, so a later minor may break CliKit before any test of ours ran on it. A catalog bump raises the peer in the same change, once the tests and the release check pass on the new version, and the Release notes it. A wider range needs CI to run the tests at both ends of it. It is not `catalog:`, which pins an exact version and would publish an exact peer. `effect`, `@effect/platform-node` and `@effect/vitest` are devDependencies at `catalog:` for CliKit's own tests.
@@ -63,7 +63,7 @@ class AlreadyExists extends Schema.TaggedError<AlreadyExists, { readonly brand: 
 - `Subprocess.run` streams a tool's output to stderr. `Subprocess.output` returns its stdout on success, and `Subprocess.outputAndExitCode` also gives back a non-zero exit code when the caller needs to read the report. Effect handles spawning and cleanup. `ProcessNotStarted` and `ProcessExited` name the tool, and `ProcessExited` includes its exit code.
 - stdout carries only the Result. Advice, such as "run `vp install`", is a function of the Result given to `Output.command` as `advice`, which prints it on stderr after the Result, in both modes, and never after a failure. A handler doesn't print advice itself: printed mid-run, it lands before the Result on a terminal. Commentary that must come before a question, such as why a prompt asks, is not advice: the prompt prints it on stderr as it asks.
 - Result text is styled by meaning through the `Style` service: `code`, `label`, `addition`, `alteration`, `danger`, `caution`, `info`, and `tag`, which makes a status tag bold. A tag takes the meaning of the change it reports, so `[Removed]` is the red of a dry run's `remove`. Changes run by risk: `addition` green, `alteration` yellow, `danger` red; `caution` is orange and `info` light blue, so a warning never looks like a change, nor an instruction like a name. CliKit builds it once from Effect's `TerminalCapabilities.canColor`; with colour off each function returns its input, so no escape code reaches a pipe, a file or JSON. Errors don't use it: their messages are plain text, which Effect's formatter escapes.
-- Every command CliKit suggests starts with the **invocation**, given once to `CliKit.layer` (`vpr rk` here): the command to run in `MissingInput`. A command that suggests a command of its own reads it from the `CliKit.Invocation` service, as `pkg sync` does for the command that repairs what it found. A message built in an error's `message` getter can't read a service, so the command reads it when it raises the error and stores the suggested command as one of the error's fields.
+- Every command CliKit suggests starts with the **invocation**, given once to `CliKit.layer` (`vpr rk` here): the command to run in `MissingInput`. A command that suggests a command of its own reads it from the `CliKit.Invocation` service, as `Check` does for the command that fixes what it found. A message built in an error's `message` getter can't read a service, so the command reads it when it raises the error and stores the suggested command as one of the error's fields.
 - **Help examples**: a CLI writes them from the command path (`${commandPath.join(" ")} …`), and CliKit's `Formatter`, Effect's default with `formatHelpDoc` changed, prints each one starting with the invocation in place of the root command's name, so it runs as printed. An example that starts with anything else prints as written. The invocation is given once, at the CLI's entry point.
 
 ## Paths
@@ -72,7 +72,7 @@ A CLI shows paths relative to a root it knows, as its toolchain (Vite+, oxlint, 
 
 - **`rootMarker`** names the file that marks the root. Its type suggests `package.json`, `pnpm-workspace.yaml`, `tsconfig.json`, `vite.config.ts` and `.git`, and accepts any string. Without one, the root is where the CLI was run.
 - **`CliKit.Root`**, always provided, is the nearest directory at or above the current one holding the `rootMarker`, as a real path; without a marker, or when none holds it, the directory the CLI was run in.
-- **Errors**: CliKit's `Formatter`, with `formatError` changed, strips the root from the messages Effect prints. Errors keep absolute paths in their fields, since a message getter can't read a service. A path outside the root stays absolute, and CliKit's own errors print as given: their message is a command to run.
+- **Errors**: CliKit's `Formatter`, with `formatError` changed, strips the root from the messages Effect prints. Errors keep absolute paths in their fields, since a message getter can't read a service. A path outside the root stays absolute, and a command an error suggests prints as given: all of `MissingInput`'s message, and the `--fix` command in `CheckFailed`'s.
 - **Results**: text is the command's own, and reads `Root` to show paths relative to it; repokit's reads the Repo root, the same directory. JSON keeps every path absolute.
 - **repokit** gives `rootMarker: Repo.ROOT_MARKER`, `pnpm-workspace.yaml`. repokit is for monorepos only: `Repo.layer` loads from `Root` and fails with `NoRepoRoot` when it holds no `pnpm-workspace.yaml`, so outside a Repo every command fails, a bare group included.
 
@@ -99,6 +99,25 @@ What every layer does, because `HeldChanges` does it:
 - **After-commit actions**: `afterCommitAction(label, effect)` queues one, taking its requirements from where it is queued. With `{ leaveToUser: true }`, such as for an install `--no-install` turned off, it doesn't run, and the Result names it for the user to run.
 - **`commit`** applies the changes in order through the layer's `apply`, then runs the actions in order, and empties the Draft. When a change fails, it removes the directories its copies made, the highest missing one above each copy target included, and runs no action. It requires `DryRun`: under a dry run it applies and runs nothing, and reports the same. A command that needs no action when nothing changed queues none. A removal of what isn't there, and a write that leaves a file as it is, hold nothing.
 - **Its Result** is `Draft.Committed`, `{ dryRun, changes, runs, userRuns }`, each change a `Change.Change` (its own module, since other Results report changes too), the shape repokit's commands report. Pass `Draft.outputText` and `Draft.outputAdvice` to `Output.command`: a dry run lists what it would `copy`, `create`, `update` and `remove` and each action it would `run`; a real run prints `[Created]`, `[Updated]` and `[Removed]` lines, paths relative to `CliKit.Root`; and the actions left for the user are one `[Next] run …` line on stderr, under a dry run too.
+
+## Checks
+
+A command that checks changes nothing and fails listing what it found; `--fix` has it fix what it can (#91). The handler is the same for both and never reads the flag:
+
+```ts
+Command.make("check", { fix: Check.flag }, () =>
+  Effect.gen(function* () {
+    // hold what can be fixed in the Draft, report what needs a decision to Findings
+    return yield* draft.commit;
+  }).pipe(Check.failOnFindings, Output.command({ result: Draft.Committed, text: Draft.outputText })),
+).pipe(Check.provide);
+```
+
+- **`Check.provide`** provides `DryRun`: a check is a dry run unless given `--fix`. A checking command takes no `--dry-run`, since its Findings name each file `--fix` would write.
+- **`Findings.Findings`** collects what needs a decision, each `{ location, problem }`. `location` is what a person reads in brackets, and a path in it is absolute. A command doesn't report what it can fix: each change the Draft held becomes a fixable Finding (`missing`, `out of date` or `shouldn't be there`), so the list and what `--fix` writes can't disagree.
+- **`Check.failOnFindings`** provides `Findings` to the handler, so one that reports without it doesn't compile, and fails with `CliKitError.CheckFailed` when anything was found. Its message lists what `--fix` changed before failing, then `[location]: problem` per Finding, fixable ones first, then a closing line: `rk pkg check: 3 problems found, 2 fixable with vpr rk pkg check --fix`. Finding something fixable in a command without `Check.flag` is a defect.
+- **A check that finds nothing prints nothing** as text, with `--fix` or without, as linters do: `Draft.outputText` has no lines for an empty Result. Under `--json` it prints the Result.
+- **repokit's `pkg check`** is the first. `Plan.check` holds and reports, `Repo.check` queues `vp fmt` after it, and the bin provides `DraftDisk.layer`.
 
 ## clikit-fs
 

@@ -55,13 +55,6 @@ const samples: Record<string, Error> = {
     cause: new Error("denied"),
   }),
   UnexpectedOutput: new RepoError.UnexpectedOutput({ command: "pnpm ls", output: "?" }),
-  OutOfSync: new RepoError.OutOfSync({
-    findings: [
-      { path: "/repo/packages/x/package.json", problem: "missing exports", fixable: true },
-    ],
-    written: [],
-    repairCommand: "vpr rk pkg sync",
-  }),
   UnknownPackage: new RepoError.UnknownPackage({
     packageName: "@repo/x",
     where: "packages/",

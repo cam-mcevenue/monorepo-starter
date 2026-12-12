@@ -29,7 +29,7 @@ Something a check found out of place, at a location: one the command can fix its
 _Avoid_: issue, diagnostic
 
 **Check**:
-A run that changes nothing and fails listing every Finding, so CI can run it.
+A run that changes nothing and fails listing every Finding, so CI can run it. Given `--fix`, it fixes what it can and fails only on what needs a decision.
 _Avoid_: lint, verify
 
 **Invocation**:

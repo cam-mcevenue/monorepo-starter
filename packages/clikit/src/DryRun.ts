@@ -11,7 +11,8 @@ import { Command, Flag } from "effect/cli";
  *
  * **Details**
  *
- * `provide` supplies it from a command's `--dry-run` flag. A command with no
+ * `provide` supplies it from a command's `--dry-run` flag, and `Check.provide`
+ * from `--fix`. A command with no
  * dry run that calls code reading it provides it as `false`.
  *
  * @category services

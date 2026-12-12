@@ -300,6 +300,9 @@ importers:
       '@camocado/clikit':
         specifier: workspace:*
         version: link:../clikit
+      '@camocado/clikit-fs':
+        specifier: workspace:*
+        version: link:../clikit-fs
       '@effect/platform-node':
         specifier: catalog:effect
         version: 4.2.1(effect@4.2.1)(redis@6.3.1)
