@@ -1,6 +1,7 @@
 import { Effect, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
 import * as Ask from "@camocado/clikit/Ask";
+import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
 import * as Model from "../../../Model.ts";
 import * as Plan from "../../../Plan.ts";
@@ -8,12 +9,12 @@ import * as Repo from "../../../Repo.ts";
 import * as Output from "@camocado/clikit/Output";
 import * as Questions from "./questions.ts";
 import * as PlanOutput from "../plan-output.ts";
-import { applyPlan } from "../apply.ts";
+import { draftFailed } from "../../file-system.ts";
 import * as Options from "../options.ts";
 
 /** @internal */
 export const AddResult = Schema.Struct({
-  ...PlanOutput.PlanOutcome.fields,
+  ...Draft.Committed.fields,
   ...Plan.PackageTarget.fields,
   visibility: Model.Visibility,
   /** The template's directory. */
@@ -74,8 +75,14 @@ export const add = Command.make(
             })
           : undefined;
 
-      const plan = yield* repo.planCreate({ template, name, visibility, scope });
-      const outcome = yield* applyPlan({ plan, install: options.install });
+      const plan = yield* repo.planCreate({
+        template,
+        name,
+        visibility,
+        scope,
+        install: options.install,
+      });
+      const outcome = yield* (yield* Draft.Draft).commit;
       return {
         ...outcome,
         packageName: plan.packageName,
@@ -83,7 +90,7 @@ export const add = Command.make(
         visibility,
         template: template.dir,
       } satisfies AddResult;
-    }).pipe(Output.command({ result: AddResult, text, advice: PlanOutput.advice })),
+    }).pipe(draftFailed, Output.command({ result: AddResult, text, advice: PlanOutput.advice })),
 ).pipe(
   DryRun.provide,
   Command.withDescription("Stub a new package in packages/ from a template"),

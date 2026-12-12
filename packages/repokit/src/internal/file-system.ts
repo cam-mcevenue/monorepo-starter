@@ -18,6 +18,9 @@ export const fileSystemFailed =
   ): Effect.Effect<A, RepoError.FileSystemFailed, R> =>
     Effect.mapError(effect, (cause) => new RepoError.FileSystemFailed({ operation, path, cause }));
 
+/** `FileSystem`'s methods whose names don't read as what was being done. */
+const OPERATIONS: Readonly<Record<string, string>> = { readFile: "read", writeFile: "write" };
+
 /**
  * Names a filesystem failure from the Draft as every other one is named, so
  * Effect prints it. Any other failure passes through, as does one that names
@@ -32,6 +35,10 @@ export const draftFailed = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     }
     const { method, pathOrDescriptor } = error.reason;
     return typeof pathOrDescriptor === "string"
-      ? new RepoError.FileSystemFailed({ operation: method, path: pathOrDescriptor, cause: error })
+      ? new RepoError.FileSystemFailed({
+          operation: OPERATIONS[method] ?? method,
+          path: pathOrDescriptor,
+          cause: error,
+        })
       : error;
   });

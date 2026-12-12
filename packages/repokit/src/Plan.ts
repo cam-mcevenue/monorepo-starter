@@ -1,14 +1,16 @@
 /**
- * The pure core of every package operation.
+ * The core of every package operation.
  *
- * A planner reads a `Snapshot` of the Repo and returns a `Plan`: the steps that
- * would carry it out, decided in full before anything is written. Every refusal
- * happens here, so applying a plan only fails when the disk does.
+ * A planner reads the Repo through `Members` and holds what carries the
+ * operation out in CliKit's Draft, for its command to commit. What it returns
+ * is what it decided, such as the new package's name. Every refusal happens
+ * before it holds anything, so a command can ask for what was missing and plan
+ * again, and a commit only fails when the disk or a tool does.
  *
- * `check` is the first planner on CliKit's Draft: it holds its writes there and
- * reports to `Findings`, and returns no `Plan`.
+ * Each but `create` of a private package ends by writing what `check` would, so
+ * it leaves nothing for a check to fix.
  *
- * Paths are absolute inside, under the snapshot's real root, and relative only
+ * Paths are absolute inside, under the Repo's real root, and relative only
  * at the edges: in text written into config files (relative, with `/`), and in
  * messages shown to people (relative to the root). Planners take the platform's
  * `Path` service from context, the same one the disk work uses.
@@ -19,10 +21,11 @@ import { Data, Effect, Path, Schema } from "effect";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Findings from "@camocado/clikit/Findings";
 import * as Manifest from "./Manifest.ts";
+import * as Members from "./Members.ts";
 import * as Rename from "./internal/rename.ts";
 import type * as Model from "./Model.ts";
 import * as RepoError from "./RepoError.ts";
-import * as Snapshot from "./Snapshot.ts";
+import type * as Snapshot from "./Snapshot.ts";
 import * as Settings from "./Settings.ts";
 import * as BuildConfig from "./internal/build-config.ts";
 import * as Dependencies from "./internal/dependencies.ts";
@@ -203,21 +206,20 @@ export const PackageTarget = Schema.Struct({
 export interface PackageTarget extends Schema.Schema.Type<typeof PackageTarget> {}
 
 /**
- * The plan `create` returns, with the package it creates.
+ * What `create` decided: the package it creates.
  *
  * @category models
  * @since 1.0.0
  */
-export interface CreatePlan extends Plan, PackageTarget {}
+export interface CreatePlan extends PackageTarget {}
 
 /**
- * The plan `makePublic` returns, with the package name before and after the
- * rename.
+ * What `makePublic` decided: the package's name before and after the rename.
  *
  * @category models
  * @since 1.0.0
  */
-export interface MakePublicPlan extends Plan {
+export interface MakePublicPlan {
   /** The package's name before, in the private scope. */
   readonly from: string;
   /** The package's name after, in the public scope. */
@@ -225,12 +227,12 @@ export interface MakePublicPlan extends Plan {
 }
 
 /**
- * The plan `remove` returns, with the package it removes.
+ * What `remove` decided: the package it removes.
  *
  * @category models
  * @since 1.0.0
  */
-export interface RemovePlan extends Plan, PackageTarget {
+export interface RemovePlan extends PackageTarget {
   /** A public package may also be on npm, which removing it here leaves untouched. */
   readonly wasPublic: boolean;
 }
@@ -245,18 +247,17 @@ export interface RemovePlan extends Plan, PackageTarget {
 export const PUBLIC_SCOPE_UNSET = `public packages exist but ${SettingsBlock.asWritten("publicScope")} is not set; set it to your npm scope, as ${SettingsBlock.asWritten("publicScope", "@your-scope")}`;
 
 const dependentsOf = (
-  snapshot: Snapshot.Snapshot,
+  { members, path }: Packages.Current,
   name: string,
-  path: Path.Path,
 ): ReadonlyArray<{ readonly path: string; readonly field: string }> =>
-  snapshot.members.flatMap((member) =>
+  members.flatMap((member) =>
     Dependencies.ALL_DEPENDENCY_FIELDS.filter(
       (field) => name in (member.manifest[field] ?? {}),
     ).map((field) => ({ path: Packages.manifestPath({ path, member }), field })),
   );
 
 /** Sync never deletes, so what a private package should not carry is reported instead. */
-const privateLeftovers = (member: Snapshot.Member, path: Path.Path): ReadonlyArray<Finding> => {
+const privateLeftovers = (member: Members.Member, path: Path.Path): ReadonlyArray<Finding> => {
   const leftovers: Array<Finding> = [];
   const advice = "delete it or make the package public";
   if (member.buildConfig !== undefined) {
@@ -289,7 +290,7 @@ const splitName = (
  * refuse at the next install. A member of the same unscoped name is the likely fix.
  */
 const unresolvedWorkspaceDependencies = (options: {
-  readonly member: Snapshot.Member;
+  readonly member: Members.Member;
   readonly names: ReadonlySet<string>;
   readonly path: Path.Path;
 }): ReadonlyArray<Finding> => {
@@ -321,22 +322,29 @@ const outsideScope = (name: string, scope: string): string => {
     : `public package ${name} has no scope, but ${setting} sets one; rename it to ${renamed}`;
 };
 
+/** A file a planner writes. */
+interface Write {
+  /** Absolute. */
+  readonly path: string;
+  readonly contents: string;
+}
+
 /**
- * What brings every package in line with the Repo: the steps that write what can
- * be derived, and what needs a decision. `check` holds it in the Draft, and the
- * other planners fold its steps into theirs.
+ * What brings every package in line with the Repo: the files to write, which
+ * can be derived, and what needs a decision.
  */
-const syncWith = (snapshot: Snapshot.Snapshot, path: Path.Path) => {
+const outOfPlace = (repo: Packages.Current, fragments: Members.Fragments) => {
+  const { root, members, path } = repo;
   const byName = new Map(
-    snapshot.members.flatMap((member) =>
+    members.flatMap((member) =>
       member.manifest.name === undefined ? [] : [[member.manifest.name, member] as const],
     ),
   );
-  const scope = SettingsBlock.publicScope(Packages.settingsOf(snapshot));
-  const steps: Array<Step> = [];
+  const scope = SettingsBlock.publicScope(Packages.settingsOf(members));
+  const writes: Array<Write> = [];
   const findings: Array<Finding> = [];
   const names = new Set(byName.keys());
-  for (const member of snapshot.members) {
+  for (const member of members) {
     findings.push(...unresolvedWorkspaceDependencies({ member, names, path }));
     if (member.kind === "root") {
       continue;
@@ -348,16 +356,16 @@ const syncWith = (snapshot: Snapshot.Snapshot, path: Path.Path) => {
       findings.push(...privateLeftovers(member, path));
       const withImports = SourceImports.withSourceImports(member.json);
       if (withImports !== member.json) {
-        steps.push(Step.Update({ path: manifest, contents: Json.serialize(withImports) }));
+        writes.push({ path: manifest, contents: Json.serialize(withImports) });
       }
       continue;
     }
     // After the merge, which may add the `exports` that call for `imports`.
     const json = SourceImports.withSourceImports(
-      PublishFields.withPublishFields(member.json, snapshot.fragments.manifest),
+      PublishFields.withPublishFields(member.json, fragments.manifest),
     );
     if (JSON.stringify(json) !== JSON.stringify(member.json)) {
-      steps.push(Step.Update({ path: manifest, contents: Json.serialize(json) }));
+      writes.push({ path: manifest, contents: Json.serialize(json) });
     }
     // The scope is the single source of truth once set; moving a package into it is a rename, by hand.
     const name = member.manifest.name;
@@ -391,27 +399,36 @@ const syncWith = (snapshot: Snapshot.Snapshot, path: Path.Path) => {
       )
       .sort();
     const buildConfigPath = path.join(member.dir, BuildConfig.BUILD_CONFIG);
-    const buildConfig = member.buildConfig ?? snapshot.fragments.buildConfig;
+    const buildConfig = member.buildConfig ?? fragments.buildConfig;
     const referencesStale =
       JSON.stringify(BuildConfig.referencesIn(buildConfig)) !== JSON.stringify(references);
     if (member.buildConfig === undefined || referencesStale) {
-      const contents = BuildConfig.spliceReferences(buildConfig, references);
-      steps.push(
-        member.buildConfig === undefined
-          ? Step.Create({ path: buildConfigPath, contents })
-          : Step.Update({ path: buildConfigPath, contents }),
-      );
+      writes.push({
+        path: buildConfigPath,
+        contents: BuildConfig.spliceReferences(buildConfig, references),
+      });
     }
   }
-  const anyPublic = snapshot.members.some((m) => m.kind !== "root" && !Packages.isPrivate(m));
+  const anyPublic = members.some((m) => m.kind !== "root" && !Packages.isPrivate(m));
   if (anyPublic && scope === undefined) {
     findings.push({
-      location: path.join(snapshot.root, "package.json"),
+      location: path.join(root, "package.json"),
       problem: PUBLIC_SCOPE_UNSET,
     });
   }
-  return { steps, findings };
+  return { writes, findings };
 };
+
+/** Holds what can be derived for the Repo as the run has left it, and returns what can't. */
+const sync = Effect.fnUntraced(function* () {
+  const draft = yield* Draft.Draft;
+  const { fragments } = yield* Members.Members;
+  const { writes, findings } = outOfPlace(yield* Packages.current, fragments);
+  yield* Effect.forEach(writes, (write) => draft.writeFileString(write.path, write.contents), {
+    discard: true,
+  });
+  return findings;
+});
 
 /**
  * Checks every package's manifest and build config against the Repo: holds
@@ -423,187 +440,96 @@ const syncWith = (snapshot: Snapshot.Snapshot, path: Path.Path) => {
  * package also carries the publish fields, and a build config referencing
  * each public package in the Repo it builds against. What needs a decision,
  * such as a private package that still carries publish fields, is reported,
- * since a check never deletes. It returns the absolute paths it wrote to the
- * Draft, in order.
- *
- * Every other planner ends by writing what this would, so their plans leave
- * nothing for it to fix.
+ * since a check never deletes.
  *
  * **Example** (Checking the Repo)
  *
  * ```ts
  * import { Effect } from "effect"
+ * import * as Draft from "@camocado/clikit/Draft"
  * import * as Plan from "@camocado/repokit/Plan"
- * import * as Snapshot from "@camocado/repokit/Snapshot"
  *
- * declare const snapshot: Snapshot.Snapshot
- *
- * const nothingToFix = Effect.map(Plan.check(snapshot), (paths) => paths.length === 0)
+ * const fix = Effect.gen(function* () {
+ *   const draft = yield* Draft.Draft
+ *   yield* Plan.check()
+ *   return yield* draft.commit
+ * })
  * ```
  *
  * @category checks
  * @since 1.0.0
  */
-export const check = Effect.fn("Plan.check")(function* (snapshot: Snapshot.Snapshot) {
-  const draft = yield* Draft.Draft;
+export const check = Effect.fn("Plan.check")(function* () {
   const { report } = yield* Findings.Findings;
-  const { steps, findings } = syncWith(snapshot, yield* Path.Path);
-  for (const step of steps) {
-    const write = fileWritten(step);
-    if (write !== undefined) {
-      yield* draft.writeFileString(write.path, write.contents);
-    }
-  }
-  yield* Effect.forEach(findings, report, { discard: true });
-  return written(steps);
+  yield* Effect.forEach(yield* sync(), report, { discard: true });
 });
 
-/**
- * A plan under construction. Writing a member's manifest or build config also
- * updates the snapshot, so a sync run on the draft sees the repo as the
- * plan leaves it. Writes are keyed by path, so a later write to a file replaces
- * an earlier one rather than adding a second step.
- *
- * A write is a `Create` only when the draft knows the file is new: inside a
- * directory the plan copies, or the build config a member of `initial` lacks.
- * Any other write is an `Update`, so a file the draft wasn't told about is
- * shown as changed, never as new.
- */
-const makeDraft = (initial: Snapshot.Snapshot, path: Path.Path) => {
-  let snapshot = initial;
-  const structural: Array<Step> = [];
-  const writes = new Map<string, string>();
-  const missingBuildConfigs = new Set(
-    initial.members.flatMap((member) =>
-      member.kind !== "root" && member.buildConfig === undefined
-        ? [path.join(member.dir, BuildConfig.BUILD_CONFIG)]
-        : [],
-    ),
-  );
-  const copiedTo: Array<string> = [];
-  const isNew = (file: string) =>
-    missingBuildConfigs.has(file) ||
-    copiedTo.some((dir) => {
-      const relative = path.relative(dir, file);
-      return !relative.startsWith("..") && !path.isAbsolute(relative);
-    });
-
-  const updateMember = (dir: string, update: (member: Snapshot.Member) => Snapshot.Member) => {
-    snapshot = {
-      ...snapshot,
-      members: snapshot.members.map((member) => (member.dir === dir ? update(member) : member)),
-    };
-  };
-
-  const write = Effect.fnUntraced(function* (file: string, contents: string) {
-    writes.set(file, contents);
-    for (const member of snapshot.members) {
-      if (file === Packages.manifestPath({ path, member })) {
-        const decoded = yield* Manifest.decodeText(contents, file);
-        updateMember(member.dir, (m) => ({ ...m, ...decoded }));
-      } else if (file === path.join(member.dir, BuildConfig.BUILD_CONFIG)) {
-        updateMember(member.dir, (m) => ({ ...m, buildConfig: contents }));
-      }
-    }
-  });
-
-  return {
-    snapshot: () => snapshot,
-    /** The text this plan has given `file` so far, if any. */
-    read: (file: string) => writes.get(file),
-    write,
-    copy: (from: string, to: string) => {
-      structural.push(Step.Copy({ from, to }));
-      copiedTo.push(to);
-    },
-    remove: (target: string) => {
-      structural.push(Step.Remove({ path: target }));
-      snapshot = { ...snapshot, members: snapshot.members.filter((m) => m.dir !== target) };
-    },
-    addMember: (member: Snapshot.Member) => {
-      snapshot = { ...snapshot, members: [...snapshot.members, member] };
-    },
-    /** Fold in the writes sync would make to the repo as this plan leaves it. */
-    sync: Effect.fnUntraced(function* () {
-      for (const step of syncWith(snapshot, path).steps) {
-        // The draft decides Create or Update itself: sync sees only the snapshot.
-        const fileWrite = fileWritten(step);
-        if (fileWrite !== undefined) {
-          yield* write(fileWrite.path, fileWrite.contents);
-        }
-      }
-    }),
-    steps: (): ReadonlyArray<Step> => [
-      ...structural,
-      ...[...writes].map(([file, contents]) =>
-        isNew(file) ? Step.Create({ path: file, contents }) : Step.Update({ path: file, contents }),
-      ),
-    ],
-  };
-};
-
-type Draft = ReturnType<typeof makeDraft>;
-
-const recordSettings = Effect.fnUntraced(function* (
-  draft: Draft,
-  path: Path.Path,
-  recorded: SettingsBlock.Recorded,
+/** Holds a member's new manifest. */
+const writeManifest = Effect.fnUntraced(function* (
+  member: Members.Member,
+  json: Manifest.JsonObject,
 ) {
-  const root = draft.snapshot().members.find((member) => member.kind === "root");
+  const draft = yield* Draft.Draft;
+  const path = yield* Path.Path;
+  yield* draft.writeFileString(Packages.manifestPath({ path, member }), Json.serialize(json));
+});
+
+const recordSettings = Effect.fnUntraced(function* (recorded: SettingsBlock.Recorded) {
+  const { members } = yield* Packages.current;
+  const root = members.find((member) => member.kind === "root");
   if (root === undefined) {
     return yield* new RepoError.PackageNotFound({ dir: "package.json" });
   }
-  const file = Packages.manifestPath({ path, member: root });
-  // Read through the draft: an earlier step may already have written the root manifest.
-  const current = draft.read(file);
-  const json = current === undefined ? root.json : (yield* Manifest.decodeText(current, file)).json;
-  yield* draft.write(file, Json.serialize(SettingsBlock.record(json, recorded)));
+  yield* writeManifest(root, SettingsBlock.record(root.json, recorded));
 });
+
+/** The scope a package is named into, and the settings to record when the Repo's named none. */
+interface ResolvedScope {
+  readonly scope: Settings.Scope;
+  readonly toRecord?: SettingsBlock.Recorded;
+}
 
 /**
- * The scope a public package is named into: the repo's own, or `given` when
- * the repo has none yet, in which case the plan also records it as the
- * public scope.
+ * The scope a public package is named into: the Repo's own, or `given` when
+ * the Repo has none yet, to be recorded as its public scope.
  */
 const resolvePublicScope = Effect.fnUntraced(function* (
-  draft: Draft,
-  path: Path.Path,
+  { members }: Packages.Current,
   given: Settings.Scope | undefined,
 ) {
-  const configured = SettingsBlock.publicScope(Packages.settingsOf(draft.snapshot()));
+  const configured = SettingsBlock.publicScope(Packages.settingsOf(members));
   if (given === undefined) {
-    return configured ?? (yield* new RepoError.ScopeUnset());
+    return { scope: configured ?? (yield* new RepoError.ScopeUnset()) } satisfies ResolvedScope;
   }
-  if (configured !== undefined) {
-    return configured === given
-      ? configured
-      : yield* new RepoError.ScopeMismatch({ configured, given });
+  if (configured === undefined) {
+    return { scope: given, toRecord: { publicScope: given } } satisfies ResolvedScope;
   }
-  yield* recordSettings(draft, path, { publicScope: given });
-  return given;
+  return configured === given
+    ? ({ scope: configured } satisfies ResolvedScope)
+    : yield* new RepoError.ScopeMismatch({ configured, given });
 });
 
-/** The scope a private package is named into, recorded when the Repo's settings name none yet. */
-const resolvePrivateScope = Effect.fnUntraced(function* (draft: Draft, path: Path.Path) {
-  const settings = Packages.settingsOf(draft.snapshot());
+/** The scope a private package is named into, to be recorded when the Repo's settings name none. */
+const resolvePrivateScope = ({ members }: Packages.Current): ResolvedScope => {
+  const settings = Packages.settingsOf(members);
   const scope = SettingsBlock.privateScope(settings);
-  if (settings.privateScope === undefined) {
-    yield* recordSettings(draft, path, { privateScope: scope });
-  }
-  return scope;
-});
+  return settings.privateScope === undefined
+    ? { scope, toRecord: { privateScope: scope } }
+    : { scope };
+};
 
 /** The package in `packages/` a person named by its `package.json` name. */
-const findInPackages = (options: {
-  readonly snapshot: Snapshot.Snapshot;
-  readonly path: Path.Path;
-  readonly input: Model.PackageRef;
-}) =>
-  Packages.find({ ...options, dirs: [Packages.PACKAGES_DIR], where: `${Packages.PACKAGES_DIR}/` });
+const findInPackages = (repo: Packages.Current, input: Model.PackageRef) =>
+  Packages.find({
+    ...repo,
+    input,
+    dirs: [Packages.PACKAGES_DIR],
+    where: `${Packages.PACKAGES_DIR}/`,
+  });
 
 /** Refuse a member that would publish against a private package. */
-const ensurePublishable = (snapshot: Snapshot.Snapshot, member: Snapshot.Member) => {
-  const byName = new Map(snapshot.members.map((m) => [m.manifest.name, m]));
+const ensurePublishable = ({ members }: Packages.Current, member: Members.Member) => {
+  const byName = new Map(members.map((m) => [m.manifest.name, m]));
   const privateDeps = Dependencies.dependencyNames(
     member.manifest,
     Dependencies.BUILD_DEPENDENCY_FIELDS,
@@ -625,14 +551,15 @@ const ensurePublishable = (snapshot: Snapshot.Snapshot, member: Snapshot.Member)
  * The step `pkg add --public` and `pkg make-public` share: drop `private` from
  * the member's manifest, then sync so it gains everything a public package carries.
  */
-const publish = Effect.fnUntraced(function* (draft: Draft, dir: string, path: Path.Path) {
-  const member = draft.snapshot().members.find((m) => m.dir === dir);
+const publish = Effect.fnUntraced(function* (dir: string) {
+  const { members } = yield* Packages.current;
+  const member = members.find((m) => m.dir === dir);
   if (member === undefined) {
     return yield* new RepoError.PackageNotFound({ dir: dir });
   }
   const { private: _private, ...json } = member.json;
-  yield* draft.write(Packages.manifestPath({ path, member }), Json.serialize(json));
-  yield* draft.sync();
+  yield* writeManifest(member, json);
+  yield* sync();
 });
 
 /**
@@ -642,13 +569,9 @@ const publish = Effect.fnUntraced(function* (draft: Draft, dir: string, path: Pa
  * @since 1.0.0
  */
 export interface MakePublicInput {
-  /** The Repo as it is now. */
-  readonly snapshot: Snapshot.Snapshot;
-  /** Every source file the rename may touch. */
-  readonly sources: Snapshot.Sources;
   /** The package's `package.json` name. */
   readonly name: Model.PackageRef;
-  /** Names a scope for a repo that has none yet; the plan then records it. */
+  /** Names a scope for a repo that has none yet, which is then recorded in its settings. */
   readonly scope?: Settings.Scope | undefined;
 }
 
@@ -666,30 +589,32 @@ export interface MakePublicInput {
  * @since 1.0.0
  */
 export const makePublic = Effect.fn("Plan.makePublic")(function* (input: MakePublicInput) {
-  const { snapshot, sources, scope } = input;
-  const path = yield* Path.Path;
-  const { member: target, folder } = yield* findInPackages({ snapshot, path, input: input.name });
+  const draft = yield* Draft.Draft;
+  const repo = yield* Packages.current;
+  const { member: target, folder } = yield* findInPackages(repo, input.name);
   const dir = target.dir;
   if (!Packages.isPrivate(target)) {
     return yield* new RepoError.RefusedAlreadyPublic({ dir: dir });
   }
-  const draft = makeDraft(snapshot, path);
-  const resolved = yield* resolvePublicScope(draft, path, scope);
-  yield* ensurePublishable(snapshot, target);
+  const { scope, toRecord } = yield* resolvePublicScope(repo, input.scope);
+  yield* ensurePublishable(repo, target);
   // Found by its name, so this is it.
   const from: string = input.name;
-  const to = `${resolved}/${from.split("/").pop() ?? folder}`;
+  const to = `${scope}/${from.split("/").pop() ?? folder}`;
 
-  for (const [file, original] of sources) {
-    // Read through the draft: the scope may already have been written to the root manifest.
-    const contents = draft.read(file) ?? original;
+  if (toRecord !== undefined) {
+    yield* recordSettings(toRecord);
+  }
+  const { sources } = yield* Members.Members;
+  for (const file of yield* sources) {
+    const contents = yield* draft.readFileString(file);
     const renamed = Rename.inText(contents, from, to);
     if (renamed !== contents) {
-      yield* draft.write(file, renamed);
+      yield* draft.writeFileString(file, renamed);
     }
   }
-  yield* publish(draft, dir, path);
-  return { steps: draft.steps(), relinks: true, from, to } satisfies MakePublicPlan;
+  yield* publish(dir);
+  return { from, to } satisfies MakePublicPlan;
 });
 
 /**
@@ -699,15 +624,13 @@ export const makePublic = Effect.fn("Plan.makePublic")(function* (input: MakePub
  * @since 1.0.0
  */
 export interface CreateInput {
-  /** The Repo as it is now. */
-  readonly snapshot: Snapshot.Snapshot;
   /** The template to copy. */
   readonly template: Snapshot.Template;
   /** The new package's name: its directory under `packages/`, and the scope it was given in, if any. */
   readonly name: Model.NewPackageName;
   /** Whether the new package is published to npm. */
   readonly visibility: Model.Visibility;
-  /** Names a scope for a repo that has none yet; the plan then records it. */
+  /** Names a scope for a repo that has none yet, which is then recorded in its settings. */
   readonly scope?: Settings.Scope | undefined;
 }
 
@@ -721,39 +644,42 @@ export interface CreateInput {
  * as it is copied, then published exactly as `makePublic` would. It refuses a
  * directory that is already there, and a public package named outside the
  * public scope. A private package named in a scope of its own keeps it, and
- * the plan says which private scope it left.
+ * the settings record nothing.
  *
  * @category constructors
  * @since 1.0.0
  */
 export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
-  const { snapshot, template, visibility, scope } = input;
+  const { template, visibility } = input;
   const { name, scope: nameScope } = input.name;
+  const draft = yield* Draft.Draft;
+  const members = yield* Members.Members;
   const path = yield* Path.Path;
-  const packagePath = path.join(snapshot.root, Packages.PACKAGES_DIR, name);
-  if (snapshot.members.some((member) => member.dir === packagePath)) {
+  const packagePath = path.join(members.root, Packages.PACKAGES_DIR, name);
+  // A directory that is not a package in the Repo still blocks the copy.
+  if (yield* draft.exists(packagePath)) {
     return yield* new RepoError.AlreadyExists({ dir: packagePath });
   }
-  const draft = makeDraft(snapshot, path);
-  const privateScope = SettingsBlock.privateScope(Packages.settingsOf(snapshot));
-  let namedInto: Settings.Scope;
+  const repo = yield* Packages.current;
+  const privateScope = SettingsBlock.privateScope(Packages.settingsOf(repo.members));
+  let resolved: ResolvedScope;
   if (visibility === "public") {
-    namedInto = yield* resolvePublicScope(draft, path, scope);
+    resolved = yield* resolvePublicScope(repo, input.scope);
     // Every public package is in the public scope: `check` reports any other.
-    if (nameScope !== undefined && nameScope !== namedInto) {
+    if (nameScope !== undefined && nameScope !== resolved.scope) {
       return yield* new RepoError.OutsidePublicScope({
         given: nameScope,
-        scope: namedInto,
+        scope: resolved.scope,
         unscoped: name,
       });
     }
   } else if (nameScope === undefined || nameScope === privateScope) {
-    namedInto = yield* resolvePrivateScope(draft, path);
+    resolved = resolvePrivateScope(repo);
   } else {
     // A private package may be named anywhere; nothing records the private scope it left.
-    namedInto = nameScope;
+    resolved = { scope: nameScope };
   }
-  const packageName = `${namedInto}/${name}`;
+  const packageName = `${resolved.scope}/${name}`;
 
   // The template's own package name is the string to repoint, so templates are
   // free to name themselves anything without the CLI knowing about it.
@@ -766,11 +692,6 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
     .manifest.name;
   if (templatePackageName === undefined) {
     return yield* new RepoError.MissingName({ path: templateManifestPath });
-  }
-
-  draft.copy(template.dir, packagePath);
-  for (const pruned of template.pruned) {
-    draft.remove(path.join(packagePath, pruned));
   }
 
   const copied = new Map<string, string>();
@@ -787,34 +708,40 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
     );
   }
 
-  const manifestFile = path.join(packagePath, "package.json");
-  const manifestText = copied.get("package.json") ?? templateManifest;
-  const decoded = yield* Manifest.decodeText(manifestText, manifestFile);
-  const member: Snapshot.Member = {
-    dir: packagePath,
-    kind: "package",
-    ...decoded,
-    buildConfig: copied.get(BuildConfig.BUILD_CONFIG),
-  };
   if (visibility === "public") {
-    yield* ensurePublishable(snapshot, member);
-  }
-  draft.addMember(member);
-  for (const [file, contents] of copied) {
-    if (contents !== template.files.get(file)) {
-      yield* draft.write(path.join(packagePath, file), contents);
-    }
+    const manifestFile = path.join(packagePath, "package.json");
+    const decoded = yield* Manifest.decodeText(
+      copied.get("package.json") ?? templateManifest,
+      manifestFile,
+    );
+    yield* ensurePublishable(repo, {
+      dir: packagePath,
+      kind: "package",
+      ...decoded,
+      buildConfig: copied.get(BuildConfig.BUILD_CONFIG),
+    });
   }
 
-  if (visibility === "public") {
-    yield* publish(draft, packagePath, path);
+  yield* draft.copy(template.dir, packagePath);
+  yield* members.add({
+    dir: packagePath,
+    sources: [...template.files.keys()].map((file) => path.join(packagePath, file)),
+  });
+  for (const pruned of template.pruned) {
+    yield* draft.remove(path.join(packagePath, pruned));
   }
-  return {
-    steps: draft.steps(),
-    relinks: true,
-    packageName,
-    packagePath,
-  } satisfies CreatePlan;
+  if (resolved.toRecord !== undefined) {
+    yield* recordSettings(resolved.toRecord);
+  }
+  for (const [file, contents] of copied) {
+    if (contents !== template.files.get(file)) {
+      yield* draft.writeFileString(path.join(packagePath, file), contents);
+    }
+  }
+  if (visibility === "public") {
+    yield* publish(packagePath);
+  }
+  return { packageName, packagePath } satisfies CreatePlan;
 });
 
 /**
@@ -824,8 +751,6 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
  * @since 1.0.0
  */
 export interface RemoveInput {
-  /** The Repo as it is now. */
-  readonly snapshot: Snapshot.Snapshot;
   /** The package's `package.json` name. */
   readonly name: Model.PackageRef;
 }
@@ -842,22 +767,19 @@ export interface RemoveInput {
  * @since 1.0.0
  */
 export const remove = Effect.fn("Plan.remove")(function* (input: RemoveInput) {
-  const { snapshot } = input;
-  const path = yield* Path.Path;
-  const { member: target } = yield* findInPackages({ snapshot, path, input: input.name });
+  const draft = yield* Draft.Draft;
+  const repo = yield* Packages.current;
+  const { member: target } = yield* findInPackages(repo, input.name);
   const packagePath = target.dir;
   const packageName: string = input.name;
-  const dependents = dependentsOf(snapshot, packageName, path);
+  const dependents = dependentsOf(repo, packageName);
   if (dependents.length > 0) {
     return yield* new RepoError.HasDependents({ packageName, dependents });
   }
 
-  const draft = makeDraft(snapshot, path);
-  draft.remove(packagePath);
-  yield* draft.sync();
+  yield* draft.remove(packagePath);
+  yield* sync();
   return {
-    steps: draft.steps(),
-    relinks: true,
     packageName,
     packagePath,
     wasPublic: !Packages.isPrivate(target),
@@ -936,12 +858,12 @@ export interface DependencyParties {
 }
 
 /**
- * The plan `addDependency` returns.
+ * What `addDependency` decided.
  *
  * @category models
  * @since 1.0.0
  */
-export interface AddDependencyPlan extends Plan, DependencyParties {
+export interface AddDependencyPlan extends DependencyParties {
   /** Whether the dependency is published to npm. */
   readonly dependencyVisibility: Model.Visibility;
   /** What changes in the target's manifest. */
@@ -949,12 +871,12 @@ export interface AddDependencyPlan extends Plan, DependencyParties {
 }
 
 /**
- * The plan `removeDependency` returns.
+ * What `removeDependency` decided.
  *
  * @category models
  * @since 1.0.0
  */
-export interface RemoveDependencyPlan extends Plan, DependencyParties {
+export interface RemoveDependencyPlan extends DependencyParties {
   /** What changes in the target's manifest. */
   readonly change: RemoveChange;
 }
@@ -966,8 +888,6 @@ export interface RemoveDependencyPlan extends Plan, DependencyParties {
  * @since 1.0.0
  */
 export interface AddDependencyInput {
-  /** The Repo as it is now. */
-  readonly snapshot: Snapshot.Snapshot;
   /** The package in `apps/` or `packages/` that gains the dependency. */
   readonly target: Model.PackageRef;
   /** The package in `packages/` it depends on. */
@@ -976,7 +896,7 @@ export interface AddDependencyInput {
   readonly field: AddableField;
 }
 
-const visibilityOf = (member: Snapshot.Member): Model.Visibility =>
+const visibilityOf = (member: Members.Member): Model.Visibility =>
   Packages.isPrivate(member) ? "private" : "public";
 
 /** The entry from npm among `entries`, which neither planner touches. */
@@ -993,23 +913,6 @@ const partiesOf = (options: {
   dependency: options.dependency,
 });
 
-/** The plan fields of a dependency plan that changes nothing. */
-const changesNothing = { steps: [], relinks: false } as const;
-
-/** Write the target's new manifest into a draft, and sync the Repo as it leaves it. */
-const planManifest = Effect.fnUntraced(function* (options: {
-  readonly snapshot: Snapshot.Snapshot;
-  readonly path: Path.Path;
-  readonly member: Snapshot.Member;
-  readonly json: Manifest.JsonObject;
-}) {
-  const { snapshot, path, member, json } = options;
-  const draft = makeDraft(snapshot, path);
-  yield* draft.write(Packages.manifestPath({ path, member }), Json.serialize(json));
-  yield* draft.sync();
-  return draft.steps();
-});
-
 /**
  * Plans listing `dependency` as a Repo dependency of `target`, in `field`
  * alone, then syncing so build references follow.
@@ -1019,8 +922,8 @@ const planManifest = Effect.fnUntraced(function* (options: {
  * The entry is written with `workspace:*`, or `workspace:^` in
  * `peerDependencies`, where an exact version would make the consumer match it
  * exactly. One the target lists in another
- * field moves to `field`. One already in `field`, and only there, gives a
- * plan that changes nothing. It refuses, before anything is written:
+ * field moves to `field`. One already in `field`, and only there, holds
+ * nothing. It refuses:
  *
  * - a target that isn't a package in `apps/` or `packages/`, and a dependency
  *   that isn't one in `packages/`, with `UnknownPackage`, or `AppAsDependency`
@@ -1035,11 +938,10 @@ const planManifest = Effect.fnUntraced(function* (options: {
  * @since 1.0.0
  */
 export const addDependency = Effect.fn("Plan.addDependency")(function* (input: AddDependencyInput) {
-  const { snapshot, field } = input;
-  const path = yield* Path.Path;
+  const { field } = input;
+  const repo = yield* Packages.current;
   const target = yield* RepoDependencies.find({
-    snapshot,
-    path,
+    ...repo,
     side: "target",
     name: input.target,
   });
@@ -1048,8 +950,7 @@ export const addDependency = Effect.fn("Plan.addDependency")(function* (input: A
     return yield* new RepoError.SelfDependency({ packageName: target.name });
   }
   const dependency = yield* RepoDependencies.find({
-    snapshot,
-    path,
+    ...repo,
     side: "dependency",
     name: input.dependency,
   });
@@ -1071,11 +972,7 @@ export const addDependency = Effect.fn("Plan.addDependency")(function* (input: A
     dependencyVisibility: visibilityOf(dependency.member),
   };
   if (entries.length === 1 && entries[0]?.field === field) {
-    return {
-      ...changesNothing,
-      ...parties,
-      change: AddChange.cases.Unchanged.make({}),
-    } satisfies AddDependencyPlan;
+    return { ...parties, change: AddChange.cases.Unchanged.make({}) } satisfies AddDependencyPlan;
   }
   const consumersInstall = Dependencies.BUILD_DEPENDENCY_FIELDS.includes(field);
   if (
@@ -1089,27 +986,28 @@ export const addDependency = Effect.fn("Plan.addDependency")(function* (input: A
     });
   }
   const cycle = consumersInstall
-    ? RepoDependencies.cycleThrough({ snapshot, target: target.name, dependency: dependency.name })
+    ? RepoDependencies.cycleThrough({
+        members: repo.members,
+        target: target.name,
+        dependency: dependency.name,
+      })
     : undefined;
   if (cycle !== undefined) {
     return yield* new RepoError.DependencyCycle({ cycle });
   }
 
-  const steps = yield* planManifest({
-    snapshot,
-    path,
-    member: target.member,
-    json: RepoDependencies.withEntry({
+  yield* writeManifest(
+    target.member,
+    RepoDependencies.withEntry({
       json: target.member.json,
       name: dependency.name,
       field,
       specifier: RepoDependencies.specifierFor(field),
     }),
-  });
+  );
+  yield* sync();
   const [first, ...rest] = entries.map((entry) => entry.field).filter((other) => other !== field);
   return {
-    steps,
-    relinks: true,
     ...parties,
     change:
       first === undefined
@@ -1125,8 +1023,6 @@ export const addDependency = Effect.fn("Plan.addDependency")(function* (input: A
  * @since 1.0.0
  */
 export interface RemoveDependencyInput {
-  /** The Repo as it is now. */
-  readonly snapshot: Snapshot.Snapshot;
   /** The package in `apps/` or `packages/` that loses the dependency. */
   readonly target: Model.PackageRef;
   /** The dependency's name, which no package in the Repo need have. */
@@ -1141,7 +1037,7 @@ export interface RemoveDependencyInput {
  *
  * Only the target is looked up: a dependency on a name no package in the Repo
  * has is removed like any other, which is how to act on the `check` finding
- * for one. One the target doesn't list gives a plan that changes nothing. It
+ * for one. One the target doesn't list holds nothing. It
  * refuses a target that isn't a package in `apps/` or `packages/`, with
  * `UnknownPackage`, and a dependency the target installs from npm, with
  * `InstalledFromNpm`.
@@ -1152,11 +1048,9 @@ export interface RemoveDependencyInput {
 export const removeDependency = Effect.fn("Plan.removeDependency")(function* (
   input: RemoveDependencyInput,
 ) {
-  const { snapshot } = input;
-  const path = yield* Path.Path;
+  const repo = yield* Packages.current;
   const target = yield* RepoDependencies.find({
-    snapshot,
-    path,
+    ...repo,
     side: "target",
     name: input.target,
   });
@@ -1178,20 +1072,16 @@ export const removeDependency = Effect.fn("Plan.removeDependency")(function* (
   const [first, ...rest] = entries.map((entry) => entry.field);
   if (first === undefined) {
     return {
-      ...changesNothing,
       ...parties,
       change: RemoveChange.cases.Unchanged.make({}),
     } satisfies RemoveDependencyPlan;
   }
-  const steps = yield* planManifest({
-    snapshot,
-    path,
-    member: target.member,
-    json: RepoDependencies.withoutEntry({ json: target.member.json, name: dependencyName }),
-  });
+  yield* writeManifest(
+    target.member,
+    RepoDependencies.withoutEntry({ json: target.member.json, name: dependencyName }),
+  );
+  yield* sync();
   return {
-    steps,
-    relinks: true,
     ...parties,
     change: RemoveChange.cases.Removed.make({ fields: [first, ...rest] }),
   } satisfies RemoveDependencyPlan;

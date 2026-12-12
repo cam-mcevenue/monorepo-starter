@@ -118,7 +118,23 @@ Command.make("check", { fix: Check.flag }, () =>
 - **`Check.failOnFindings`** provides `Findings` to the handler, so one that reports without it doesn't compile, and fails with `CliKitError.CheckFailed` when anything was found. Its message lists what `--fix` changed before failing, then `[location]: problem` per Finding, fixable ones first, a problem's later lines indented under it, then a closing line: `rk pkg check: 3 problems found, 2 fixable with vpr rk pkg check --fix`. Finding something fixable in a command without `Check.flag` is a defect.
 - **A check that changes no files**, such as repokit's `jsdoc typecheck`, returns a Result of its own without `dryRun` and `changes`, takes neither `Check.flag` nor `Check.provide`, and fails only on what it reported to `Findings`.
 - **A check on the Draft that finds nothing prints nothing** as text, with `--fix` or without, as linters do: `Draft.outputText` has no lines for an empty Result. Under `--json` it prints the Result.
-- **repokit's `pkg check`** is the first. `Plan.check` holds and reports, `Repo.check` queues `vp fmt` after it, and the bin provides `DraftDisk.layer`.
+- **repokit's `pkg check`** is the first: `Plan.check` holds and reports (see [repokit's planners](#repokits-planners)).
+
+## repokit's planners
+
+Every repokit command that changes files plans and commits through the Draft (#91, #93). A handler never reads the dry run, and never runs a tool itself:
+
+```ts
+const plan = yield* repo.planRemove({ name, install: options.install }); // holds, queues the tools
+// confirm, or stop: nothing is written yet
+const outcome = yield* draft.commit;
+```
+
+- **`Plan`'s planners** hold their changes in the Draft and return only what they decided, such as the new package's name. Each refuses before it holds anything, so `pkg make-public` can plan, be refused for want of a scope, ask, and plan again.
+- **`Members`** is what they read: the Repo's packages as the run has left them. pnpm lists them once, the first time they are read; after that the list is pnpm's, plus what `Plan.create` added with `Members.add`, less those whose manifest is gone from the Draft. Every manifest and build config is read through the Draft, so a step sees what the steps before it changed, committed or not. `Members.sources`, the files a rename reads, follows the same rule.
+- **`Repo`** runs a planner and queues the tools after it, in one place (`withTools`): `vp install` when the plan relinks, then `vp fmt` over each file it wrote. Under `--no-install` both are left to the user, since the format loads config only the install links.
+- **The Result** is `Draft.Committed` plus the command's own fields. A dry run prints `Draft.outputText`; a real run prints the command's one line (`PlanOutput.planText`), and its advice says why to run each tool.
+- **`draftFailed`** goes on every handler that commits: it names a file the Draft couldn't read or write as `RepoError.FileSystemFailed`, so Effect prints it.
 
 ## clikit-fs
 

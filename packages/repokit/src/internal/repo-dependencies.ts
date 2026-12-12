@@ -4,11 +4,11 @@
  * side, the entries a manifest lists, editing them, and the cycles builds
  * can't follow.
  */
-import { Effect, type Path, Schema } from "effect";
+import { Effect, Schema } from "effect";
 import * as Manifest from "../Manifest.ts";
+import type * as Members from "../Members.ts";
 import type * as Model from "../Model.ts";
 import * as RepoError from "../RepoError.ts";
-import type * as Snapshot from "../Snapshot.ts";
 import * as Dependencies from "./dependencies.ts";
 import * as Json from "./json.ts";
 import * as Packages from "./packages.ts";
@@ -37,7 +37,7 @@ export const isRepoSpecifier = (specifier: string) => specifier.startsWith("work
  * @internal
  */
 export interface Candidate {
-  readonly member: Snapshot.Member;
+  readonly member: Members.Member;
   readonly name: string;
 }
 
@@ -62,11 +62,9 @@ type Side = keyof typeof SIDES;
  *
  * @internal
  */
-export const candidates = (options: {
-  readonly snapshot: Snapshot.Snapshot;
-  readonly path: Path.Path;
-  readonly side: Side;
-}): ReadonlyArray<Candidate> =>
+export const candidates = (
+  options: Packages.Current & { readonly side: Side },
+): ReadonlyArray<Candidate> =>
   Packages.inDirs({ ...options, dirs: SIDES[options.side].dirs })
     .flatMap((member) => {
       const name = member.manifest.name;
@@ -81,15 +79,12 @@ export const candidates = (options: {
  *
  * @internal
  */
-export const find = Effect.fnUntraced(function* (options: {
-  readonly snapshot: Snapshot.Snapshot;
-  readonly path: Path.Path;
-  readonly side: Side;
-  readonly name: string;
-}) {
-  const { snapshot, path, side, name } = options;
+export const find = Effect.fnUntraced(function* (
+  options: Packages.Current & { readonly side: Side; readonly name: string },
+) {
+  const { side, name } = options;
   const lookIn = (on: Side) =>
-    Packages.find({ snapshot, path, dirs: SIDES[on].dirs, where: SIDES[on].where, input: name });
+    Packages.find({ ...options, dirs: SIDES[on].dirs, where: SIDES[on].where, input: name });
   const found = yield* lookIn(side).pipe(
     Effect.catchTag("UnknownPackage", (unknown) =>
       side === "dependency"
@@ -177,13 +172,13 @@ export const withEntry = (options: {
  * @internal
  */
 export const cycleThrough = (options: {
-  readonly snapshot: Snapshot.Snapshot;
+  readonly members: ReadonlyArray<Members.Member>;
   readonly target: string;
   readonly dependency: string;
 }): ReadonlyArray<string> | undefined => {
-  const { snapshot, target, dependency } = options;
+  const { members, target, dependency } = options;
   const edges = new Map(
-    snapshot.members.flatMap((member) =>
+    members.flatMap((member) =>
       member.manifest.name === undefined
         ? []
         : [
@@ -226,15 +221,14 @@ export const cycleThrough = (options: {
  * @internal
  */
 export const addChoices = Effect.fnUntraced(function* (options: {
-  readonly snapshot: Snapshot.Snapshot;
-  readonly path: Path.Path;
   readonly target: string;
   readonly field: Dependencies.DependencyField;
 }) {
-  const { snapshot, path, field } = options;
-  const target = yield* find({ snapshot, path, side: "target", name: options.target });
+  const { field } = options;
+  const repo = yield* Packages.current;
+  const target = yield* find({ ...repo, side: "target", name: options.target });
   const listed = target.member.manifest[field] ?? {};
-  return candidates({ snapshot, path, side: "dependency" })
+  return candidates({ ...repo, side: "dependency" })
     .filter(({ name }) => name !== target.name && !(name in listed))
     .map(({ member, name }): Model.ListedPackage => ({
       packageName: name,
@@ -248,15 +242,11 @@ export const addChoices = Effect.fnUntraced(function* (options: {
  *
  * @internal
  */
-export const removeChoices = Effect.fnUntraced(function* (options: {
-  readonly snapshot: Snapshot.Snapshot;
-  readonly path: Path.Path;
-  readonly target: string;
-}) {
-  const { snapshot, path } = options;
-  const target = yield* find({ ...options, side: "target", name: options.target });
+export const removeChoices = Effect.fnUntraced(function* (options: { readonly target: string }) {
+  const repo = yield* Packages.current;
+  const target = yield* find({ ...repo, side: "target", name: options.target });
   const names = Dependencies.workspaceEntries(target.member.manifest).map(({ name }) => name);
-  const packages = candidates({ snapshot, path, side: "dependency" });
+  const packages = candidates({ ...repo, side: "dependency" });
   return [...new Set(names)].sort().map((name): Model.ListedPackage => ({
     packageName: name,
     packagePath: packages.find((candidate) => candidate.name === name)?.member.dir,

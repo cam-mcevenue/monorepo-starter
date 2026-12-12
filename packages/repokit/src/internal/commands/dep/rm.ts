@@ -2,12 +2,13 @@ import { Effect, Schema } from "effect";
 import { Command } from "effect/cli";
 import * as Ask from "@camocado/clikit/Ask";
 import * as Confirmation from "@camocado/clikit/Confirmation";
+import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
 import * as Output from "@camocado/clikit/Output";
 import * as Manifest from "../../../Manifest.ts";
 import * as Plan from "../../../Plan.ts";
 import * as Repo from "../../../Repo.ts";
-import { applyPlan } from "../apply.ts";
+import { draftFailed } from "../../file-system.ts";
 import * as Choices from "../choices.ts";
 import * as Options from "../options.ts";
 import * as PlanOutput from "../plan-output.ts";
@@ -16,7 +17,7 @@ import * as Arguments from "./arguments.ts";
 /** @internal */
 export const DepRmResult = Schema.Union([
   Schema.TaggedStruct("Removed", {
-    ...PlanOutput.PlanOutcome.fields,
+    ...Draft.Committed.fields,
     /** The package whose manifest changed. */
     target: Plan.PackageTarget,
     /** The dependency's name. */
@@ -87,7 +88,11 @@ export const rm = Command.make(
         what: `Repo dependencies of ${target}`,
       });
       // Planned before asking, so a "yes" is never followed by a refusal.
-      const plan = yield* repo.planRemoveDependency({ target, dependency });
+      const plan = yield* repo.planRemoveDependency({
+        target,
+        dependency,
+        install: options.install,
+      });
       const named = { target: plan.target, dependency: plan.dependency };
       if (plan.change._tag === "Unchanged") {
         return DepRmResult.cases.Unchanged.make(named);
@@ -102,9 +107,9 @@ export const rm = Command.make(
       if (!confirmed) {
         return DepRmResult.cases.Aborted.make(named);
       }
-      const outcome = yield* applyPlan({ plan, install: options.install });
+      const outcome = yield* (yield* Draft.Draft).commit;
       return DepRmResult.cases.Removed.make({ ...outcome, ...named, fields });
-    }).pipe(Output.command({ result: DepRmResult, text, advice })),
+    }).pipe(draftFailed, Output.command({ result: DepRmResult, text, advice })),
 ).pipe(
   DryRun.provide,
   Command.withDescription(

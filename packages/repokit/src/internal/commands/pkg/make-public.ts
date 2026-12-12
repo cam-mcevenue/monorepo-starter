@@ -3,17 +3,18 @@ import { Command } from "effect/cli";
 import * as Model from "../../../Model.ts";
 import * as Repo from "../../../Repo.ts";
 import * as Output from "@camocado/clikit/Output";
+import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
 import * as Questions from "./questions.ts";
 import * as PlanOutput from "../plan-output.ts";
-import * as Apply from "../apply.ts";
+import { draftFailed } from "../../file-system.ts";
 import * as Choices from "../choices.ts";
 import * as Options from "../options.ts";
 
 /** @internal */
 export const MakePublicResult = Schema.Union([
   Schema.TaggedStruct("MadePublic", {
-    ...PlanOutput.PlanOutcome.fields,
+    ...Draft.Committed.fields,
     from: Schema.String,
     to: Schema.String,
   }),
@@ -51,6 +52,7 @@ export const makePublic = Command.make(
   (options) =>
     Effect.gen(function* () {
       const repo = yield* Repo.Repo;
+      const draft = yield* Draft.Draft;
       const name = yield* Choices.choosePackage({
         provided: options.name,
         param: Options.nameArgument,
@@ -63,27 +65,23 @@ export const makePublic = Command.make(
       const given = Option.isSome(options.publicScope)
         ? yield* Model.decodeScope(options.publicScope.value)
         : undefined;
-      return yield* repo.planMakePublic({ name, scope: given }).pipe(
+      const { install } = options;
+      const planned = yield* repo.planMakePublic({ name, scope: given, install }).pipe(
         Effect.catchTag("ScopeUnset", () =>
           Questions.resolvePublicScope({ provided: options.publicScope }).pipe(
-            Effect.flatMap((scope) => repo.planMakePublic({ name, scope })),
+            Effect.flatMap((scope) => repo.planMakePublic({ name, scope, install })),
           ),
         ),
         Choices.listingAvailable(repo.privatePackages),
-        Effect.flatMap((plan) =>
-          Apply.applyPlan({ plan, install: options.install }).pipe(
-            Effect.map((outcome): MakePublicResult =>
-              MakePublicResult.cases.MadePublic.make({ ...outcome, from: plan.from, to: plan.to }),
-            ),
-          ),
-        ),
         Effect.catchTag("RefusedAlreadyPublic", ({ dir }) =>
-          Effect.succeed<MakePublicResult>(
-            MakePublicResult.cases.AlreadyPublic.make({ path: dir }),
-          ),
+          Effect.succeed(MakePublicResult.cases.AlreadyPublic.make({ path: dir })),
         ),
       );
-    }).pipe(Output.command({ result: MakePublicResult, text, advice })),
+      if ("_tag" in planned) {
+        return planned;
+      }
+      return MakePublicResult.cases.MadePublic.make({ ...(yield* draft.commit), ...planned });
+    }).pipe(draftFailed, Output.command({ result: MakePublicResult, text, advice })),
 ).pipe(
   DryRun.provide,
   Command.withDescription("Make a private package in packages/ publishable to npm"),

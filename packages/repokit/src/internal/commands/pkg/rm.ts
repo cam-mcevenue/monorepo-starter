@@ -2,19 +2,20 @@ import { Effect, Path, Schema } from "effect";
 import { Command } from "effect/cli";
 import * as Ask from "@camocado/clikit/Ask";
 import * as Confirmation from "@camocado/clikit/Confirmation";
+import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
 import * as Plan from "../../../Plan.ts";
 import * as Repo from "../../../Repo.ts";
 import * as Output from "@camocado/clikit/Output";
 import * as PlanOutput from "../plan-output.ts";
-import * as Apply from "../apply.ts";
 import * as Choices from "../choices.ts";
+import { draftFailed } from "../../file-system.ts";
 import * as Options from "../options.ts";
 
 /** @internal */
 export const RmResult = Schema.Union([
   Schema.TaggedStruct("Removed", {
-    ...PlanOutput.PlanOutcome.fields,
+    ...Draft.Committed.fields,
     ...Plan.PackageTarget.fields,
     /** A public package may also be on npm, which removing it here leaves untouched. */
     wasPublic: Schema.Boolean,
@@ -61,6 +62,7 @@ export const rm = Command.make(
   (options) =>
     Effect.gen(function* () {
       const repo = yield* Repo.Repo;
+      const draft = yield* Draft.Draft;
       const path = yield* Path.Path;
       const name = yield* Choices.choosePackage({
         provided: options.name,
@@ -72,7 +74,7 @@ export const rm = Command.make(
 
       // Planned before asking, so a "yes" is never followed by a refusal.
       const plan = yield* repo
-        .planRemove(name)
+        .planRemove({ name, install: options.install })
         .pipe(Choices.listingAvailable(repo.removablePackages));
       const target = { packageName: plan.packageName, packagePath: plan.packagePath };
       const message = `Delete ${plan.packageName} (${path.relative(repo.root, plan.packagePath)})?`;
@@ -84,9 +86,9 @@ export const rm = Command.make(
       if (!confirmed) {
         return RmResult.cases.Aborted.make(target);
       }
-      const outcome = yield* Apply.applyPlan({ plan, install: options.install });
+      const outcome = yield* draft.commit;
       return RmResult.cases.Removed.make({ ...outcome, ...target, wasPublic: plan.wasPublic });
-    }).pipe(Output.command({ result: RmResult, text, advice })),
+    }).pipe(draftFailed, Output.command({ result: RmResult, text, advice })),
 ).pipe(
   DryRun.provide,
   Command.withDescription("Delete a package in packages/ that nothing depends on"),

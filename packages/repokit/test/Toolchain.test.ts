@@ -146,7 +146,11 @@ layer(NodeServices.layer)("Toolchain", (it) => {
 
       const checked = yield* Effect.flatMap(Repo.Repo, (repo) =>
         repo.checkExamples({ compiler: ["effect-tsgo", "tsrs"] }),
-      ).pipe(Effect.provide(Repo.layerAt(root).pipe(Layer.provide(Toolchain.layer))));
+      ).pipe(
+        Effect.provide(
+          Layer.merge(Repo.layerAt(root).pipe(Layer.provide(Toolchain.layer)), DraftDisk.layer),
+        ),
+      );
       expect(checked.packages).toEqual([
         { packageName: "@acme/a", packagePath: path.join(root, "packages/a"), examples: 3 },
       ]);
@@ -186,7 +190,12 @@ layer(NodeServices.layer)("Toolchain", (it) => {
       // A compiler no Repo has, wherever the tests run: pnpm exec fails before any check.
       const error = yield* Effect.flatMap(Repo.Repo, (repo) =>
         repo.checkExamples({ compiler: ["no-such-compiler"] }),
-      ).pipe(Effect.provide(Repo.layerAt(root).pipe(Layer.provide(Toolchain.layer))), Effect.flip);
+      ).pipe(
+        Effect.provide(
+          Layer.merge(Repo.layerAt(root).pipe(Layer.provide(Toolchain.layer)), DraftDisk.layer),
+        ),
+        Effect.flip,
+      );
       expect(error).toMatchObject({ _tag: "CompilerFailed", compiler: "no-such-compiler" });
       expect(error.message).toMatch(/^no-such-compiler exited [1-9]\d* .*is it installed\?/);
       const left = yield* fs.readDirectory(path.join(root, "packages/a"));
