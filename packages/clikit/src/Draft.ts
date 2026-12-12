@@ -46,7 +46,7 @@ export const Committed = Schema.Struct({
   changes: Schema.Array(Change.Change),
   /** The after-commit actions that ran, or under a dry run would run, in order. */
   runs: Schema.Array(Schema.String),
-  /** The after-commit actions left for the person to run, in order. */
+  /** The after-commit actions left for the user to run, in order. */
   userRuns: Schema.Array(Schema.String),
 });
 /**
@@ -84,16 +84,16 @@ export interface Service {
   /**
    * Queues an after-commit action: `commit` runs it once the changes are
    * applied, after those queued before it, and a dry run lists it by `label`.
-   * Its requirements are taken from where it is queued. With `leaveToPerson`,
+   * Its requirements are taken from where it is queued. With `leaveToUser`,
    * such as for an install `--no-install` turned off, it doesn't run: the
-   * Result names it, and `advice` tells the person to run it.
+   * Result names it, and `advice` tells the user to run it.
    */
   readonly afterCommitAction: <E extends Cause.YieldableError, R>(
     label: string,
     action: Effect.Effect<void, E, R>,
     options?: {
-      /** Leave the action for the person to run, and don't run it. */
-      readonly leaveToPerson?: boolean;
+      /** Leave the action for the user to run, and don't run it. */
+      readonly leaveToUser?: boolean;
     },
   ) => Effect.Effect<void, never, R>;
   /**
@@ -141,8 +141,8 @@ const Held = Data.taggedEnum<Held>();
 type Action = Data.TaggedEnum<{
   /** One `commit` runs. */
   Run: { readonly label: string; readonly run: Effect.Effect<void, Cause.YieldableError> };
-  /** One left for the person to run. */
-  LeftToPerson: { readonly label: string };
+  /** One left for the user to run. */
+  LeftToUser: { readonly label: string };
 }>;
 const Action = Data.taggedEnum<Action>();
 
@@ -281,12 +281,12 @@ const makeMemory = Effect.fnUntraced(function* (files: Readonly<Record<string, s
     >(
       label: string,
       action: Effect.Effect<void, E, R>,
-      options: { readonly leaveToPerson?: boolean } = {},
+      options: { readonly leaveToUser?: boolean } = {},
     ) {
       const context = yield* Effect.context<R>();
       yield* queue(
-        options.leaveToPerson === true
-          ? Action.LeftToPerson({ label })
+        options.leaveToUser === true
+          ? Action.LeftToUser({ label })
           : Action.Run({ label, run: Effect.provideContext(action, context) }),
       );
     }),
@@ -303,7 +303,7 @@ const makeMemory = Effect.fnUntraced(function* (files: Readonly<Record<string, s
         dryRun,
         changes: held.map(changeOf),
         runs: runs.map((action) => action.label),
-        userRuns: actions.filter(Action.$is("LeftToPerson")).map((action) => action.label),
+        userRuns: actions.filter(Action.$is("LeftToUser")).map((action) => action.label),
       } satisfies Committed;
     }).pipe(Effect.withSpan("Draft.commit")),
   });
@@ -398,7 +398,7 @@ export const text = (result: Committed) =>
 
 /**
  * The advice after a Draft's Result: the after-commit actions left for the
- * person, in order, as one instruction, the same under a dry run.
+ * user, in order, as one instruction, the same under a dry run.
  *
  * @category formatting
  * @since 1.0.0

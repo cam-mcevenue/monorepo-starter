@@ -53,7 +53,7 @@ const scaffold = (ran: Ref.Ref<ReadonlyArray<string>>) =>
         yield* draft.remove(at("old.txt"));
         const record = (label: string) => Ref.update(ran, (labels) => [...labels, label]);
         yield* draft.afterCommitAction("vp install", record("vp install"), {
-          leaveToPerson: !install,
+          leaveToUser: !install,
         });
         yield* draft.afterCommitAction("vp fmt", record("vp fmt"));
         return yield* draft.commit;
@@ -176,7 +176,7 @@ describe("committing", () => {
         "vp install",
         Ref.update(ran, (n) => n + 1),
       );
-      yield* draft.afterCommitAction("vp fmt", Effect.void, { leaveToPerson: true });
+      yield* draft.afterCommitAction("vp fmt", Effect.void, { leaveToUser: true });
       const committed = yield* draft.commit.pipe(Effect.provideService(DryRun.DryRun, false));
       expect(committed).toEqual({
         dryRun: false,
