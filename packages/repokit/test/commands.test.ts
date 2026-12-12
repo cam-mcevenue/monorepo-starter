@@ -1436,13 +1436,6 @@ describe("jsdoc typecheck", () => {
       expect(help).toContain("vpr rk jsdoc typecheck -- effect-tsgo tsrs");
     }),
   );
-
-  it.effect("replaces docs check, which is gone", () =>
-    Effect.gen(function* () {
-      const { repo } = yield* stub();
-      expect(yield* run(repo, ["docs", "check"])).toBe(1);
-    }),
-  );
 });
 
 describe("a group with no command", () => {

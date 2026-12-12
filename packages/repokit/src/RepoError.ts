@@ -401,28 +401,21 @@ export class UnexpectedOutput extends Schema.TaggedError<
  * An error the compiler found in an example in a doc comment, at the line and
  * column of the source it came from.
  *
- * @category schemas
- * @since 1.0.0
- */
-export const ExampleFailure = Schema.Struct({
-  /** Absolute path of the source file. */
-  path: Schema.String,
-  /** From 1. */
-  line: Schema.Int,
-  /** From 1. */
-  column: Schema.Int,
-  /** The compiler's code, such as `TS2322`. */
-  code: Schema.String,
-  /** The compiler's message, continuation lines included. */
-  message: Schema.String,
-});
-/**
- * An error the compiler found in an example in a doc comment.
- *
  * @category models
  * @since 1.0.0
  */
-export interface ExampleFailure extends Schema.Schema.Type<typeof ExampleFailure> {}
+export interface ExampleFailure {
+  /** Absolute path of the source file. */
+  readonly path: string;
+  /** From 1. */
+  readonly line: number;
+  /** From 1. */
+  readonly column: number;
+  /** The compiler's code, such as `TS2322`. */
+  readonly code: string;
+  /** The compiler's message, continuation lines included. */
+  readonly message: string;
+}
 
 /**
  * The compiler `jsdoc typecheck` ran failed without reporting an error it found,
