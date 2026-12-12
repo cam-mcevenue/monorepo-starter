@@ -84,18 +84,18 @@ export interface Service {
   /**
    * Queues an after-commit action: `commit` runs it once the changes are
    * applied, after those queued before it, and a dry run lists it by `label`.
-   * Its requirements are taken from where it is queued.
+   * Its requirements are taken from where it is queued. With `leaveToPerson`,
+   * such as for an install `--no-install` turned off, it doesn't run: the
+   * Result names it, and `advice` tells the person to run it.
    */
   readonly afterCommitAction: <E extends Cause.YieldableError, R>(
     label: string,
     action: Effect.Effect<void, E, R>,
+    options?: {
+      /** Leave the action for the person to run, and don't run it. */
+      readonly leaveToPerson?: boolean;
+    },
   ) => Effect.Effect<void, never, R>;
-  /**
-   * Queues an after-commit action left for the person to run, such as an
-   * install a flag turned off: the Result names it, and `advice` tells the
-   * person to run it.
-   */
-  readonly adviseAfterCommit: (label: string) => Effect.Effect<void>;
   /**
    * Applies the held changes in order, then runs the after-commit actions in
    * order. Under a dry run, applies and runs nothing. Either way it reports
@@ -142,7 +142,7 @@ type Action = Data.TaggedEnum<{
   /** One `commit` runs. */
   Run: { readonly label: string; readonly run: Effect.Effect<void, Cause.YieldableError> };
   /** One left for the person to run. */
-  Advise: { readonly label: string };
+  LeftToPerson: { readonly label: string };
 }>;
 const Action = Data.taggedEnum<Action>();
 
@@ -278,12 +278,17 @@ const makeMemory = Effect.fnUntraced(function* (files: Readonly<Record<string, s
     afterCommitAction: Effect.fn("Draft.afterCommitAction")(function* <
       E extends Cause.YieldableError,
       R,
-    >(label: string, action: Effect.Effect<void, E, R>) {
+    >(
+      label: string,
+      action: Effect.Effect<void, E, R>,
+      options: { readonly leaveToPerson?: boolean } = {},
+    ) {
       const context = yield* Effect.context<R>();
-      yield* queue(Action.Run({ label, run: Effect.provideContext(action, context) }));
-    }),
-    adviseAfterCommit: Effect.fn("Draft.adviseAfterCommit")(function* (label: string) {
-      yield* queue(Action.Advise({ label }));
+      yield* queue(
+        options.leaveToPerson === true
+          ? Action.LeftToPerson({ label })
+          : Action.Run({ label, run: Effect.provideContext(action, context) }),
+      );
     }),
     commit: Effect.gen(function* () {
       const dryRun = yield* DryRun;
@@ -298,7 +303,7 @@ const makeMemory = Effect.fnUntraced(function* (files: Readonly<Record<string, s
         dryRun,
         changes: held.map(changeOf),
         runs: runs.map((action) => action.label),
-        userRuns: actions.filter(Action.$is("Advise")).map((action) => action.label),
+        userRuns: actions.filter(Action.$is("LeftToPerson")).map((action) => action.label),
       } satisfies Committed;
     }).pipe(Effect.withSpan("Draft.commit")),
   });
@@ -393,30 +398,18 @@ export const text = (result: Committed) =>
 
 /**
  * The advice after a Draft's Result: the after-commit actions left for the
- * person, in order, as one instruction, the same under a dry run. `purpose`
- * says why to run one, such as `to relink the repo's packages`.
+ * person, in order, as one instruction, the same under a dry run.
  *
  * @category formatting
  * @since 1.0.0
  */
-export const advice = (
-  result: Pick<Committed, "userRuns">,
-  options: {
-    /** Why to run an action, such as `to format what it wrote`; nothing when `undefined`. */
-    readonly purpose?: (label: string) => string | undefined;
-  } = {},
-) =>
+export const advice = (result: Pick<Committed, "userRuns">) =>
   Effect.map(show, (s): ReadonlyArray<string> =>
     result.userRuns.length === 0
       ? []
       : [
           `${s.tag("Next", s.style.info)} run ${result.userRuns
-            .map((label) => {
-              const purpose = options.purpose?.(label);
-              return purpose === undefined
-                ? s.style.code(label)
-                : `${s.style.code(label)} ${purpose}`;
-            })
+            .map((label) => s.style.code(label))
             .join(", then ")}`,
         ],
   );

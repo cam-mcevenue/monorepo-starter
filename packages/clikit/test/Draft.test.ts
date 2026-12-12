@@ -9,7 +9,6 @@ import * as CliKit from "@camocado/clikit/CliKit";
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
 import * as Output from "@camocado/clikit/Output";
-import * as Style from "@camocado/clikit/Style";
 
 /**
  * The Draft through its public API: a small command run in-process, as a CLI
@@ -53,9 +52,9 @@ const scaffold = (ran: Ref.Ref<ReadonlyArray<string>>) =>
         yield* draft.writeFileString(at("widget/package.json"), `${manifest}\n`);
         yield* draft.remove(at("old.txt"));
         const record = (label: string) => Ref.update(ran, (labels) => [...labels, label]);
-        yield* install
-          ? draft.afterCommitAction("vp install", record("vp install"))
-          : draft.adviseAfterCommit("vp install");
+        yield* draft.afterCommitAction("vp install", record("vp install"), {
+          leaveToPerson: !install,
+        });
         yield* draft.afterCommitAction("vp fmt", record("vp fmt"));
         return yield* draft.commit;
       }).pipe(Output.command({ result: Draft.Committed, text: Draft.text, advice: Draft.advice })),
@@ -177,7 +176,7 @@ describe("committing", () => {
         "vp install",
         Ref.update(ran, (n) => n + 1),
       );
-      yield* draft.adviseAfterCommit("vp fmt");
+      yield* draft.afterCommitAction("vp fmt", Effect.void, { leaveToPerson: true });
       const committed = yield* draft.commit.pipe(Effect.provideService(DryRun.DryRun, false));
       expect(committed).toEqual({
         dryRun: false,
@@ -276,24 +275,6 @@ describe("an after-commit action left for the person", () => {
       expect(yield* stdoutLines).not.toContain("  run    vp install");
       expect(yield* stderrLines).toEqual(["[Next] run vp install"]);
     }).pipe(Effect.provide(inMemory)),
-  );
-
-  it.effect("is advised with why to run it, when the command says", () =>
-    Effect.gen(function* () {
-      const lines = yield* Draft.advice(
-        { userRuns: ["vp install", "vp fmt"] },
-        { purpose: (label) => (label === "vp fmt" ? "to format what it wrote" : undefined) },
-      );
-      expect(lines).toEqual(["[Next] run vp install, then vp fmt to format what it wrote"]);
-    }).pipe(
-      Effect.provide(
-        Layer.mergeAll(
-          Style.layer.pipe(Layer.provide(noColor)),
-          Layer.succeed(CliKit.Root, root),
-          NodeServices.layer,
-        ),
-      ),
-    ),
   );
 });
 
