@@ -78,9 +78,10 @@ export class Invocation extends Context.Service<Invocation, string>()(
  *
  * **Details**
  *
- * Provided only when `layer` is given a `rootMarker`: the nearest directory at
- * or above the current one holding the marker, or the current directory when
- * none does. CliKit strips it from the error messages Effect prints.
+ * With a `rootMarker` given to `layer`, the nearest directory at or above the
+ * current one holding the marker; without one, or when none holds it, the
+ * directory the CLI was run in. CliKit strips it from the error messages
+ * Effect prints.
  *
  * **Example** (Showing a path relative to the root)
  *
@@ -181,39 +182,36 @@ const base = (options: { readonly invocation: string }) =>
     }),
   );
 
-const rooted = (options: { readonly invocation: string; readonly rootMarker: RootMarker }) =>
+const rooted = (options: { readonly invocation: string; readonly rootMarker?: RootMarker }) =>
   Layer.unwrap(
-    Effect.map(RootSearch.find(options.rootMarker), (root) =>
-      Layer.merge(
-        Layer.succeed(Root, root),
-        Formatter.layer({ invocation: options.invocation, root }),
-      ),
+    Effect.map(
+      options.rootMarker === undefined ? RootSearch.here : RootSearch.find(options.rootMarker),
+      (root) =>
+        Layer.merge(
+          Layer.succeed(Root, root),
+          Formatter.layer({ invocation: options.invocation, root }),
+        ),
     ),
   );
 
-const withoutRoot = (options: { readonly invocation: string }) =>
-  Layer.merge(base(options), Formatter.layer(options));
-
-const withRoot = (options: { readonly invocation: string; readonly rootMarker: RootMarker }) =>
-  Layer.merge(base(options), rooted(options));
-
 /**
  * CliKit's services, for a root command with `withRunMode`.
  *
  * **When to use**
  *
  * Provide it to the program `Command.run` returns. Pass a `rootMarker` when the
- * CLI works on files, and leave it out when it doesn't.
+ * CLI works on a project from anywhere inside it, such as a monorepo.
  *
  * **Details**
  *
- * Provides `Ask`, `Style` and `Invocation`. Effect's formatter starts
+ * Provides `Ask`, `Style`, `Invocation` and `Root`. Effect's formatter starts
  * help examples with the invocation, and Effect's built-in flags are limited
  * to `--help`, `--version` and `--completions`. It reads the arguments from
  * `Stdio`, as `Command.run` does, to see `--no-input`.
  *
- * With a `rootMarker`, it also provides `Root`, and Effect's formatter shows
- * error paths relative to it. Without one, CliKit leaves paths alone.
+ * `Root` is the nearest directory holding the `rootMarker`, or without one
+ * the directory the CLI was run in, and Effect's formatter shows error paths
+ * relative to it.
  *
  * **Example** (A CLI that works on files)
  *
@@ -226,42 +224,8 @@ const withRoot = (options: { readonly invocation: string; readonly rootMarker: R
  * @category layers
  * @since 1.0.0
  */
-export function layer(options: { readonly invocation: string }): ReturnType<typeof withoutRoot>;
-/**
- * CliKit's services, for a root command with `withRunMode`.
- *
- * **When to use**
- *
- * Provide it to the program `Command.run` returns. Pass a `rootMarker` when the
- * CLI works on files, and leave it out when it doesn't.
- *
- * **Details**
- *
- * Provides `Ask`, `Style` and `Invocation`. Effect's formatter starts
- * help examples with the invocation, and Effect's built-in flags are limited
- * to `--help`, `--version` and `--completions`. It reads the arguments from
- * `Stdio`, as `Command.run` does, to see `--no-input`.
- *
- * With a `rootMarker`, it also provides `Root`, and Effect's formatter shows
- * error paths relative to it. Without one, CliKit leaves paths alone.
- *
- * **Example** (A CLI that works on files)
- *
- * ```ts
- * import * as CliKit from "@camocado/clikit/CliKit"
- *
- * const layer = CliKit.layer({ invocation: "vpr rk", rootMarker: "pnpm-workspace.yaml" })
- * ```
- *
- * @category layers
- * @since 1.0.0
- */
-export function layer(options: {
+export const layer = (options: {
   readonly invocation: string;
-  readonly rootMarker: RootMarker;
-}): ReturnType<typeof withRoot>;
-export function layer(options: { readonly invocation: string; readonly rootMarker?: RootMarker }) {
-  return options.rootMarker === undefined
-    ? withoutRoot(options)
-    : withRoot({ ...options, rootMarker: options.rootMarker });
-}
+  /** The file that marks the root; without one, the root is where the CLI ran. */
+  readonly rootMarker?: RootMarker;
+}) => Layer.merge(base(options), rooted(options));

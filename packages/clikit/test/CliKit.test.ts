@@ -506,8 +506,7 @@ const toy = Command.make("toy").pipe(
     ),
     Command.make("root", {}, () =>
       Effect.gen(function* () {
-        const root = yield* Effect.serviceOption(CliKit.Root);
-        return { root: Option.getOrElse(root, () => "none") };
+        return { root: yield* CliKit.Root };
       }).pipe(
         Output.command({
           result: Schema.Struct({ root: Schema.String }),
@@ -1573,12 +1572,17 @@ describe("the root", () => {
     }),
   );
 
-  it.effect("without a root marker, is not provided, and every path prints as given", () =>
+  it.effect("without a root marker, is where the CLI ran, and shortens the paths under it", () =>
     Effect.gen(function* () {
-      expect(yield* run(["lose", "/toy/src/a.ts"])).toBe(1);
-      expect(yield* run(["root"])).toBe(0);
-      expect(yield* stderr).toContain("ERROR\n  lost: /toy/src/a.ts");
-      expect(yield* stdoutLines).toEqual(["none"]);
+      const dir = makeTree();
+      const here = NodePath.join(dir, "a");
+      const runHere = (args: ReadonlyArray<string>) =>
+        runCli({ command: toy, args, machine: { cwd: here } });
+      expect(yield* runHere(["lose", `${here}/src/a.ts`, "/elsewhere/b.ts"])).toBe(1);
+      expect(yield* runHere(["root"])).toBe(0);
+      expect(yield* stderr).toContain("ERROR\n  lost: src/a.ts, /elsewhere/b.ts");
+      expect(yield* stdoutLines).toEqual([here]);
+      NodeFs.rmSync(dir, { recursive: true });
     }),
   );
 

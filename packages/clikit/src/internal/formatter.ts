@@ -2,8 +2,8 @@
  * Effect's own formatter, with two changes for a CliKit CLI. Help examples a
  * CLI writes from the command path start with the invocation in place of the
  * root command's name, so each runs as printed; an example that starts with
- * anything else prints as written. With a root, error messages show paths
- * relative to it: Effect prints an error's `userMessage` through
+ * anything else prints as written. Error messages show paths relative to
+ * the root: Effect prints an error's `userMessage` through
  * `formatError`, as the cause of a `UserError`, and the root's prefix is
  * stripped from that message, so a path outside the root stays absolute.
  * `MissingInput` prints the suggested command with the arguments as given.
@@ -30,19 +30,18 @@ const withInvocation = (doc: HelpDoc.HelpDoc, invocation: string): HelpDoc.HelpD
 };
 
 /** @internal */
-export const layer = (options: { readonly invocation: string; readonly root?: string }) =>
+export const layer = (options: { readonly invocation: string; readonly root: string }) =>
   Layer.effect(
     CliOutput.Formatter,
     Effect.gen(function* () {
       const { canColor } = yield* TerminalCapabilities.TerminalCapabilities;
       const base = CliOutput.defaultFormatter({ colors: canColor });
-      const prefix =
-        options.root === undefined ? undefined : `${options.root}${(yield* Path.Path).sep}`;
+      const prefix = `${options.root}${(yield* Path.Path).sep}`;
       return {
         ...base,
         formatHelpDoc: (doc) => base.formatHelpDoc(withInvocation(doc, options.invocation)),
         formatError: (error) =>
-          prefix !== undefined && error._tag === "UserError" && !isMissingInput(error.cause)
+          error._tag === "UserError" && !isMissingInput(error.cause)
             ? base.formatError(
                 new CliError.UserError({
                   cause: error.cause,
