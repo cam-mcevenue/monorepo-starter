@@ -62,8 +62,8 @@ const scaffold = (ran: Ref.Ref<ReadonlyArray<string>>) =>
       }).pipe(
         Output.command({
           result: Draft.Committed,
-          text: Draft.text,
-          advice: Draft.advice,
+          text: Draft.outputText,
+          advice: Draft.outputAdvice,
         }),
       ),
   ).pipe(DryRun.provide);

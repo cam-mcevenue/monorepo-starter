@@ -88,7 +88,7 @@ A command changes files through the `Draft` service (ADR-0006), never by writing
 
 Three modules, split along what the layers share (#90):
 
-- **`Draft`**, the contract: the `Draft` service, its `Service` shape and its Result, `Committed`, with `text` and `advice` to print it.
+- **`Draft`**, the contract: the `Draft` service, its `Service` shape and its Result, `Committed`, with `outputText` and `outputAdvice` to print it.
 - **`HeldChanges`**, what every layer shares. A layer supplies only its `Files`: how it reads the files as they are (`readFileString`, `exists`, `readDirectory`, failing as `FileSystem` does) and how it `apply`s one `HeldChange` (`Write`, `Copy` or `Remove`). `HeldChanges.make(files)` builds the rest, the same for every layer: the ordered list of held changes, reads that see them, merged rewrites, the after-commit actions and `commit`.
 - **`TestDraft`**, test support: `TestDraft.layer({ files })`, the in-memory layer.
 
@@ -98,7 +98,7 @@ What every layer does, because `HeldChanges` does it:
 - **Changes** (`writeFileString`, `copy`, `remove`) are held, in order. Each reads the files to decide what to hold, so each fails as a read does. A write is reported as `Update` when the file was there before the command and `Create` otherwise, inside a copy too. A second write to a file nothing has touched since takes the first's place, so it is one change. A copy onto a directory merges into it, its files replacing those of the same name.
 - **After-commit actions**: `afterCommitAction(label, effect)` queues one, taking its requirements from where it is queued. With `{ leaveToUser: true }`, such as for an install `--no-install` turned off, it doesn't run, and the Result names it for the user to run.
 - **`commit`** applies the changes in order through the layer's `apply`, then runs the actions in order, and empties the Draft. When a change fails, it removes the directories its copies made, the highest missing one above each copy target included, and runs no action. It requires `DryRun`: under a dry run it applies and runs nothing, and reports the same. A command that needs no action when nothing changed queues none. A removal of what isn't there, and a write that leaves a file as it is, hold nothing.
-- **Its Result** is `Draft.Committed`, `{ dryRun, changes, runs, userRuns }`, each change a `Change.Change` (its own module, since other Results report changes too), the shape repokit's commands report. Pass `Draft.text` and `Draft.advice` to `Output.command`: a dry run lists what it would `copy`, `create`, `update` and `remove` and each action it would `run`; a real run prints `[Created]`, `[Updated]` and `[Removed]` lines, paths relative to `CliKit.Root`; and the actions left for the user are one `[Next] run …` line on stderr, under a dry run too.
+- **Its Result** is `Draft.Committed`, `{ dryRun, changes, runs, userRuns }`, each change a `Change.Change` (its own module, since other Results report changes too), the shape repokit's commands report. Pass `Draft.outputText` and `Draft.outputAdvice` to `Output.command`: a dry run lists what it would `copy`, `create`, `update` and `remove` and each action it would `run`; a real run prints `[Created]`, `[Updated]` and `[Removed]` lines, paths relative to `CliKit.Root`; and the actions left for the user are one `[Next] run …` line on stderr, under a dry run too.
 
 ## clikit-fs
 

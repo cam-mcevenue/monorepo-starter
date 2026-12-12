@@ -6,7 +6,7 @@
  * changes themselves are held until `commit`, which applies them in order and
  * then runs the after-commit actions, or under a dry run applies nothing and
  * reports what it would have done. Either way it returns the same Result,
- * `Committed`, which `text` and `advice` print.
+ * `Committed`, which `outputText` and `outputAdvice` print.
  *
  * This module is the contract and its printing. `HeldChanges` builds a Draft from how a layer
  * reads and changes its files, and `TestDraft`, in `@camocado/clikit/testing`, is the in-memory layer for
@@ -84,7 +84,7 @@ export interface Service {
    * applied, after those queued before it, and a dry run lists it by `label`.
    * Its requirements are taken from where it is queued. With `leaveToUser`,
    * such as for an install `--no-install` turned off, it doesn't run: the
-   * Result names it, and `advice` tells the user to run it.
+   * Result names it, and `outputAdvice` tells the user to run it.
    */
   readonly afterCommitAction: <E extends Cause.YieldableError, R>(
     label: string,
@@ -159,8 +159,8 @@ const show = Effect.gen(function* () {
  * const handler = Effect.flatMap(Draft.Draft, (draft) => draft.commit).pipe(
  *   Output.command({
  *     result: Draft.Committed,
- *     text: Draft.text,
- *     advice: Draft.advice
+ *     text: Draft.outputText,
+ *     advice: Draft.outputAdvice
  *   })
  * )
  * ```
@@ -168,7 +168,7 @@ const show = Effect.gen(function* () {
  * @category formatting
  * @since 1.0.0
  */
-export const text = (result: Committed) =>
+export const outputText = (result: Committed) =>
   Effect.map(show, (s): ReadonlyArray<string> =>
     result.dryRun
       ? [
@@ -203,7 +203,7 @@ export const text = (result: Committed) =>
  * @category formatting
  * @since 1.0.0
  */
-export const advice = (result: Pick<Committed, "userRuns">) =>
+export const outputAdvice = (result: Pick<Committed, "userRuns">) =>
   Effect.map(show, (s): ReadonlyArray<string> =>
     result.userRuns.length === 0
       ? []
