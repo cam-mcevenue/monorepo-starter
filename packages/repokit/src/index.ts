@@ -8,12 +8,12 @@
 import { Command } from "effect/cli";
 import * as Options from "./internal/commands/options.ts";
 import { dep } from "./internal/commands/dep.ts";
-import { docs } from "./internal/commands/docs.ts";
+import { jsdoc } from "./internal/commands/jsdoc.ts";
 import { pkg } from "./internal/commands/pkg.ts";
 
 /**
  * repokit's root command, `rk`, with its commands noun before verb (`rk pkg add`,
- * `rk dep add`, `rk docs check` and their siblings).
+ * `rk dep add`, `rk jsdoc typecheck` and their siblings).
  *
  * **When to use**
  *
@@ -29,7 +29,10 @@ export const rk = Command.make("rk").pipe(
   Options.examples([
     { args: "pkg --help", description: "The commands for packages in packages/" },
     { args: "dep --help", description: "The commands for packages that depend on each other" },
-    { args: "docs --help", description: "The commands for the API docs in doc comments" },
+    {
+      args: "jsdoc --help",
+      description: "The commands for the JSDoc comments in each package's src/",
+    },
   ]),
-  Command.withSubcommands([pkg, dep, docs]),
+  Command.withSubcommands([pkg, dep, jsdoc]),
 );

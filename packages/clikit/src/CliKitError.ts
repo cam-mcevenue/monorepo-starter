@@ -214,8 +214,9 @@ const changed = Change.Change.match({
  * **Details**
  *
  * `Check.failOnFindings` fails with it. Its message is enough to act on: what
- * `--fix` changed before failing, every Finding left as `[location]: problem`,
- * then how many there are and the command that fixes those it can.
+ * `--fix` changed before failing, every Finding left as `[location]: problem`
+ * with a problem's later lines indented under it, then how many there are and
+ * the command that fixes those it can.
  *
  * **Example** (The printed message)
  *
@@ -256,7 +257,11 @@ export class CheckFailed extends Schema.TaggedError<
     const fix = this.fixCommand === undefined ? "" : `, ${fixable} fixable with ${this.fixCommand}`;
     return [
       ...this.changes.map((change) => changed(change)),
-      ...this.findings.map(({ location, problem }) => `[${location}]: ${problem}`),
+      ...this.findings.map(
+        ({ location, problem }) =>
+          // Continuation lines sit deeper than the next Finding, so each reads as one.
+          `[${location}]: ${problem.replaceAll("\n", "\n    ")}`,
+      ),
       `${this.command}: ${count} problem${count === 1 ? "" : "s"} found${fix}`,
     ].join("\n  ");
   }

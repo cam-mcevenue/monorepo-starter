@@ -401,64 +401,24 @@ export class UnexpectedOutput extends Schema.TaggedError<
  * An error the compiler found in an example in a doc comment, at the line and
  * column of the source it came from.
  *
- * @category schemas
- * @since 1.0.0
- */
-export const ExampleFailure = Schema.Struct({
-  /** Absolute path of the source file. */
-  path: Schema.String,
-  /** From 1. */
-  line: Schema.Int,
-  /** From 1. */
-  column: Schema.Int,
-  /** The compiler's code, such as `TS2322`. */
-  code: Schema.String,
-  /** The compiler's message, continuation lines included. */
-  message: Schema.String,
-});
-/**
- * An error the compiler found in an example in a doc comment.
- *
  * @category models
  * @since 1.0.0
  */
-export interface ExampleFailure extends Schema.Schema.Type<typeof ExampleFailure> {}
-
-/**
- * `docs check` found examples in doc comments that don't typecheck. Its
- * message lists each as `[<file>:<line>:<column>]: <code> <message>`.
- *
- * @category errors
- * @since 1.0.0
- */
-export class ExamplesDontTypecheck extends Schema.TaggedError<
-  ExamplesDontTypecheck,
-  { readonly brand: unique symbol }
->()("ExamplesDontTypecheck", {
-  /** Each error, in file and line order. */
-  failures: Schema.Array(ExampleFailure),
-  /** How many examples were checked. */
-  checked: Schema.Int,
-}) {
-  override get message() {
-    const count = this.failures.length;
-    return [
-      ...this.failures.map(
-        (failure) =>
-          // Continuation lines sit deeper than the next error's, so each reads as one.
-          `[${failure.path}:${failure.line}:${failure.column}]: ${failure.code} ${failure.message.replaceAll("\n", "\n    ")}`,
-      ),
-      `docs check: ${count} error${count === 1 ? "" : "s"} in ${this.checked} example${this.checked === 1 ? "" : "s"}`,
-    ].join("\n  ");
-  }
-
-  override get [CliError.userMessage]() {
-    return this.message;
-  }
+export interface ExampleFailure {
+  /** Absolute path of the source file. */
+  readonly path: string;
+  /** From 1. */
+  readonly line: number;
+  /** From 1. */
+  readonly column: number;
+  /** The compiler's code, such as `TS2322`. */
+  readonly code: string;
+  /** The compiler's message, continuation lines included. */
+  readonly message: string;
 }
 
 /**
- * The compiler `docs check` ran failed without reporting an error it found,
+ * The compiler `jsdoc typecheck` ran failed without reporting an error it found,
  * such as one the Repo doesn't have installed.
  *
  * @category errors
