@@ -21,6 +21,7 @@ import { CliError, Command, TerminalCapabilities } from "effect/cli";
 import { TestConsole } from "effect/testing";
 import { rk } from "@camocado/repokit";
 import * as CliKit from "@camocado/clikit/CliKit";
+import type * as Change from "@camocado/clikit/Change";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Findings from "@camocado/clikit/Findings";
 import { TestDraft } from "@camocado/clikit/testing";
@@ -29,7 +30,7 @@ import type * as Model from "@camocado/repokit/Model";
 import * as Plan from "@camocado/repokit/Plan";
 import * as RepoError from "@camocado/repokit/RepoError";
 import * as Settings from "@camocado/repokit/Settings";
-import * as Snapshot from "@camocado/repokit/Snapshot";
+import type * as Snapshot from "@camocado/repokit/Snapshot";
 import * as Repo from "@camocado/repokit/Repo";
 import * as Toolchain from "@camocado/repokit/Toolchain";
 
@@ -51,16 +52,51 @@ export type BoundaryGuard = typeof import("@camocado/repokit/internal/commands/p
 
 const root = "/repo";
 
+/** The files the stub Repo's Draft starts with. */
+const FILES = {
+  "/repo/package.json": "old",
+  "/repo/tsconfig.json": "old",
+  "/repo/packages/foo/package.json": "old",
+  "/repo/packages/a/package.json": "old",
+  "/repo/templates/t/README.md": "old",
+};
+
+/**
+ * A stub planner: it holds `changes` in the run's Draft and queues the tools
+ * the real one would after them, then returns `plan`.
+ */
+const planning =
+  <A>(plan: A, changes: ReadonlyArray<Change.Change>) =>
+  ({ install }: Repo.InstallOption) =>
+    Effect.gen(function* () {
+      const draft = yield* Draft.Draft;
+      for (const change of changes) {
+        yield* change._tag === "Copy"
+          ? draft.copy(change.from, change.to)
+          : change._tag === "Remove"
+            ? draft.remove(change.path)
+            : draft.writeFileString(change.path, "{}");
+      }
+      const tools = changes.some(({ _tag }) => _tag === "Create" || _tag === "Update")
+        ? ["vp install", "vp fmt"]
+        : changes.length > 0
+          ? ["vp install"]
+          : [];
+      for (const tool of tools) {
+        yield* draft.afterCommitAction(tool, Effect.void, { leaveToUser: !install });
+      }
+      return plan;
+    });
+
 const removePlan: Plan.RemovePlan = {
-  steps: [
-    Plan.Step.Remove({ path: "/repo/packages/foo" }),
-    Plan.Step.Update({ path: "/repo/tsconfig.json", contents: "{}" }),
-  ],
-  relinks: true,
   packageName: "@repo/foo",
   packagePath: "/repo/packages/foo",
   wasPublic: false,
 };
+const removeChanges: ReadonlyArray<Change.Change> = [
+  { _tag: "Remove", path: "/repo/packages/foo" },
+  { _tag: "Update", path: "/repo/tsconfig.json" },
+];
 
 const template: Snapshot.Template = {
   name: "pkg-effect",
@@ -70,18 +106,20 @@ const template: Snapshot.Template = {
 };
 
 const createPlan: Plan.CreatePlan = {
-  steps: [Plan.Step.Create({ path: "/repo/packages/widget/package.json", contents: "{}" })],
-  relinks: true,
   packageName: "@acme/widget",
   packagePath: "/repo/packages/widget",
 };
+const createChanges: ReadonlyArray<Change.Change> = [
+  { _tag: "Create", path: "/repo/packages/widget/package.json" },
+];
+
+/** What a dependency plan changes by default: `@acme/a`'s manifest. */
+const dependencyChanges: ReadonlyArray<Change.Change> = [
+  { _tag: "Update", path: "/repo/packages/a/package.json" },
+];
 
 /** What `dep add` plans by default: `@acme/b` added to `@acme/a`, both public. */
-const addDependencyPlan = (
-  input: Omit<Plan.AddDependencyInput, "snapshot">,
-): Plan.AddDependencyPlan => ({
-  steps: [Plan.Step.Update({ path: "/repo/packages/a/package.json", contents: "{}" })],
-  relinks: true,
+const addDependencyPlan = (input: Plan.AddDependencyInput): Plan.AddDependencyPlan => ({
   target: { packageName: input.target, packagePath: "/repo/packages/a" },
   targetVisibility: "public",
   dependency: input.dependency,
@@ -90,11 +128,7 @@ const addDependencyPlan = (
 });
 
 /** What `dep rm` plans by default: `@acme/b` removed from `@acme/a`'s dependencies. */
-const removeDependencyPlan = (
-  input: Omit<Plan.RemoveDependencyInput, "snapshot">,
-): Plan.RemoveDependencyPlan => ({
-  steps: [Plan.Step.Update({ path: "/repo/packages/a/package.json", contents: "{}" })],
-  relinks: true,
+const removeDependencyPlan = (input: Plan.RemoveDependencyInput): Plan.RemoveDependencyPlan => ({
   target: { packageName: input.target, packagePath: "/repo/packages/a" },
   targetVisibility: "public",
   dependency: input.dependency,
@@ -111,15 +145,15 @@ const listedAt = (packageName: string, dir: string): Model.ListedPackage => ({
 const unknownInPackages = (packageName: string) =>
   new RepoError.UnknownPackage({ packageName, where: "packages/", available: [] });
 
-/** A plan the stub Repo committed, and whether it was allowed to install. */
-interface Commit {
-  readonly plan: Plan.Plan;
-  readonly install: boolean;
+/** A stub Repo, with the Draft its commands commit. */
+interface Stub {
+  readonly service: Repo.Service;
+  readonly draft: Draft.Service;
 }
 
 /**
- * A stub Repo that records what it was asked to do. Its `commit` writes
- * nothing, and reports the tool runs `Plan.toolRuns` gives the plan.
+ * A stub Repo that records what its commands asked of it and what they
+ * committed: each commit that wrote or ran something.
  */
 const stub = Effect.fnUntraced(function* (
   options: {
@@ -128,13 +162,22 @@ const stub = Effect.fnUntraced(function* (
     readonly overrides?: Partial<Repo.Service>;
   } = {},
 ) {
-  const commits = yield* Ref.make<ReadonlyArray<Commit>>([]);
+  const commits = yield* Ref.make<ReadonlyArray<Draft.Committed>>([]);
+  const memory = yield* Effect.provide(Draft.Draft, TestDraft.layer({ files: FILES }));
+  const draft = Draft.Draft.of({
+    ...memory,
+    commit: Effect.tap(memory.commit, (committed) =>
+      committed.dryRun || committed.changes.length === 0
+        ? Effect.void
+        : Ref.update(commits, (all) => [...all, committed]),
+    ),
+  });
   /** The scope each `planCreate` call was given. */
   const scopes = yield* Ref.make<ReadonlyArray<string | undefined>>([]);
   /** The scope each `planCreate` call's name was given in. */
   const nameScopes = yield* Ref.make<ReadonlyArray<string | undefined>>([]);
   const unused = Effect.die("not used by this test");
-  const repo = Repo.Repo.of({
+  const service = Repo.Repo.of({
     root,
     templates: Effect.succeed(["pkg-effect"]),
     template: () => Effect.succeed(template),
@@ -144,21 +187,22 @@ const stub = Effect.fnUntraced(function* (
     privatePackages: Effect.succeed([]),
     removablePackages: Effect.succeed([listedAt("@repo/foo", "packages/foo")]),
     check: unused,
-    planCreate: ({ scope, name }) =>
+    planCreate: ({ scope, name, install }) =>
       Ref.update(scopes, (all) => [...all, scope]).pipe(
         Effect.andThen(Ref.update(nameScopes, (all) => [...all, name.scope])),
-        Effect.as(createPlan),
+        Effect.andThen(planning(createPlan, createChanges)({ install })),
       ),
     planMakePublic: () => unused,
-    planRemove: () => Effect.succeed(removePlan),
+    planRemove: planning(removePlan, removeChanges),
     dependencyTargets: Effect.succeed([
       listedAt("@acme/a", "packages/a"),
       listedAt("@acme/b", "packages/b"),
     ]),
     addableDependencies: () => Effect.succeed([listedAt("@acme/b", "packages/b")]),
     removableDependencies: () => Effect.succeed([listedAt("@acme/b", "packages/b")]),
-    planAddDependency: (input) => Effect.succeed(addDependencyPlan(input)),
-    planRemoveDependency: (input) => Effect.succeed(removeDependencyPlan(input)),
+    planAddDependency: (input) => planning(addDependencyPlan(input), dependencyChanges)(input),
+    planRemoveDependency: (input) =>
+      planning(removeDependencyPlan(input), dependencyChanges)(input),
     checkExamples: () =>
       Effect.succeed({
         packages: [
@@ -167,17 +211,14 @@ const stub = Effect.fnUntraced(function* (
         ],
         failures: [],
       }),
-    commit: (plan, { install }) =>
-      Ref.update(commits, (all) => [...all, { plan, install }]).pipe(
-        Effect.as({ written: [], ...Plan.toolRuns(plan, { install }) }),
-      ),
+    commit: () => unused,
     ...options.overrides,
   });
   return {
     commits: Ref.get(commits),
     scopes: Ref.get(scopes),
     nameScopes: Ref.get(nameScopes),
-    repo,
+    repo: { service, draft } satisfies Stub,
   };
 });
 
@@ -191,7 +232,7 @@ interface Machine {
   readonly colors?: boolean;
   /** The directory the run starts in; the repo root unless a test says otherwise. */
   readonly cwd?: string;
-  /** The Draft the run works on; an empty one unless a test reads what is in it. */
+  /** The Draft the run works on; the stub Repo's own unless a test reads what is in it. */
   readonly draft?: Draft.Service;
 }
 
@@ -309,8 +350,8 @@ const json = Effect.map(stdoutLines, (lines): unknown => {
 });
 
 /** Run the CLI on `args` over the stub repo. */
-const run = (repo: Repo.Service, args: ReadonlyArray<string>, machine: Machine = {}) =>
-  runIn(Layer.succeed(Repo.Repo, repo), args, machine);
+const run = (repo: Stub, args: ReadonlyArray<string>, machine: Machine = {}) =>
+  runIn(Layer.succeed(Repo.Repo, repo.service), args, { draft: repo.draft, ...machine });
 
 describe("pkg rm", () => {
   it.effect("without --auto-confirm and without a terminal, refuses with the command to run", () =>
@@ -390,7 +431,9 @@ describe("pkg rm", () => {
     Effect.gen(function* () {
       const { commits, repo } = yield* stub();
       expect(yield* run(repo, ["pkg", "rm", "@repo/foo", "--auto-confirm"])).toBe(0);
-      expect(yield* commits).toEqual([{ plan: removePlan, install: true }]);
+      expect(yield* commits).toMatchObject([
+        { changes: removeChanges, runs: ["vp install", "vp fmt"], userRuns: [] },
+      ]);
       expect(yield* stdoutLines).toEqual(["[Removed] @repo/foo at packages/foo"]);
       expect(yield* stderrLines).toEqual([]);
     }),
@@ -402,7 +445,9 @@ describe("pkg rm", () => {
       expect(yield* run(repo, ["pkg", "rm", "@repo/foo", "--auto-confirm", "--no-install"])).toBe(
         0,
       );
-      expect(yield* commits).toEqual([{ plan: removePlan, install: false }]);
+      expect(yield* commits).toMatchObject([
+        { changes: removeChanges, runs: [], userRuns: ["vp install", "vp fmt"] },
+      ]);
       expect(yield* stdoutLines).toEqual(["[Removed] @repo/foo at packages/foo"]);
       expect(yield* stderrLines).toEqual([
         "[Next] run vp install to relink the repo's packages, then vp fmt to format what it wrote",
@@ -412,11 +457,9 @@ describe("pkg rm", () => {
 
   it.effect("--no-install on a plan that writes nothing advises only the install", () =>
     Effect.gen(function* () {
-      const removeOnly: Plan.RemovePlan = {
-        ...removePlan,
-        steps: [Plan.Step.Remove({ path: "/repo/packages/foo" })],
-      };
-      const { repo } = yield* stub({ overrides: { planRemove: () => Effect.succeed(removeOnly) } });
+      const { repo } = yield* stub({
+        overrides: { planRemove: planning(removePlan, removeChanges.slice(0, 1)) },
+      });
       expect(yield* run(repo, ["pkg", "rm", "@repo/foo", "--auto-confirm", "--no-install"])).toBe(
         0,
       );
@@ -450,7 +493,7 @@ describe("pkg rm", () => {
     () =>
       Effect.gen(function* () {
         const { repo } = yield* stub({
-          overrides: { planRemove: () => Effect.succeed({ ...removePlan, wasPublic: true }) },
+          overrides: { planRemove: planning({ ...removePlan, wasPublic: true }, removeChanges) },
         });
         expect(yield* run(repo, ["pkg", "rm", "@repo/foo", "--auto-confirm", "--json"])).toBe(0);
         expect(yield* json).toMatchObject({ _tag: "Removed", wasPublic: true });
@@ -527,7 +570,7 @@ describe("pkg add", () => {
       // Asking would meet an ended input and exit 130.
       expect(yield* run(repo, [...args, "--json"], { terminal: true, cancelled: true })).toBe(0);
       expect(yield* json).toMatchObject({ visibility: "private" });
-      expect((yield* commits).map((commit) => commit.plan)).toEqual([createPlan]);
+      expect((yield* commits).map((commit) => commit.changes)).toEqual([createChanges]);
     }),
   );
 
@@ -580,7 +623,7 @@ describe("pkg add", () => {
     Effect.gen(function* () {
       const { commits, repo } = yield* stub();
       expect(yield* run(repo, [...args, "--no-install"])).toBe(0);
-      expect((yield* commits).map((commit) => commit.plan)).toEqual([createPlan]);
+      expect((yield* commits).map((commit) => commit.changes)).toEqual([createChanges]);
       expect(yield* stdoutLines).toEqual([
         "[Created] private package @acme/widget at packages/widget from the template -> packages/repokit/templates/pkg-effect",
       ]);
@@ -693,21 +736,22 @@ describe("pkg add --visibility public", () => {
 
 describe("pkg make-public", () => {
   const madePublic: Plan.MakePublicPlan = {
-    steps: [Plan.Step.Update({ path: "/repo/packages/foo/package.json", contents: "{}" })],
-    relinks: true,
     from: "@repo/foo",
     to: "@acme/foo",
   };
+  const planMakePublic = planning(madePublic, [
+    { _tag: "Update", path: "/repo/packages/foo/package.json" },
+  ]);
 
   it.effect("reports the rename, as text on stdout", () =>
     Effect.gen(function* () {
       const { commits, repo } = yield* stub({
         publicScope: "@acme",
-        overrides: { planMakePublic: () => Effect.succeed(madePublic) },
+        overrides: { planMakePublic },
       });
       expect(yield* run(repo, ["pkg", "make-public", "@repo/foo"])).toBe(0);
       expect(yield* stdoutLines).toEqual(["[Made public] @repo/foo is now @acme/foo"]);
-      expect(yield* commits).toEqual([{ plan: madePublic, install: true }]);
+      expect(yield* commits).toMatchObject([{ runs: ["vp install", "vp fmt"], userRuns: [] }]);
     }),
   );
 
@@ -717,10 +761,10 @@ describe("pkg make-public", () => {
       Effect.gen(function* () {
         const { commits, repo } = yield* stub({
           publicScope: "@acme",
-          overrides: { planMakePublic: () => Effect.succeed(madePublic) },
+          overrides: { planMakePublic },
         });
         expect(yield* run(repo, ["pkg", "make-public", "@repo/foo", "--no-install"])).toBe(0);
-        expect(yield* commits).toEqual([{ plan: madePublic, install: false }]);
+        expect(yield* commits).toMatchObject([{ runs: [], userRuns: ["vp install", "vp fmt"] }]);
         expect(yield* stderrLines).toEqual([
           "[Next] run vp install to relink the repo's packages, then vp fmt to format what it wrote",
         ]);
@@ -732,8 +776,13 @@ describe("pkg make-public", () => {
       const { repo } = yield* stub({
         publicScope: "@acme",
         overrides: {
-          planMakePublic: () => Effect.succeed(madePublic),
-          commit: () => Effect.fail(new ProcessExited({ command: "vp fmt", exitCode: 1 })),
+          planMakePublic: () =>
+            Effect.flatMap(Draft.Draft, (draft) =>
+              draft.afterCommitAction(
+                "vp fmt",
+                Effect.fail(new ProcessExited({ command: "vp fmt", exitCode: 1 })),
+              ),
+            ).pipe(Effect.as(madePublic)),
         },
       });
       expect(yield* run(repo, ["pkg", "make-public", "@repo/foo"])).toBe(1);
@@ -747,7 +796,7 @@ describe("pkg make-public", () => {
       Effect.gen(function* () {
         const { commits, repo } = yield* stub({
           publicScope: "@acme",
-          overrides: { planMakePublic: () => Effect.succeed(madePublic) },
+          overrides: { planMakePublic },
         });
         expect(
           yield* run(repo, [
@@ -776,7 +825,7 @@ describe("pkg make-public", () => {
     Effect.gen(function* () {
       const { repo } = yield* stub({
         publicScope: "@acme",
-        overrides: { planMakePublic: () => Effect.succeed(madePublic) },
+        overrides: { planMakePublic },
       });
       expect(yield* run(repo, ["pkg", "make-public", "@repo/foo", "--no-install", "--json"])).toBe(
         0,
@@ -904,7 +953,7 @@ describe("pkg check", () => {
   const draft = TestDraft.layer({ files: { [manifest]: "stale" } });
 
   /** Run `pkg check` with `flags` over the test's Draft. */
-  const check = (repo: Repo.Service, ...flags: ReadonlyArray<string>) =>
+  const check = (repo: Stub, ...flags: ReadonlyArray<string>) =>
     Effect.flatMap(Draft.Draft, (draft) => run(repo, ["pkg", "check", ...flags], { draft }));
 
   it.effect("finding nothing exits 0, silent as text and one Result under --json", () =>
@@ -995,7 +1044,7 @@ describe("pkg check", () => {
       });
       const { repo } = yield* stub({ overrides: { check: Effect.fail(denied) } });
       expect(yield* check(repo, "--fix")).toBe(1);
-      expect(yield* stderr).toContain("ERROR\n  Failed to writeFile packages/foo/package.json");
+      expect(yield* stderr).toContain("ERROR\n  Failed to write packages/foo/package.json");
     }).pipe(Effect.provide(draft)),
   );
 
@@ -1017,7 +1066,7 @@ describe("dep add", () => {
     Effect.gen(function* () {
       const { commits, repo } = yield* stub();
       expect(yield* run(repo, ["dep", "add", "@acme/a", "@acme/b"])).toBe(0);
-      expect((yield* commits).map((commit) => commit.install)).toEqual([true]);
+      expect((yield* commits).map((commit) => commit.runs)).toEqual([["vp install", "vp fmt"]]);
       expect(yield* stdoutLines).toEqual(["[Added] @acme/b to dependencies of @acme/a"]);
     }),
   );
@@ -1074,8 +1123,6 @@ describe("dep add", () => {
           planAddDependency: (input) =>
             Effect.succeed({
               ...addDependencyPlan(input),
-              steps: [],
-              relinks: false,
               change: Plan.AddChange.cases.Unchanged.make({}),
             }),
         },
@@ -1270,8 +1317,6 @@ describe("dep rm", () => {
           planRemoveDependency: (input) =>
             Effect.succeed({
               ...removeDependencyPlan(input),
-              steps: [],
-              relinks: false,
               change: Plan.RemoveChange.cases.Unchanged.make({}),
             }),
         },
@@ -1537,16 +1582,16 @@ describe("colour", () => {
 
   it.effect("styles a dry run's steps by what they do to the Repo", () =>
     Effect.gen(function* () {
-      const added: Plan.RemovePlan = {
-        ...removePlan,
-        steps: [
-          Plan.Step.Copy({ from: "/repo/templates/t", to: "/repo/packages/widget" }),
-          Plan.Step.Create({ path: "/repo/packages/widget/package.json", contents: "{}" }),
-          Plan.Step.Update({ path: "/repo/tsconfig.json", contents: "{}" }),
-          Plan.Step.Remove({ path: "/repo/packages/foo" }),
-        ],
-      };
-      const { repo } = yield* stub({ overrides: { planRemove: () => Effect.succeed(added) } });
+      const { repo } = yield* stub({
+        overrides: {
+          planRemove: planning(removePlan, [
+            { _tag: "Copy", from: "/repo/templates/t", to: "/repo/packages/widget" },
+            { _tag: "Create", path: "/repo/packages/widget/package.json" },
+            { _tag: "Update", path: "/repo/tsconfig.json" },
+            { _tag: "Remove", path: "/repo/packages/foo" },
+          ]),
+        },
+      });
       expect(yield* run(repo, ["pkg", "rm", "@repo/foo", "--dry-run"], { colors: true })).toBe(0);
       const code = (text: string) => `\x1b[36m${text}\x1b[39m`;
       const green = (text: string) => `\x1b[32m${text}\x1b[39m`;
@@ -1736,7 +1781,7 @@ describe("advice", () => {
   it.effect("pkg rm of a public package gives [Note] after the Result", () =>
     Effect.gen(function* () {
       const { repo } = yield* stub({
-        overrides: { planRemove: () => Effect.succeed({ ...removePlan, wasPublic: true }) },
+        overrides: { planRemove: planning({ ...removePlan, wasPublic: true }, removeChanges) },
       });
       const { value, written } = yield* interleaved(
         run(repo, ["pkg", "rm", "@repo/foo", "--auto-confirm"]),

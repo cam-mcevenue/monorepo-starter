@@ -1,7 +1,7 @@
 import { Effect, Path } from "effect";
+import * as Members from "../Members.ts";
 import type * as Model from "../Model.ts";
 import * as RepoError from "../RepoError.ts";
-import type * as Snapshot from "../Snapshot.ts";
 import * as Settings from "../Settings.ts";
 import * as SettingsBlock from "./settings-block.ts";
 
@@ -20,19 +20,38 @@ export const PACKAGES_DIR = "packages";
 export const APPS_DIR = "apps";
 
 /**
+ * The Repo's members at one point of the run, and what their paths are read with.
+ *
+ * @internal
+ */
+export interface InRepo {
+  readonly root: string;
+  readonly members: ReadonlyArray<Members.Member>;
+  readonly path: Path.Path;
+}
+
+/**
+ * The Repo's members as the run has left them now.
+ *
+ * @internal
+ */
+export const current = Effect.gen(function* () {
+  const { root, all } = yield* Members.Members;
+  return { root, members: yield* all, path: yield* Path.Path } satisfies InRepo;
+});
+
+/**
  * The packages directly inside one of `dirs`, which are directories under the
  * root: never the root itself, a template, or a package nested deeper.
  *
  * @internal
  */
-export const inDirs = (options: {
-  readonly snapshot: Snapshot.Snapshot;
-  readonly path: Path.Path;
-  readonly dirs: ReadonlyArray<string>;
-}): ReadonlyArray<Snapshot.Member> => {
-  const { snapshot, path } = options;
-  const parents = options.dirs.map((dir) => path.join(snapshot.root, dir));
-  return snapshot.members.filter(
+export const inDirs = (
+  options: InRepo & { readonly dirs: ReadonlyArray<string> },
+): ReadonlyArray<Members.Member> => {
+  const { root, members, path } = options;
+  const parents = options.dirs.map((dir) => path.join(root, dir));
+  return members.filter(
     (member) => member.kind === "package" && parents.includes(path.dirname(member.dir)),
   );
 };
@@ -44,7 +63,7 @@ export const inDirs = (options: {
  */
 export const manifestPath = (options: {
   readonly path: Path.Path;
-  readonly member: Snapshot.Member;
+  readonly member: Members.Member;
 }) => options.path.join(options.member.dir, "package.json");
 
 /**
@@ -52,7 +71,7 @@ export const manifestPath = (options: {
  *
  * @internal
  */
-export const isPrivate = (member: Snapshot.Member) => member.manifest.private === true;
+export const isPrivate = (member: Members.Member) => member.manifest.private === true;
 
 /**
  * The Repo's settings, from the root manifest, or `SettingsBlock.empty` when it has
@@ -60,20 +79,16 @@ export const isPrivate = (member: Snapshot.Member) => member.manifest.private ==
  *
  * @internal
  */
-export const settingsOf = (snapshot: Snapshot.Snapshot): Settings.Settings =>
-  snapshot.members.find((member) => member.kind === "root")?.manifest[Settings.KEY] ??
-  SettingsBlock.empty;
+export const settingsOf = (members: ReadonlyArray<Members.Member>): Settings.Settings =>
+  members.find((member) => member.kind === "root")?.manifest[Settings.KEY] ?? SettingsBlock.empty;
 
 /** @internal */
-const packagesWhere = Effect.fnUntraced(function* (
-  snapshot: Snapshot.Snapshot,
-  keep: (member: Snapshot.Member) => boolean,
-) {
-  const path = yield* Path.Path;
-  return inDirs({ snapshot, path, dirs: [PACKAGES_DIR] })
+const packagesWhere = Effect.fnUntraced(function* (keep: (member: Members.Member) => boolean) {
+  const repo = yield* current;
+  return inDirs({ ...repo, dirs: [PACKAGES_DIR] })
     .filter(keep)
     .flatMap((member) => {
-      const one = listed({ path, member });
+      const one = listed({ path: repo.path, member });
       return one === undefined ? [] : [one];
     })
     .sort((a, b) => a.packageName.localeCompare(b.packageName));
@@ -85,7 +100,7 @@ const packagesWhere = Effect.fnUntraced(function* (
  *
  * @internal
  */
-export const privatePackages = (snapshot: Snapshot.Snapshot) => packagesWhere(snapshot, isPrivate);
+export const privatePackages = packagesWhere(isPrivate);
 
 /**
  * The `packages/<name>` members that `pkg rm` may delete, sorted by name:
@@ -93,8 +108,7 @@ export const privatePackages = (snapshot: Snapshot.Snapshot) => packagesWhere(sn
  *
  * @internal
  */
-export const removablePackages = (snapshot: Snapshot.Snapshot) =>
-  packagesWhere(snapshot, () => true);
+export const removablePackages = packagesWhere(() => true);
 
 /**
  * A package found by its `package.json` name, with its folder.
@@ -102,7 +116,7 @@ export const removablePackages = (snapshot: Snapshot.Snapshot) =>
  * @internal
  */
 export interface Found {
-  readonly member: Snapshot.Member;
+  readonly member: Members.Member;
   /** Its directory's name. */
   readonly folder: string;
 }
@@ -134,7 +148,7 @@ export const shown = (options: {
  */
 export const listed = (options: {
   readonly path: Path.Path;
-  readonly member: Snapshot.Member;
+  readonly member: Members.Member;
 }): Model.ListedPackage | undefined =>
   options.member.manifest.name === undefined
     ? undefined
@@ -148,16 +162,16 @@ export const listed = (options: {
  *
  * @internal
  */
-export const find = (options: {
-  readonly snapshot: Snapshot.Snapshot;
-  readonly path: Path.Path;
-  /** Directories under the root, such as `packages`. */
-  readonly dirs: ReadonlyArray<string>;
-  /** How errors name `dirs`, such as `packages/`. */
-  readonly where: string;
-  readonly input: string;
-}): Effect.Effect<Found, RepoError.UnknownPackage> => {
-  const { snapshot, path, input } = options;
+export const find = (
+  options: InRepo & {
+    /** Directories under the root, such as `packages`. */
+    readonly dirs: ReadonlyArray<string>;
+    /** How errors name `dirs`, such as `packages/`. */
+    readonly where: string;
+    readonly input: string;
+  },
+): Effect.Effect<Found, RepoError.UnknownPackage> => {
+  const { root, path, input } = options;
   const there = inDirs(options).map((member) => ({ member, folder: path.basename(member.dir) }));
   const found = there.find(({ member }) => member.manifest.name === input);
   return found !== undefined
@@ -169,7 +183,7 @@ export const find = (options: {
           available: there
             .flatMap(({ member }) => {
               const one = listed({ path, member });
-              return one === undefined ? [] : [shown({ path, root: snapshot.root, listed: one })];
+              return one === undefined ? [] : [shown({ path, root, listed: one })];
             })
             .sort(),
         }),

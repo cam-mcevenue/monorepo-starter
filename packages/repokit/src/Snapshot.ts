@@ -1,40 +1,20 @@
 /**
- * The Repo as the planners read it: every member's manifest and build config,
- * the fragments, the templates, and the names and rules that say where packages
- * live.
+ * A template as `pkg add` copies it, and the Repo as the planners read it before
+ * `Members`.
  *
  * Paths are absolute, under the root's real path.
  *
  * @since 1.0.0
  */
-import type * as Manifest from "./Manifest.ts";
-
-/**
- * One package in the pnpm workspace: the root, a template or a package.
- *
- * @category models
- * @since 1.0.0
- */
-export interface Member {
-  /** Absolute; the snapshot's `root` for the repo root. */
-  readonly dir: string;
-  /** Whether it is the repo root, a template `pkg add` copies, or a package. */
-  readonly kind: "root" | "template" | "package";
-  /** The manifest's exact contents. */
-  readonly json: Manifest.JsonObject;
-  /** The fields of `json` the CLI reads. */
-  readonly manifest: Manifest.Manifest;
-  /** Raw `tsconfig.build.json` text, when the file exists. */
-  readonly buildConfig: string | undefined;
-}
+import type * as Members from "./Members.ts";
 
 /**
  * The Repo as the planners read it.
  *
  * **Details**
  *
- * `Repo` reads it, and the planners in `Plan` take it as input, so they never
- * touch the filesystem.
+ * Nothing reads it any more: the planners read `Members`, through the Draft.
+ * It goes with the rest of the old planning code (#94).
  *
  * @category models
  * @since 1.0.0
@@ -43,14 +23,9 @@ export interface Snapshot {
   /** Absolute, with symlinks resolved, as pnpm reports member paths. */
   readonly root: string;
   /** Every package pnpm lists, the root included. */
-  readonly members: ReadonlyArray<Member>;
+  readonly members: ReadonlyArray<Members.Member>;
   /** The files every public package's own are merged with. */
-  readonly fragments: {
-    /** Raw text of `fragments/tsconfig.build.json`. */
-    readonly buildConfig: string;
-    /** Parsed `fragments/package.public.json`. */
-    readonly manifest: Manifest.JsonObject;
-  };
+  readonly fragments: Members.Fragments;
 }
 
 /**

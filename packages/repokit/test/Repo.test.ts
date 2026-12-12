@@ -106,7 +106,12 @@ const inRepo = Effect.fnUntraced(function* <A, E, R>(
     return yield* use(yield* Repo.Repo, root);
   }).pipe(
     Effect.provide(
-      Repo.layerAt(root).pipe(Layer.provide(fakeToolchain({ memberDirs, observed, formatFails }))),
+      Layer.merge(
+        Repo.layerAt(root).pipe(
+          Layer.provide(fakeToolchain({ memberDirs, observed, formatFails })),
+        ),
+        DraftDisk.layer,
+      ),
     ),
   );
 });
@@ -129,14 +134,19 @@ const exists = Effect.fnUntraced(function* (root: string, file: string) {
   return yield* fs.exists(`${root}/${file}`);
 });
 
+/** Commit what the run's Draft holds, or under a dry run only report it. */
+const commit = (options: { readonly dryRun: boolean } = { dryRun: false }) =>
+  Effect.flatMap(Draft.Draft, (draft) =>
+    draft.commit.pipe(Effect.provideService(DryRun.DryRun, options.dryRun)),
+  );
+
 /** Check the Repo and commit what it holds, or under a dry run only report it. */
 const checkAndCommit = Effect.fnUntraced(function* (
   repo: Repo.Service,
   options: { readonly dryRun: boolean },
 ) {
-  const draft = yield* Draft.Draft;
   yield* repo.check.pipe(Effect.provideServiceEffect(Findings.Findings, Findings.make));
-  return yield* draft.commit.pipe(Effect.provideService(DryRun.DryRun, options.dryRun));
+  return yield* commit(options);
 });
 
 layer(NodeServices.layer)("Repo", (it) => {
@@ -181,7 +191,7 @@ layer(NodeServices.layer)("Repo", (it) => {
                   changes: [],
                   runs: [],
                 });
-              }).pipe(Effect.provide(DraftDisk.layer)),
+              }),
             { observed },
           );
         }),
@@ -216,20 +226,28 @@ layer(NodeServices.layer)("Repo", (it) => {
   });
 
   describe("reading the repo", () => {
-    it.effect("lists its members once per command, and again after writing", () =>
+    it.effect("lists its members once, and sees what the run changes, committed or not", () =>
       Effect.gen(function* () {
         const observed = yield* makeObserved;
         yield* inRepo(
-          { "packages/foo/package.json": { name: "@acme/foo", private: true } },
+          { "packages/foo/package.json": { name: "@repo/foo", private: true } },
           (repo) =>
             Effect.gen(function* () {
-              yield* repo.publicScope;
-              yield* repo.privatePackages;
-              const plan = yield* repo.planMakePublic({ name: ref("@acme/foo") });
+              expect(yield* repo.publicScope).toBe("@acme");
+              const template = yield* repo.template("pkg-effect");
+              const name = newName("@repo/widget");
+              yield* repo.planCreate({ template, name, visibility: "private", install: false });
+              expect(names(yield* repo.privatePackages)).toEqual(["@repo/foo", "@repo/widget"]);
+              yield* commit();
+              expect(names(yield* repo.privatePackages)).toEqual(["@repo/foo", "@repo/widget"]);
+
+              yield* repo.planMakePublic({ name: ref("@repo/widget"), install: false });
+              expect(names(yield* repo.privatePackages)).toEqual(["@repo/foo"]);
+              yield* repo.planRemove({ name: ref("@repo/foo"), install: false });
+              expect(names(yield* repo.removablePackages)).toEqual(["@acme/widget"]);
+              yield* commit();
+              expect(names(yield* repo.removablePackages)).toEqual(["@acme/widget"]);
               expect(yield* Ref.get(observed.listed)).toBe(1);
-              yield* repo.commit(plan, { install: false });
-              yield* repo.privatePackages;
-              expect(yield* Ref.get(observed.listed)).toBe(2);
             }),
           { observed },
         );
@@ -252,8 +270,11 @@ layer(NodeServices.layer)("Repo", (it) => {
         },
         (repo, root) =>
           Effect.gen(function* () {
-            const plan = yield* repo.planMakePublic({ name: ref("@repo/foo") });
-            const written = Plan.written(plan.steps).map((path) => path.slice(root.length + 1));
+            yield* repo.planMakePublic({ name: ref("@repo/foo"), install: false });
+            const { changes } = yield* commit({ dryRun: true });
+            const written = changes.flatMap((change) =>
+              "path" in change ? [change.path.slice(root.length + 1)] : [],
+            );
             expect(written).toEqual(
               expect.arrayContaining([
                 "packages/app/src/index.ts",
@@ -283,8 +304,9 @@ layer(NodeServices.layer)("Repo", (it) => {
             template,
             name: newName("@acme/widget"),
             visibility: "public",
+            install: false,
           });
-          yield* repo.commit(plan, { install: false });
+          yield* commit();
 
           expect(plan.packageName).toBe("@acme/widget");
           const manifest = JSON.parse(yield* read(root, "packages/widget/package.json"));
@@ -314,11 +336,12 @@ layer(NodeServices.layer)("Repo", (it) => {
                 template,
                 name: newName("@repo/widget"),
                 visibility: "private",
+                install: false,
               }),
             );
           }),
         );
-        expect(error._tag).toBe("AlreadyExists");
+        expect(error).toMatchObject({ _tag: "AlreadyExists" });
       }),
     );
 
@@ -333,30 +356,34 @@ layer(NodeServices.layer)("Repo", (it) => {
     );
   });
 
-  describe("commit", () => {
-    /** A plan that relinks: a new package, as `pkg add` plans it. */
-    const planWidget = Effect.fnUntraced(function* (repo: Repo.Service) {
+  describe("the tools after a commit", () => {
+    /** A new package, as `pkg add` plans it. */
+    const planWidget = Effect.fnUntraced(function* (
+      repo: Repo.Service,
+      options: { readonly install: boolean },
+    ) {
       const template = yield* repo.template("pkg-effect");
-      return yield* repo.planCreate({
-        template,
-        name: newName("@repo/widget"),
-        visibility: "private",
-      });
+      const name = newName("@repo/widget");
+      yield* repo.planCreate({ template, name, visibility: "private", ...options });
     });
 
-    it.effect("of a plan that relinks, installs before it formats what it wrote", () =>
+    it.effect("install before they format each file the plan wrote", () =>
       Effect.gen(function* () {
         const observed = yield* makeObserved;
         yield* inRepo(
           {},
           (repo) =>
             Effect.gen(function* () {
-              const committed = yield* repo.commit(yield* planWidget(repo), { install: true });
+              yield* planWidget(repo, { install: true });
+              const committed = yield* commit();
               expect(committed).toMatchObject({ runs: ["vp install", "vp fmt"], userRuns: [] });
-              expect(committed.written.length).toBeGreaterThan(0);
+              const files = committed.changes.flatMap((change) =>
+                change._tag === "Create" || change._tag === "Update" ? [change.path] : [],
+              );
+              expect(files.length).toBeGreaterThan(0);
               expect(yield* Ref.get(observed.ran)).toEqual([
                 { tool: "install" },
-                { tool: "format", files: committed.written },
+                { tool: "format", files },
               ]);
             }),
           { observed },
@@ -364,23 +391,24 @@ layer(NodeServices.layer)("Repo", (it) => {
       }),
     );
 
-    it.effect(
-      "of a plan that relinks, without the install, writes and neither installs nor formats",
-      () =>
-        Effect.gen(function* () {
-          const observed = yield* makeObserved;
-          yield* inRepo(
-            {},
-            (repo, root) =>
-              Effect.gen(function* () {
-                const committed = yield* repo.commit(yield* planWidget(repo), { install: false });
-                expect(committed).toMatchObject({ runs: [], userRuns: ["vp install", "vp fmt"] });
-                expect(yield* exists(root, "packages/widget/package.json")).toBe(true);
-                expect(yield* Ref.get(observed.ran)).toEqual([]);
-              }),
-            { observed },
-          );
-        }),
+    it.effect("without the install, are both left to the user, and the files are written", () =>
+      Effect.gen(function* () {
+        const observed = yield* makeObserved;
+        yield* inRepo(
+          {},
+          (repo, root) =>
+            Effect.gen(function* () {
+              yield* planWidget(repo, { install: false });
+              expect(yield* commit()).toMatchObject({
+                runs: [],
+                userRuns: ["vp install", "vp fmt"],
+              });
+              expect(yield* exists(root, "packages/widget/package.json")).toBe(true);
+              expect(yield* Ref.get(observed.ran)).toEqual([]);
+            }),
+          { observed },
+        );
+      }),
     );
 
     it.effect("a format failure after the install fails, and leaves what it copied and wrote", () =>
@@ -388,10 +416,8 @@ layer(NodeServices.layer)("Repo", (it) => {
         {},
         (repo, root) =>
           Effect.gen(function* () {
-            const failure = yield* Effect.flip(
-              repo.commit(yield* planWidget(repo), { install: true }),
-            );
-            expect(failure._tag).toBe("ProcessExited");
+            yield* planWidget(repo, { install: true });
+            expect(yield* Effect.flip(commit())).toMatchObject({ _tag: "ProcessExited" });
             expect(yield* exists(root, "packages/widget/src/index.ts")).toBe(true);
             expect(yield* read(root, "packages/widget/package.json")).toContain("@repo/widget");
           }),
@@ -399,6 +425,58 @@ layer(NodeServices.layer)("Repo", (it) => {
       ),
     );
 
+    it.effect("never format when the plan wrote nothing", () =>
+      inRepo({ "packages/app/package.json": { name: "@repo/app", private: true } }, (repo) =>
+        Effect.gen(function* () {
+          yield* repo.planRemove({ name: ref("@repo/app"), install: true });
+          expect(yield* commit({ dryRun: true })).toMatchObject({
+            runs: ["vp install"],
+            userRuns: [],
+          });
+          yield* repo.planRemove({ name: ref("@repo/app"), install: false });
+          expect(yield* commit({ dryRun: true })).toMatchObject({
+            runs: [],
+            userRuns: ["vp install"],
+          });
+        }),
+      ),
+    );
+
+    it.effect("are none when a dependency is already as asked", () =>
+      inRepo(
+        {
+          "packages/a/package.json": { name: "@repo/a", private: true },
+          "packages/b/package.json": {
+            name: "@repo/b",
+            private: true,
+            dependencies: { "@repo/a": "workspace:*" },
+          },
+        },
+        (repo) =>
+          Effect.gen(function* () {
+            yield* repo.planAddDependency({
+              target: ref("@repo/b"),
+              dependency: ref("@repo/a"),
+              field: "dependencies",
+              install: true,
+            });
+            yield* repo.planRemoveDependency({
+              target: ref("@repo/a"),
+              dependency: ref("@repo/b"),
+              install: false,
+            });
+            expect(yield* commit()).toEqual({
+              dryRun: false,
+              changes: [],
+              runs: [],
+              userRuns: [],
+            });
+          }),
+      ),
+    );
+  });
+
+  describe("commit", () => {
     it.effect("removes a copied directory again when a later step fails", () =>
       Effect.gen(function* () {
         const observed = yield* makeObserved;
@@ -433,9 +511,8 @@ layer(NodeServices.layer)("Repo", (it) => {
     it.effect("deletes a package nothing depends on", () =>
       inRepo({ "packages/app/package.json": { name: "@repo/app", private: true } }, (repo, root) =>
         Effect.gen(function* () {
-          yield* repo.commit(yield* repo.planRemove(ref("@repo/app")), {
-            install: false,
-          });
+          yield* repo.planRemove({ name: ref("@repo/app"), install: false });
+          yield* commit();
           expect(yield* exists(root, "packages/app")).toBe(false);
         }),
       ),
@@ -464,12 +541,13 @@ layer(NodeServices.layer)("Repo", (it) => {
               ),
             ).toEqual(["@acme/b"]);
 
-            const added = yield* repo.planAddDependency({
+            yield* repo.planAddDependency({
               target: ref("@acme/a"),
               dependency: ref("@acme/b"),
               field: "dependencies",
+              install: false,
             });
-            yield* repo.commit(added, { install: false });
+            yield* commit();
             expect(JSON.parse(yield* read(root, "packages/a/package.json")).dependencies).toEqual({
               "@acme/b": "workspace:*",
             });
@@ -480,11 +558,12 @@ layer(NodeServices.layer)("Repo", (it) => {
               "@acme/b",
             ]);
 
-            const removed = yield* repo.planRemoveDependency({
+            yield* repo.planRemoveDependency({
               target: ref("@acme/a"),
               dependency: ref("@acme/b"),
+              install: false,
             });
-            yield* repo.commit(removed, { install: false });
+            yield* commit();
             expect(JSON.parse(yield* read(root, "packages/a/package.json"))).not.toHaveProperty(
               "dependencies",
             );

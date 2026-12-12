@@ -1,6 +1,7 @@
 import { Effect, Schema } from "effect";
 import { Command } from "effect/cli";
 import * as Output from "@camocado/clikit/Output";
+import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
 import * as Model from "../../../Model.ts";
 import * as Manifest from "../../../Manifest.ts";
@@ -8,7 +9,7 @@ import * as Plan from "../../../Plan.ts";
 import * as Repo from "../../../Repo.ts";
 import * as RepoError from "../../../RepoError.ts";
 import * as RepoDependencies from "../../repo-dependencies.ts";
-import { applyPlan } from "../apply.ts";
+import { draftFailed } from "../../file-system.ts";
 import * as Choices from "../choices.ts";
 import * as Options from "../options.ts";
 import * as PlanOutput from "../plan-output.ts";
@@ -16,7 +17,7 @@ import * as Arguments from "./arguments.ts";
 
 /** @internal */
 export const DepAddResult = Schema.Struct({
-  ...PlanOutput.PlanOutcome.fields,
+  ...Draft.Committed.fields,
   /** The package whose manifest changes. */
   target: Plan.PackageTarget,
   /** Whether the target is published to npm. */
@@ -109,8 +110,13 @@ export const add = Command.make(
         choices: repo.addableDependencies({ target, field }),
         what: `packages in ${RepoDependencies.SIDES.dependency.where} that ${target} doesn't list in ${field}`,
       });
-      const plan = yield* repo.planAddDependency({ target, dependency, field });
-      const outcome = yield* applyPlan({ plan, install: options.install });
+      const plan = yield* repo.planAddDependency({
+        target,
+        dependency,
+        field,
+        install: options.install,
+      });
+      const outcome = yield* (yield* Draft.Draft).commit;
       return {
         ...outcome,
         target: plan.target,
@@ -120,7 +126,7 @@ export const add = Command.make(
         field,
         change: plan.change,
       } satisfies DepAddResult;
-    }).pipe(Output.command({ result: DepAddResult, text, advice })),
+    }).pipe(draftFailed, Output.command({ result: DepAddResult, text, advice })),
 ).pipe(
   DryRun.provide,
   Command.withDescription(

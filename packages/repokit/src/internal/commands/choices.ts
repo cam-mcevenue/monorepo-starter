@@ -34,7 +34,7 @@ export const asChoices = Effect.fnUntraced(function* <E, R>(
  * @internal
  */
 export const listingAvailable =
-  (choices: Effect.Effect<ReadonlyArray<Model.ListedPackage>, Repo.LoadError>) =>
+  <R2>(choices: Effect.Effect<ReadonlyArray<Model.ListedPackage>, Repo.LoadError, R2>) =>
   <A, E, R>(effect: Effect.Effect<A, E | RepoError.UnknownPackage, R>) =>
     effect.pipe(
       Effect.catchIf(Schema.is(RepoError.UnknownPackage), (error) =>

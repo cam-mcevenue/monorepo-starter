@@ -1,23 +1,23 @@
 /**
  * The Repo the CLI is working in.
  *
- * Every operation is decided before anything is written. `check` holds its
- * changes in the Draft, for its command to commit. The `plan*` methods read the
- * Repo and return what they would do, and `commit` carries a plan out; commands
- * decide in between whether to confirm, print the plan instead, or allow the
- * install.
+ * Every operation is decided before anything is written. `check` and the
+ * `plan*` methods hold their changes in the Draft, with the tools that follow
+ * them queued as after-commit actions, for the command to commit; commands
+ * decide in between whether to confirm. Every read goes through the Draft too,
+ * so a later step of a run sees what an earlier one changed.
  *
  * @since 1.0.0
  */
 import {
   Context,
-  Duration,
   Effect,
   FileSystem,
   Layer,
   Path,
   PathFilter,
   type PlatformError,
+  Ref,
   Schema,
 } from "effect";
 import * as CliKit from "@camocado/clikit/CliKit";
@@ -25,12 +25,13 @@ import * as CliKitError from "@camocado/clikit/CliKitError";
 import * as Draft from "@camocado/clikit/Draft";
 import type * as Findings from "@camocado/clikit/Findings";
 import { decodeText } from "./Manifest.ts";
+import * as Members from "./Members.ts";
 import * as Rename from "./internal/rename.ts";
 import { BUILD_CONFIG } from "./internal/build-config.ts";
 import type * as Model from "./Model.ts";
 import * as RepoError from "./RepoError.ts";
 import * as Plan from "./Plan.ts";
-import * as Snapshot from "./Snapshot.ts";
+import type * as Snapshot from "./Snapshot.ts";
 import * as Toolchain from "./Toolchain.ts";
 import * as Settings from "./Settings.ts";
 import { fileSystemFailed } from "./internal/file-system.ts";
@@ -45,11 +46,7 @@ import * as SettingsBlock from "./internal/settings-block.ts";
  * @category errors
  * @since 1.0.0
  */
-export type LoadError =
-  | RepoError.FileSystemFailed
-  | RepoError.InvalidManifest
-  | CliKitError.ProcessFailed
-  | RepoError.UnexpectedOutput;
+export type LoadError = Members.LoadError;
 
 /**
  * Failures finding a package named on one side of a Repo dependency.
@@ -58,6 +55,17 @@ export type LoadError =
  * @since 1.0.0
  */
 export type LookupError = RepoError.UnknownPackage | RepoError.AppAsDependency;
+
+/**
+ * Whether a command may install once its changes are written.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface InstallOption {
+  /** `false` under `--no-install`: the install, and the format that needs it, are left to the user. */
+  readonly install: boolean;
+}
 
 /**
  * The shape of the `Repo` service.
@@ -75,38 +83,58 @@ export interface Service {
     name: string,
   ) => Effect.Effect<Snapshot.Template, RepoError.UnknownTemplate | RepoError.FileSystemFailed>;
   /** The Repo's public scope, when one is set. */
-  readonly publicScope: Effect.Effect<Settings.Scope | undefined, LoadError>;
+  readonly publicScope: Effect.Effect<Settings.Scope | undefined, LoadError, Draft.Draft>;
   /** Private `packages/<name>` members `pkg make-public` may convert. */
-  readonly privatePackages: Effect.Effect<ReadonlyArray<Model.ListedPackage>, LoadError>;
+  readonly privatePackages: Effect.Effect<
+    ReadonlyArray<Model.ListedPackage>,
+    LoadError,
+    Draft.Draft
+  >;
   /** `packages/<name>` members `pkg rm` may delete. */
-  readonly removablePackages: Effect.Effect<ReadonlyArray<Model.ListedPackage>, LoadError>;
+  readonly removablePackages: Effect.Effect<
+    ReadonlyArray<Model.ListedPackage>,
+    LoadError,
+    Draft.Draft
+  >;
   /** The packages `dep add` and `dep rm` may change: those in `apps/` and `packages/`. */
-  readonly dependencyTargets: Effect.Effect<ReadonlyArray<Model.ListedPackage>, LoadError>;
+  readonly dependencyTargets: Effect.Effect<
+    ReadonlyArray<Model.ListedPackage>,
+    LoadError,
+    Draft.Draft
+  >;
   /** What `dep add` offers as a dependency of `target` in `field`, by name. */
   readonly addableDependencies: (input: {
     readonly target: Model.PackageRef;
     readonly field: Plan.AddableField;
-  }) => Effect.Effect<ReadonlyArray<Model.ListedPackage>, LoadError | LookupError>;
+  }) => Effect.Effect<ReadonlyArray<Model.ListedPackage>, LoadError | LookupError, Draft.Draft>;
   /** The Repo dependencies `dep rm` offers to remove from `target`, by name. */
   readonly removableDependencies: (input: {
     readonly target: Model.PackageRef;
-  }) => Effect.Effect<ReadonlyArray<Model.ListedPackage>, LoadError | LookupError>;
-  /** `Plan.addDependency` over the Repo as it is now. */
+  }) => Effect.Effect<ReadonlyArray<Model.ListedPackage>, LoadError | LookupError, Draft.Draft>;
+  /**
+   * `Plan.addDependency`, with `vp install` and `vp fmt` queued to run once the
+   * Draft is committed, or neither when it changes nothing.
+   */
   readonly planAddDependency: (
-    input: Omit<Plan.AddDependencyInput, "snapshot">,
+    input: Plan.AddDependencyInput & InstallOption,
   ) => Effect.Effect<
     Plan.AddDependencyPlan,
-    LoadError | Effect.Error<ReturnType<typeof Plan.addDependency>>
-  >;
-  /** `Plan.removeDependency` over the Repo as it is now. */
-  readonly planRemoveDependency: (
-    input: Omit<Plan.RemoveDependencyInput, "snapshot">,
-  ) => Effect.Effect<
-    Plan.RemoveDependencyPlan,
-    LoadError | Effect.Error<ReturnType<typeof Plan.removeDependency>>
+    Effect.Error<ReturnType<typeof Plan.addDependency>>,
+    Draft.Draft
   >;
   /**
-   * `Plan.check` over the Repo as it is now, with `vp fmt` queued to run on
+   * `Plan.removeDependency`, with `vp install` and `vp fmt` queued to run once
+   * the Draft is committed, or neither when it changes nothing.
+   */
+  readonly planRemoveDependency: (
+    input: Plan.RemoveDependencyInput & InstallOption,
+  ) => Effect.Effect<
+    Plan.RemoveDependencyPlan,
+    Effect.Error<ReturnType<typeof Plan.removeDependency>>,
+    Draft.Draft
+  >;
+  /**
+   * `Plan.check` over the Repo as the run has left it, with `vp fmt` queued to run on
    * what it wrote to the Draft once that is committed.
    */
   readonly check: Effect.Effect<
@@ -114,21 +142,32 @@ export interface Service {
     LoadError | PlatformError.PlatformError,
     Draft.Draft | Findings.Findings
   >;
-  /** `Plan.create` over the Repo as it is now, refusing a directory already on disk. */
+  /**
+   * `Plan.create`, with `vp install` and `vp fmt` queued to run once the Draft
+   * is committed.
+   */
   readonly planCreate: (
-    input: Omit<Plan.CreateInput, "snapshot">,
-  ) => Effect.Effect<Plan.CreatePlan, LoadError | Effect.Error<ReturnType<typeof Plan.create>>>;
-  /** `Plan.makePublic` over the Repo and its source files as they are now. */
+    input: Plan.CreateInput & InstallOption,
+  ) => Effect.Effect<Plan.CreatePlan, Effect.Error<ReturnType<typeof Plan.create>>, Draft.Draft>;
+  /**
+   * `Plan.makePublic` over every source file on the disk, with `vp install` and
+   * `vp fmt` queued to run once the Draft is committed. A package the same run
+   * created and hasn't committed has its manifest renamed, but not its sources.
+   */
   readonly planMakePublic: (
-    input: Omit<Plan.MakePublicInput, "snapshot" | "sources">,
+    input: Omit<Plan.MakePublicInput, "sources"> & InstallOption,
   ) => Effect.Effect<
     Plan.MakePublicPlan,
-    LoadError | Effect.Error<ReturnType<typeof Plan.makePublic>>
+    Effect.Error<ReturnType<typeof Plan.makePublic>>,
+    Draft.Draft
   >;
-  /** `Plan.remove` over the Repo as it is now. */
+  /**
+   * `Plan.remove`, with `vp install` queued to run once the Draft is committed,
+   * and `vp fmt` when removing it changed another package's files.
+   */
   readonly planRemove: (
-    name: Model.PackageRef,
-  ) => Effect.Effect<Plan.RemovePlan, LoadError | Effect.Error<ReturnType<typeof Plan.remove>>>;
+    input: Plan.RemoveInput & InstallOption,
+  ) => Effect.Effect<Plan.RemovePlan, Effect.Error<ReturnType<typeof Plan.remove>>, Draft.Draft>;
   /**
    * Typecheck the `ts` examples in the doc comments of every package's
    * `src/` with `compiler`, each as a file in its own package, with the package's
@@ -138,7 +177,7 @@ export interface Service {
   readonly checkExamples: (options: {
     /** The Repo's tsc-compatible compiler, such as `["effect-tsgo", "tsrs"]`. */
     readonly compiler: Toolchain.Compiler;
-  }) => Effect.Effect<ExamplesChecked, LoadError | RepoError.CompilerFailed>;
+  }) => Effect.Effect<ExamplesChecked, LoadError | RepoError.CompilerFailed, Draft.Draft>;
   /**
    * Carry out a plan's steps in order, then run the tools `Plan.toolRuns`
    * names for it, in its order.
@@ -210,6 +249,7 @@ export interface Committed extends Plan.ToolRuns {
  *
  * ```ts
  * import { Effect } from "effect"
+ * import * as Draft from "@camocado/clikit/Draft"
  * import * as Model from "@camocado/repokit/Model"
  * import * as Repo from "@camocado/repokit/Repo"
  *
@@ -217,9 +257,8 @@ export interface Committed extends Plan.ToolRuns {
  *   const repo = yield* Repo.Repo
  *   const template = yield* repo.template("pkg-effect")
  *   const name = yield* Model.decodeNewPackageName("widget")
- *   const plan = yield* repo.planCreate({ template, name, visibility: "private" })
- *   const committed = yield* repo.commit(plan, { install: true })
- *   return committed.written
+ *   yield* repo.planCreate({ template, name, visibility: "private", install: true })
+ *   return yield* (yield* Draft.Draft).commit
  * })
  * ```
  *
@@ -246,57 +285,32 @@ export const make = Effect.fnUntraced(function* (given: string) {
   const toolchain = yield* Toolchain.Toolchain;
   const root = yield* fs.realPath(given).pipe(fileSystemFailed("resolve", given));
 
-  /** Planners take the same platform path service the disk work uses. */
-  const withPath = Effect.provideService(Path.Path, path);
-
   /** Fragments and templates ship inside the CLI package, wherever it runs from. */
   const fragmentsDir = path.resolve(import.meta.dirname, "../fragments");
   const templatesDir = path.resolve(import.meta.dirname, "../templates");
 
-  const readManifest = Effect.fnUntraced(function* (file: string) {
-    const text = yield* fs.readFileString(file).pipe(fileSystemFailed("read", file));
-    return yield* decodeText(text, file);
+  const readFragment = Effect.fnUntraced(function* (name: string) {
+    const file = path.join(fragmentsDir, name);
+    return { file, text: yield* fs.readFileString(file).pipe(fileSystemFailed("read", file)) };
+  });
+  const publicManifest = yield* readFragment("package.public.json");
+
+  const members = yield* Members.make({
+    root,
+    templatesDir: yield* fs.realPath(templatesDir).pipe(fileSystemFailed("resolve", templatesDir)),
+    fragments: {
+      buildConfig: (yield* readFragment(BUILD_CONFIG)).text,
+      manifest: (yield* decodeText(publicManifest.text, publicManifest.file)).json,
+    },
+    listed: toolchain.listMembers(root),
   });
 
-  const readIfExists = Effect.fnUntraced(function* (file: string) {
-    return (yield* fs.exists(file).pipe(fileSystemFailed("stat", file)))
-      ? yield* fs.readFileString(file).pipe(fileSystemFailed("read", file))
-      : undefined;
-  });
-
-  const readSnapshot = Effect.fn("Repo.readSnapshot")(function* () {
-    const templates = yield* fs
-      .realPath(templatesDir)
-      .pipe(fileSystemFailed("resolve", templatesDir));
-
-    const members: Array<Snapshot.Member> = [];
-    for (const dir of yield* toolchain.listMembers(root)) {
-      members.push({
-        dir,
-        kind:
-          dir === root
-            ? "root"
-            : path.relative(templates, dir).startsWith("..")
-              ? "package"
-              : "template",
-        ...(yield* readManifest(path.join(dir, "package.json"))),
-        buildConfig: yield* readIfExists(path.join(dir, BUILD_CONFIG)),
-      });
-    }
-
-    const buildConfigFragment = path.join(fragmentsDir, BUILD_CONFIG);
-    const snapshot: Snapshot.Snapshot = {
-      root,
-      members,
-      fragments: {
-        buildConfig: yield* fs
-          .readFileString(buildConfigFragment)
-          .pipe(fileSystemFailed("read", buildConfigFragment)),
-        manifest: (yield* readManifest(path.join(fragmentsDir, "package.public.json"))).json,
-      },
-    };
-    return snapshot;
-  });
+  /** Planners read this Repo's members, with the same platform path service the disk work uses. */
+  const inRepo = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+    effect.pipe(
+      Effect.provideService(Members.Members, members),
+      Effect.provideService(Path.Path, path),
+    );
 
   /** `{a,b}`: one glob segment matching any of `names`; a single name as itself, which braces don't expand. */
   const anyOf = (names: Iterable<string>) => {
@@ -305,15 +319,11 @@ export const make = Effect.fnUntraced(function* (given: string) {
   };
 
   /**
-   * The text of each file under `dir` with one of `extensions`, keyed by its
-   * `/`-separated path. Directories named in `prune` are never read.
+   * The `/`-separated path of each file under `dir` with one of `extensions`.
+   * Directories named in `prune` are never read.
    */
-  const collect = Effect.fnUntraced(function* (
-    dir: string,
-    prune: ReadonlySet<string>,
-    extensions: ReadonlyArray<string>,
-  ) {
-    const matching = yield* fs
+  const filesIn = (dir: string, prune: ReadonlySet<string>, extensions: ReadonlyArray<string>) =>
+    fs
       .glob(
         PathFilter.select(
           [
@@ -325,8 +335,15 @@ export const make = Effect.fnUntraced(function* (given: string) {
         { root: dir },
       )
       .pipe(fileSystemFailed("read", dir));
+
+  /** The text of each file `filesIn` finds, keyed by its path. */
+  const collect = Effect.fnUntraced(function* (
+    dir: string,
+    prune: ReadonlySet<string>,
+    extensions: ReadonlyArray<string>,
+  ) {
     const files = new Map<string, string>();
-    for (const file of matching) {
+    for (const file of yield* filesIn(dir, prune, extensions)) {
       const full = path.join(dir, file);
       files.set(file, yield* fs.readFileString(full).pipe(fileSystemFailed("read", full)));
     }
@@ -334,27 +351,9 @@ export const make = Effect.fnUntraced(function* (given: string) {
   });
 
   /** Every source file and manifest a repo-wide rename could touch. */
-  const readSources = Effect.fn("Repo.readSources")(function* () {
-    const files = yield* collect(root, Rename.REPO_PRUNE, Rename.REPO_EXTENSIONS);
-    const sources: Snapshot.Sources = new Map(
-      [...files].map(([file, contents]) => [path.join(root, file), contents]),
-    );
-    return sources;
-  });
-
-  /**
-   * The snapshot and sources are read once and kept until `apply` writes, so
-   * one command plans from one view of the repo and runs `pnpm ls` once.
-   */
-  const [load, forgetSnapshot] = yield* Effect.cachedInvalidateWithTTL(
-    readSnapshot(),
-    Duration.infinity,
-  );
-  const [loadSources, forgetSources] = yield* Effect.cachedInvalidateWithTTL(
-    readSources(),
-    Duration.infinity,
-  );
-  const forget = Effect.andThen(forgetSnapshot, forgetSources);
+  const sources = Effect.map(filesIn(root, Rename.REPO_PRUNE, Rename.REPO_EXTENSIONS), (files) =>
+    files.map((file) => path.join(root, file)),
+  ).pipe(Effect.withSpan("Repo.sources"));
 
   /**
    * Every template directory that looks like a package. Read from disk so
@@ -394,63 +393,46 @@ export const make = Effect.fnUntraced(function* (given: string) {
     return { name, dir, files, pruned } satisfies Snapshot.Template;
   });
 
-  // Read afresh: the Draft's commit, unlike `commit`, doesn't forget what was loaded.
-  const check = Effect.gen(function* () {
-    const written = yield* Plan.check(yield* readSnapshot()).pipe(withPath);
-    if (written.length > 0) {
-      const draft = yield* Draft.Draft;
-      yield* draft.afterCommitAction("vp fmt", toolchain.format(root, written));
+  /**
+   * Runs a planner, then queues the tools that follow what it held: the one
+   * place that decides them. One that relinks installs, then formats what it
+   * wrote: the formatter loads the Repo's config, which can import a package by
+   * a name only the install links. So without the install, the format is the
+   * user's to run too.
+   */
+  const withTools = Effect.fnUntraced(function* <A, E, R>(
+    planner: Effect.Effect<A, E, R>,
+    options: InstallOption & {
+      /** Whether the plan adds, renames, removes or links a package. */
+      readonly relinks: (plan: A) => boolean;
+    },
+  ) {
+    const draft = yield* Draft.Draft;
+    const written = yield* Ref.make<ReadonlySet<string>>(new Set());
+    const recording = Draft.Draft.of({
+      ...draft,
+      writeFileString: (file, contents) =>
+        draft
+          .writeFileString(file, contents)
+          .pipe(Effect.andThen(Ref.update(written, (files) => new Set([...files, file])))),
+    });
+    const plan = yield* planner.pipe(Effect.provideService(Draft.Draft, recording), inRepo);
+    const relinks = options.relinks(plan);
+    const leaveToUser = relinks && !options.install;
+    if (relinks) {
+      yield* draft.afterCommitAction("vp install", toolchain.install(root), { leaveToUser });
     }
-  }).pipe(Effect.withSpan("Repo.check"));
-
-  const planCreateIn = Effect.fn("Repo.planCreate")(function* (
-    input: Omit<Plan.CreateInput, "snapshot">,
-  ) {
-    // A directory that is not a package in the repo still blocks the copy.
-    const target = path.join(root, Packages.PACKAGES_DIR, input.name.name);
-    if (yield* fs.exists(target).pipe(fileSystemFailed("stat", target))) {
-      return yield* new RepoError.AlreadyExists({ dir: target });
+    const files = [...(yield* Ref.get(written))];
+    if (files.length > 0) {
+      yield* draft.afterCommitAction("vp fmt", toolchain.format(root, files), { leaveToUser });
     }
-    return yield* Plan.create({ ...input, snapshot: yield* load }).pipe(withPath);
+    return plan;
   });
 
-  const planMakePublicIn = Effect.fn("Repo.planMakePublic")(function* (
-    input: Omit<Plan.MakePublicInput, "snapshot" | "sources">,
-  ) {
-    const snapshot = yield* load;
-    return yield* Plan.makePublic({ ...input, snapshot, sources: yield* loadSources }).pipe(
-      withPath,
-    );
-  });
-
-  const planRemoveIn = Effect.fn("Repo.planRemove")(function* (name: Model.PackageRef) {
-    return yield* Plan.remove({ snapshot: yield* load, name }).pipe(withPath);
-  });
-
-  const addableDependenciesIn = Effect.fn("Repo.addableDependencies")(function* (input: {
-    readonly target: Model.PackageRef;
-    readonly field: Plan.AddableField;
-  }) {
-    return yield* RepoDependencies.addChoices({ ...input, snapshot: yield* load, path });
-  });
-
-  const removableDependenciesIn = Effect.fn("Repo.removableDependencies")(function* (input: {
-    readonly target: Model.PackageRef;
-  }) {
-    return yield* RepoDependencies.removeChoices({ ...input, snapshot: yield* load, path });
-  });
-
-  const planAddDependencyIn = Effect.fn("Repo.planAddDependency")(function* (
-    input: Omit<Plan.AddDependencyInput, "snapshot">,
-  ) {
-    return yield* Plan.addDependency({ ...input, snapshot: yield* load }).pipe(withPath);
-  });
-
-  const planRemoveDependencyIn = Effect.fn("Repo.planRemoveDependency")(function* (
-    input: Omit<Plan.RemoveDependencyInput, "snapshot">,
-  ) {
-    return yield* Plan.removeDependency({ ...input, snapshot: yield* load }).pipe(withPath);
-  });
+  const always = () => true;
+  /** A dependency plan that changed nothing has nothing to link. */
+  const changed = ({ change }: { readonly change: Plan.AddChange | Plan.RemoveChange }) =>
+    change._tag !== "Unchanged";
 
   const examplesFragment = path.join(fragmentsDir, "tsconfig.examples.json");
 
@@ -521,9 +503,8 @@ export const make = Effect.fnUntraced(function* (given: string) {
   const checkExamples = Effect.fn("Repo.checkExamples")(function* (options: {
     readonly compiler: Toolchain.Compiler;
   }) {
-    const snapshot = yield* load;
     const checked = yield* Effect.forEach(
-      snapshot.members,
+      yield* members.all,
       (member) =>
         Effect.map(checkPackageExamples(member.dir, options.compiler), (result) => ({
           member,
@@ -580,11 +561,7 @@ export const make = Effect.fnUntraced(function* (given: string) {
     );
 
     const written = Plan.written(plan.steps);
-    // Whatever happened, the disk may have changed: the next read starts fresh.
-    yield* run.pipe(
-      Effect.onError(() => rollback),
-      Effect.ensuring(forget),
-    );
+    yield* run.pipe(Effect.onError(() => rollback));
     const tools = Plan.toolRuns(plan, options);
     const runTool: Record<Plan.Tool, Effect.Effect<void, CliKitError.ProcessFailed>> = {
       "vp install": toolchain.install(root),
@@ -598,24 +575,29 @@ export const make = Effect.fnUntraced(function* (given: string) {
     root,
     templates,
     template,
-    publicScope: Effect.map(load, (snapshot) =>
-      SettingsBlock.publicScope(Packages.settingsOf(snapshot)),
+    publicScope: Effect.map(members.all, (all) =>
+      SettingsBlock.publicScope(Packages.settingsOf(all)),
     ),
-    privatePackages: load.pipe(Effect.flatMap(Packages.privatePackages), withPath),
-    removablePackages: load.pipe(Effect.flatMap(Packages.removablePackages), withPath),
-    dependencyTargets: Effect.map(load, (snapshot) =>
-      RepoDependencies.candidates({ snapshot, path, side: "target" }).map(
+    privatePackages: inRepo(Packages.privatePackages),
+    removablePackages: inRepo(Packages.removablePackages),
+    dependencyTargets: Effect.map(inRepo(Packages.current), (repo) =>
+      RepoDependencies.candidates({ ...repo, side: "target" }).map(
         ({ member, name }): Model.ListedPackage => ({ packageName: name, packagePath: member.dir }),
       ),
     ),
-    addableDependencies: addableDependenciesIn,
-    removableDependencies: removableDependenciesIn,
-    planAddDependency: planAddDependencyIn,
-    planRemoveDependency: planRemoveDependencyIn,
-    check,
-    planCreate: planCreateIn,
-    planMakePublic: planMakePublicIn,
-    planRemove: planRemoveIn,
+    addableDependencies: (input) => inRepo(RepoDependencies.addChoices(input)),
+    removableDependencies: (input) => inRepo(RepoDependencies.removeChoices(input)),
+    check: withTools(Plan.check(), { install: true, relinks: () => false }),
+    planCreate: ({ install, ...input }) =>
+      withTools(Plan.create(input), { install, relinks: always }),
+    planMakePublic: ({ install, ...input }) =>
+      withTools(Plan.makePublic({ ...input, sources }), { install, relinks: always }),
+    planRemove: ({ install, ...input }) =>
+      withTools(Plan.remove(input), { install, relinks: always }),
+    planAddDependency: ({ install, ...input }) =>
+      withTools(Plan.addDependency(input), { install, relinks: changed }),
+    planRemoveDependency: ({ install, ...input }) =>
+      withTools(Plan.removeDependency(input), { install, relinks: changed }),
     checkExamples,
     commit,
   });
