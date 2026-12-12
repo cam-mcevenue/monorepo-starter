@@ -22,7 +22,10 @@ export const Finding = Schema.Struct({
    * `CliKit.Root`.
    */
   location: Schema.String,
-  /** Plain text: what's wrong, and for one that needs a decision, what to do about it. */
+  /**
+   * Plain text: what's wrong, and for one that needs a decision, what to do
+   * about it. Later lines print indented under the first.
+   */
   problem: Schema.String,
   /** Whether the command's `--fix` fixes it; otherwise it needs a decision. */
   fixable: Schema.Boolean,

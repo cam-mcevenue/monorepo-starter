@@ -25,6 +25,16 @@ import * as CommandToRun from "./internal/command-to-run.ts";
 const FIX = "fix";
 
 /**
+ * What a check's Result may be: one that reports file changes as the Draft's
+ * does, or one with neither field, from a command that changes no files.
+ * `object &` is there because TypeScript refuses a Result that shares no field
+ * with a type whose fields are all optional.
+ */
+type Checked =
+  | Pick<Draft.Committed, "dryRun" | "changes">
+  | (object & { readonly dryRun?: never; readonly changes?: never });
+
+/**
  * The `--fix` flag to declare as `fix` in a checking command's config.
  *
  * @category constants
@@ -99,6 +109,10 @@ const commands = Effect.gen(function* () {
  * are made, and only what was reported is left. It fails with
  * `CliKitError.CheckFailed`.
  *
+ * A command that changes no files returns a Result without `dryRun` and
+ * `changes`, and needs neither `flag` nor `provide`: only what it reported to
+ * `Findings` fails it.
+ *
  * It provides `Findings`, so it goes on the handler ahead of `Output.command`.
  * A command that finds something fixable and doesn't declare `flag` is a
  * defect: nothing could fix it.
@@ -127,21 +141,20 @@ const commands = Effect.gen(function* () {
  * @category combinators
  * @since 1.0.0
  */
-export const failOnFindings = Effect.fn("Check.failOnFindings")(function* <
-  A extends Pick<Draft.Committed, "dryRun" | "changes">,
-  E,
-  R,
->(handler: Effect.Effect<A, E, R>) {
+export const failOnFindings = Effect.fn("Check.failOnFindings")(function* <A extends Checked, E, R>(
+  handler: Effect.Effect<A, E, R>,
+) {
   const collected = yield* Findings.make;
   const result = yield* Effect.provideService(handler, Findings.Findings, collected);
-  const toFix = result.dryRun ? result.changes.map(fixable) : [];
+  const { dryRun = false, changes = [] } = result;
+  const toFix = dryRun ? changes.map(fixable) : [];
   const findings = [...toFix, ...(yield* collected.reported)];
   if (findings.length === 0) {
     return result;
   }
   const { command, toFix: fixCommand } = yield* commands;
   if (toFix.length === 0) {
-    return yield* new CliKitError.CheckFailed({ findings, changes: result.changes, command });
+    return yield* new CliKitError.CheckFailed({ findings, changes, command });
   }
   if (fixCommand === undefined) {
     return yield* Effect.die(

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json.schemastore.org/tsconfig",
-  // What `rk docs check` adds to a package's own tsconfig.json to typecheck the
+  // What `rk jsdoc typecheck` adds to a package's own tsconfig.json to typecheck the
   // examples in its doc comments. Every other option is the package's own.
   "compilerOptions": {
     // An example ends in a value it shows, not one it uses: `const layer = …`.

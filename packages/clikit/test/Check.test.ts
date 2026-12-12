@@ -2,7 +2,7 @@ import * as NodeFs from "node:fs";
 import * as NodePath from "node:path";
 import { NodeServices } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
-import { ConfigProvider, Effect, Exit, Layer, Ref, Runtime, Stdio } from "effect";
+import { ConfigProvider, Effect, Exit, Layer, Ref, Runtime, Schema, Stdio } from "effect";
 import { Argument, Command, TerminalCapabilities } from "effect/cli";
 import { TestConsole } from "effect/testing";
 import * as Check from "@camocado/clikit/Check";
@@ -250,6 +250,72 @@ describe("a check that declares no --fix", () => {
       );
     }).pipe(Effect.provide(inMemory)),
   );
+});
+
+describe("a check whose Result has no file changes", () => {
+  /** `toy lint`, which reads no Draft and takes no --fix: reports `problems`, or counts what it read. */
+  const runLint = (problems: ReadonlyArray<string>, flags: ReadonlyArray<string> = []) => {
+    const lint = Command.make("lint", {}, () =>
+      Effect.gen(function* () {
+        const findings = yield* Findings.Findings;
+        yield* Effect.forEach(problems, (problem) =>
+          findings.report({ location: `${at("a.ts")}:3:1`, problem }),
+        );
+        return { read: 2 };
+      }).pipe(
+        Check.failOnFindings,
+        Output.command({
+          result: Schema.Struct({ read: Schema.Int }),
+          text: ({ read }) => Effect.succeed([`read ${read}`]),
+        }),
+      ),
+    );
+    return Command.run(
+      Command.make("toy").pipe(Command.withSubcommands([lint]), CliKit.withRunMode),
+      { version: "1.0.0" },
+    ).pipe(
+      Effect.provide(
+        Layer.provideMerge(
+          CliKit.layer({ invocation: "npx toy", rootMarker: "package.json" }),
+          platform(["lint", ...flags]),
+        ),
+      ),
+      Effect.exit,
+      Effect.map(exitCodeOf),
+    );
+  };
+
+  it.effect("passes its Result on as it is when it finds nothing", () =>
+    Effect.gen(function* () {
+      expect(yield* runLint([], ["--json"])).toBe(0);
+      expect(JSON.parse((yield* stdoutLines).join("\n"))).toEqual({ read: 2 });
+    }),
+  );
+
+  it.effect("fails listing its Findings, a problem's later lines indented under it", () =>
+    Effect.gen(function* () {
+      expect(yield* runLint(["is wrong.\n  Because of this.", "is also wrong"])).toBe(1);
+      expect(yield* stdoutLines).toEqual([]);
+      expect(yield* stderr).toContain(
+        [
+          "ERROR",
+          "  [a.ts:3:1]: is wrong.",
+          "      Because of this.",
+          "  [a.ts:3:1]: is also wrong",
+          "  toy lint: 2 problems found",
+        ].join("\n"),
+      );
+    }),
+  );
+});
+
+describe("a check whose Result has changes but no dryRun", () => {
+  it("doesn't compile, since nothing says whether they were made", () => {
+    const handler = Effect.succeed({ changes: [] });
+    // @ts-expect-error: dryRun is missing from the Result
+    const checked = Check.failOnFindings(handler);
+    expect(checked).toBeDefined();
+  });
 });
 
 describe("a command that reports Findings", () => {
