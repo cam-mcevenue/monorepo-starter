@@ -59,6 +59,14 @@ export * as Draft from "./Draft.ts";
 export * as DraftOutput from "./DraftOutput.ts";
 
 /**
+ * Test support for code that changes files through the Draft: a Draft whose
+ * files are held in memory.
+ *
+ * @since 1.0.0
+ */
+export * as DraftTesting from "./DraftTesting.ts";
+
+/**
  * The `--dry-run` flag and the dry-run mode available to a command's handler.
  *
  * @since 1.0.0
@@ -67,7 +75,7 @@ export * as DryRun from "./DryRun.ts";
 
 /**
  * A run's held changes, which every Draft layer shares: a layer supplies how
- * it reads and changes its files. Also the in-memory layer, for tests.
+ * it reads and changes its files.
  *
  * @since 1.0.0
  */

@@ -10,6 +10,7 @@ import * as Draft from "@camocado/clikit/Draft";
 import * as DraftOutput from "@camocado/clikit/DraftOutput";
 import * as DryRun from "@camocado/clikit/DryRun";
 import * as HeldChanges from "@camocado/clikit/HeldChanges";
+import * as DraftTesting from "@camocado/clikit/DraftTesting";
 import * as Output from "@camocado/clikit/Output";
 
 /**
@@ -117,7 +118,7 @@ const json = Effect.map(stdoutLines, (lines): unknown => {
   return JSON.parse(lines[0] ?? "");
 });
 
-const inMemory = HeldChanges.layerMemory({ files: disk });
+const inMemory = DraftTesting.layerMemory({ files: disk });
 
 describe("a command's Draft", () => {
   it.effect("reads back its own earlier writes before committing, and commits them", () =>
@@ -322,6 +323,141 @@ describe("a read", () => {
         { _tag: "Create", path: at("other.md") },
       ]);
     }).pipe(Effect.provide(inMemory)),
+  );
+});
+
+describe("the in-memory Draft", () => {
+  it.effect("keeps a directory when what it held is removed, as a disk does", () =>
+    Effect.gen(function* () {
+      const draft = yield* Draft.Draft;
+      yield* draft.remove(at("templates/basic/src/index.ts"));
+      yield* draft.commit.pipe(Effect.provideService(DryRun.DryRun, false));
+      expect(yield* draft.exists(at("templates/basic/src"))).toBe(true);
+      expect(yield* draft.readDirectory(at("templates/basic/src"))).toEqual([]);
+    }).pipe(Effect.provide(inMemory)),
+  );
+
+  it.effect("merges a copy onto a directory into it, its files replacing those there", () =>
+    Effect.gen(function* () {
+      const draft = yield* Draft.Draft;
+      yield* draft.writeFileString(at("widget/package.json"), "old");
+      yield* draft.writeFileString(at("widget/kept.txt"), "kept");
+      yield* draft.commit.pipe(Effect.provideService(DryRun.DryRun, false));
+      yield* draft.copy(at("templates/basic"), at("widget"));
+      yield* draft.commit.pipe(Effect.provideService(DryRun.DryRun, false));
+      expect(yield* draft.readDirectory(at("widget"))).toEqual(["kept.txt", "package.json", "src"]);
+      expect(yield* contentsAt("widget/package.json")).toBe("{}");
+      expect(yield* contentsAt("widget/kept.txt")).toBe("kept");
+    }).pipe(Effect.provide(inMemory)),
+  );
+
+  it.effect("takes paths with backslashes between names", () =>
+    Effect.gen(function* () {
+      const draft = yield* Draft.Draft;
+      yield* draft.writeFileString("C:\\repo\\docs\\notes.md", "- notes");
+      expect(yield* draft.exists("C:\\repo\\docs")).toBe(true);
+      expect(yield* draft.readDirectory("C:\\repo")).toEqual(["README.md", "docs"]);
+    }).pipe(
+      Effect.provide(DraftTesting.layerMemory({ files: { "C:\\repo\\README.md": "# Repo" } })),
+    ),
+  );
+});
+
+/**
+ * Files in a map, for a layer of the test's own: a directory is there while
+ * a file is inside it or a copy made it, as on a disk, and a write to
+ * `blocked` fails as a disk would.
+ */
+const failingFiles = Effect.fnUntraced(function* (options: {
+  readonly files: Readonly<Record<string, string>>;
+  readonly blocked: string;
+}) {
+  const files = yield* Ref.make<ReadonlyMap<string, string>>(
+    new Map(Object.entries(options.files)),
+  );
+  /** The directories copies made, which stay when emptied. */
+  const made = yield* Ref.make<ReadonlySet<string>>(new Set());
+  const isUnder = (dir: string, path: string) => path === dir || path.startsWith(`${dir}/`);
+  /** `path` and every directory above it. */
+  const andParents = (path: string) =>
+    path
+      .split("/")
+      .slice(1)
+      .map((_, index, names) => `/${names.slice(0, index + 1).join("/")}`);
+  const missing = (path: string) =>
+    PlatformError.systemError({
+      _tag: "NotFound",
+      module: "Test",
+      method: "read",
+      pathOrDescriptor: path,
+    });
+  return {
+    readFileString: (path) =>
+      Effect.flatMap(Ref.get(files), (now) => {
+        const contents = now.get(path);
+        return contents === undefined ? missing(path) : Effect.succeed(contents);
+      }),
+    exists: (path) =>
+      Effect.map(
+        Effect.all([Ref.get(files), Ref.get(made)]),
+        ([now, dirs]) => dirs.has(path) || [...now.keys()].some((file) => isUnder(path, file)),
+      ),
+    readDirectory: (path) => missing(path),
+    apply: HeldChanges.HeldChange.$match({
+      Write: ({ path, contents }) =>
+        path === options.blocked
+          ? PlatformError.systemError({
+              _tag: "PermissionDenied",
+              module: "Test",
+              method: "write",
+              pathOrDescriptor: path,
+            })
+          : Ref.update(files, (now) => new Map(now).set(path, contents)),
+      Copy: ({ from, to }) =>
+        Effect.andThen(
+          Ref.update(made, (dirs) => new Set([...dirs, ...andParents(to)])),
+          Ref.update(
+            files,
+            (now) =>
+              new Map([
+                ...now,
+                ...[...now]
+                  .filter(([file]) => isUnder(from, file))
+                  .map(([file, contents]): [string, string] => [
+                    `${to}${file.slice(from.length)}`,
+                    contents,
+                  ]),
+              ]),
+          ),
+        ),
+      Remove: ({ path }) =>
+        Effect.andThen(
+          Ref.update(made, (dirs) => new Set([...dirs].filter((dir) => !isUnder(path, dir)))),
+          Ref.update(files, (now) => new Map([...now].filter(([file]) => !isUnder(path, file)))),
+        ),
+    }),
+  } satisfies HeldChanges.Files;
+});
+
+describe("a commit that fails partway", () => {
+  it.effect("removes the directories its copies made, and runs no action", () =>
+    Effect.gen(function* () {
+      const files = yield* failingFiles({ files: disk, blocked: at("blocked.txt") });
+      const draft = yield* HeldChanges.make(files);
+      const ran = yield* Ref.make(false);
+      yield* draft.copy(at("templates/basic"), at("packages/new/widget"));
+      yield* draft.copy(at("templates/basic"), at("templates/basic-copy"));
+      yield* draft.writeFileString(at("blocked.txt"), "never");
+      yield* draft.afterCommitAction("vp install", Ref.set(ran, true));
+      const error = yield* Effect.flip(
+        draft.commit.pipe(Effect.provideService(DryRun.DryRun, false)),
+      );
+      expect(error).toMatchObject({ _tag: "PlatformError" });
+      expect(yield* files.exists(at("packages"))).toBe(false);
+      expect(yield* files.exists(at("templates/basic-copy"))).toBe(false);
+      expect(yield* files.exists(at("templates/basic"))).toBe(true);
+      expect(yield* Ref.get(ran)).toBe(false);
+    }),
   );
 });
 

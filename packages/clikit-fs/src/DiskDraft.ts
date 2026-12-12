@@ -14,7 +14,13 @@ import * as Draft from "@camocado/clikit/Draft";
 import * as HeldChanges from "@camocado/clikit/HeldChanges";
 import { Effect, FileSystem, Layer, Path } from "effect";
 
-const make = Effect.gen(function* () {
+/**
+ * The Draft on the disk, built from a `FileSystem` and a `Path`.
+ *
+ * @category constructors
+ * @since 1.0.0
+ */
+export const make = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const parentOf = (file: string) => fs.makeDirectory(path.dirname(file), { recursive: true });

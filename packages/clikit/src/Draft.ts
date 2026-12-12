@@ -9,7 +9,8 @@
  * `Committed`, which `DraftOutput` prints.
  *
  * This module is the contract. `HeldChanges` builds a Draft from how a layer
- * reads and changes its files, and ships the in-memory layer for tests; CliKit
+ * reads and changes its files, and `DraftTesting` has the in-memory layer for
+ * tests; CliKit
  * does no I/O of its own, and a CLI provides a layer that works on the disk
  * (ADR-0006). The service has no default, so a program that requires it
  * without providing a layer doesn't compile.
