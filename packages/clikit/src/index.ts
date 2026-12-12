@@ -45,7 +45,8 @@ export * as Confirmation from "./Confirmation.ts";
 
 /**
  * The Draft: the changes a command has made to files but not yet written,
- * committed or shown by a dry run, and printed as a Result.
+ * committed or shown by a dry run, and printed as a Result. The contract
+ * every Draft layer meets.
  *
  * @since 1.0.0
  */
@@ -57,6 +58,14 @@ export * as Draft from "./Draft.ts";
  * @since 1.0.0
  */
 export * as DryRun from "./DryRun.ts";
+
+/**
+ * A run's held changes, which every Draft layer shares: a layer supplies how
+ * it reads and changes its files.
+ *
+ * @since 1.0.0
+ */
+export * as HeldChanges from "./HeldChanges.ts";
 
 /**
  * Printing a command's Result, as JSON under `--json` and as text otherwise.

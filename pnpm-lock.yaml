@@ -258,6 +258,22 @@ importers:
         specifier: catalog:effect
         version: 4.2.1
 
+  packages/clikit-fs:
+    dependencies:
+      '@camocado/clikit':
+        specifier: workspace:^
+        version: link:../clikit
+    devDependencies:
+      '@effect/platform-node':
+        specifier: catalog:effect
+        version: 4.2.1(effect@4.2.1)(redis@6.3.1)
+      '@effect/vitest':
+        specifier: catalog:effect
+        version: 4.2.1(effect@4.2.1)(vitest@5.1.2)
+      effect:
+        specifier: catalog:effect
+        version: 4.2.1
+
   packages/oxlint-plugin:
     devDependencies:
       '@effect/vitest':

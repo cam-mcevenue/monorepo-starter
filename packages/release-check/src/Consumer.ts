@@ -52,6 +52,12 @@ export interface Service {
   readonly packages: ReadonlyArray<string>;
   /** Run the installed `rk` in the throwaway Repo, as a separate process. */
   readonly rk: (args: ReadonlyArray<string>) => Effect.Effect<Ran, StepFailed>;
+  /**
+   * Run `node` in the throwaway Repo, as a separate process: a script there
+   * imports the Public packages as a CLI built on them does, with `effect`
+   * and `@effect/platform-node` beside them.
+   */
+  readonly node: (args: ReadonlyArray<string>) => Effect.Effect<Ran, StepFailed>;
 }
 
 /**
@@ -197,7 +203,8 @@ const pack = Effect.fnUntraced(function* (packages: ReadonlyArray<Public>) {
  * `tsconfig.base.json`, the `effect` and `tooling` catalogs, and the
  * `"repokit"` settings block. Each Public package is a dependency, and an
  * override, by its tarball, so one depending on another resolves to the
- * tarball too, not to npm.
+ * tarball too, not to npm. `effect` and `@effect/platform-node` are
+ * dependencies too, as they are of a CLI built on the Public packages.
  */
 const layoutFiles = (options: {
   readonly tarballs: ReadonlyMap<string, string>;
@@ -215,7 +222,11 @@ const layoutFiles = (options: {
         version: "0.0.0",
         private: true,
         type: "module",
-        devDependencies: byTarball,
+        devDependencies: {
+          ...byTarball,
+          effect: "catalog:effect",
+          "@effect/platform-node": "catalog:effect",
+        },
         repokit: { privateScope: CONSUMER_SCOPE },
       },
       null,
@@ -228,6 +239,7 @@ const layoutFiles = (options: {
       "  effect:",
       `    effect: ${yaml(options.effectVersion)}`,
       `    "@effect/vitest": ${yaml(options.effectVersion)}`,
+      `    "@effect/platform-node": ${yaml(options.effectVersion)}`,
       "  tooling: {}",
       `overrides: ${yaml(byTarball)}`,
       "",
@@ -271,13 +283,16 @@ export const make = Effect.gen(function* () {
   yield* run(ChildProcess.make("pnpm", ["install", "--prefer-offline"], { cwd: consumer }));
 
   const bin = path.join(consumer, "node_modules/.bin/rk");
+  const inConsumer = (command: ChildProcess.StandardCommand) =>
+    ran(command).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
   return Consumer.of({
     root: consumer,
     packages: packages.map((pkg) => pkg.name),
     rk: Effect.fn("Consumer.rk")(function* (args: ReadonlyArray<string>) {
-      return yield* ran(ChildProcess.make(bin, args, { cwd: consumer })).pipe(
-        Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
-      );
+      return yield* inConsumer(ChildProcess.make(bin, args, { cwd: consumer }));
+    }),
+    node: Effect.fn("Consumer.node")(function* (args: ReadonlyArray<string>) {
+      return yield* inConsumer(ChildProcess.make("node", args, { cwd: consumer }));
     }),
   });
 });
