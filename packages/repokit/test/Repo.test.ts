@@ -2,6 +2,10 @@ import { NodeServices } from "@effect/platform-node";
 import { describe, expect, layer } from "@effect/vitest";
 import { Effect, FileSystem, Layer, Path, Ref } from "effect";
 import * as CliKit from "@camocado/clikit/CliKit";
+import * as Draft from "@camocado/clikit/Draft";
+import * as DryRun from "@camocado/clikit/DryRun";
+import * as Findings from "@camocado/clikit/Findings";
+import * as DraftDisk from "@camocado/clikit-fs/DraftDisk";
 import { ProcessExited } from "@camocado/clikit/CliKitError";
 import * as RepoError from "@camocado/repokit/RepoError";
 import type { JsonObject } from "@camocado/repokit/Manifest";
@@ -125,39 +129,62 @@ const exists = Effect.fnUntraced(function* (root: string, file: string) {
   return yield* fs.exists(`${root}/${file}`);
 });
 
+/** Check the Repo and commit what it holds, or under a dry run only report it. */
+const checkAndCommit = Effect.fnUntraced(function* (
+  repo: Repo.Service,
+  options: { readonly dryRun: boolean },
+) {
+  const draft = yield* Draft.Draft;
+  yield* repo.check.pipe(Effect.provideServiceEffect(Findings.Findings, Findings.make));
+  return yield* draft.commit.pipe(Effect.provideService(DryRun.DryRun, options.dryRun));
+});
+
 layer(NodeServices.layer)("Repo", (it) => {
-  describe("planSync and commit", () => {
-    it.effect("writes the plan and formats it without an install, and a second plan is empty", () =>
-      Effect.gen(function* () {
-        const observed = yield* makeObserved;
-        yield* inRepo(
-          {
-            "packages/foo/package.json": {
-              name: "@acme/foo",
-              exports: { ".": "./src/index.ts" },
-              dependencies: { "@acme/bar": "workspace:*" },
+  describe("check", () => {
+    it.effect(
+      "writes nothing until the Draft commits, then formats, and a second check is empty",
+      () =>
+        Effect.gen(function* () {
+          const observed = yield* makeObserved;
+          yield* inRepo(
+            {
+              "packages/foo/package.json": {
+                name: "@acme/foo",
+                exports: { ".": "./src/index.ts" },
+                dependencies: { "@acme/bar": "workspace:*" },
+              },
+              "packages/bar/package.json": { name: "@acme/bar" },
+              "packages/bar/tsconfig.build.json": `{\n  // keep me\n  "extends": "./tsconfig.json",\n  "references": []\n}\n`,
             },
-            "packages/bar/package.json": { name: "@acme/bar" },
-            "packages/bar/tsconfig.build.json": `{\n  // keep me\n  "extends": "./tsconfig.json",\n  "references": []\n}\n`,
-          },
-          (repo, root) =>
-            Effect.gen(function* () {
-              // Sync renames nothing, so it formats even when an install is allowed.
-              const committed = yield* repo.commit(yield* repo.planSync, { install: true });
-              expect(committed.written).toContain(`${repo.root}/packages/foo/tsconfig.build.json`);
-              expect(committed).toMatchObject({ runs: ["vp fmt"], userRuns: [] });
-              expect(yield* Ref.get(observed.ran)).toEqual([
-                { tool: "format", files: committed.written },
-              ]);
-              expect(yield* read(root, "packages/foo/tsconfig.build.json")).toContain(
-                '{ "path": "../bar/tsconfig.build.json" }',
-              );
-              expect(yield* read(root, "packages/bar/tsconfig.build.json")).toContain("// keep me");
-              expect((yield* repo.planSync).steps).toEqual([]);
-            }),
-          { observed },
-        );
-      }),
+            (repo, root) =>
+              Effect.gen(function* () {
+                expect(yield* checkAndCommit(repo, { dryRun: true })).toMatchObject({
+                  runs: ["vp fmt"],
+                });
+                expect(yield* exists(root, "packages/foo/tsconfig.build.json")).toBe(false);
+                expect(yield* Ref.get(observed.ran)).toEqual([]);
+
+                const committed = yield* checkAndCommit(repo, { dryRun: false });
+                const files = committed.changes.flatMap((change) =>
+                  "path" in change ? [change.path] : [],
+                );
+                expect(files).toContain(`${repo.root}/packages/foo/tsconfig.build.json`);
+                expect(committed).toMatchObject({ runs: ["vp fmt"], userRuns: [] });
+                expect(yield* Ref.get(observed.ran)).toEqual([{ tool: "format", files }]);
+                expect(yield* read(root, "packages/foo/tsconfig.build.json")).toContain(
+                  '{ "path": "../bar/tsconfig.build.json" }',
+                );
+                expect(yield* read(root, "packages/bar/tsconfig.build.json")).toContain(
+                  "// keep me",
+                );
+                expect(yield* checkAndCommit(repo, { dryRun: false })).toMatchObject({
+                  changes: [],
+                  runs: [],
+                });
+              }).pipe(Effect.provide(DraftDisk.layer)),
+            { observed },
+          );
+        }),
     );
   });
 
@@ -198,10 +225,10 @@ layer(NodeServices.layer)("Repo", (it) => {
             Effect.gen(function* () {
               yield* repo.publicScope;
               yield* repo.privatePackages;
-              const plan = yield* repo.planSync;
+              const plan = yield* repo.planMakePublic({ name: ref("@acme/foo") });
               expect(yield* Ref.get(observed.listed)).toBe(1);
               yield* repo.commit(plan, { install: false });
-              yield* repo.planSync;
+              yield* repo.privatePackages;
               expect(yield* Ref.get(observed.listed)).toBe(2);
             }),
           { observed },
@@ -388,7 +415,6 @@ layer(NodeServices.layer)("Repo", (it) => {
                       // A file where a directory is needed, so the write cannot succeed.
                       Plan.Step.Create({ path: `${root}/seed/package.json/x`, contents: "" }),
                     ],
-                    findings: [],
                   },
                   { install: true },
                 ),

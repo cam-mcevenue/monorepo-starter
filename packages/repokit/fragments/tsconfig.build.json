@@ -1,6 +1,6 @@
 {
   "$schema": "https://json.schemastore.org/tsconfig",
-  // Emits a publishable package. `pkg sync` owns the `references` array: one
+  // Emits a publishable package. `pkg check --fix` owns the `references` array: one
   // entry per public workspace package in dependencies or peerDependencies.
   "extends": "./tsconfig.json",
   "include": ["src"],

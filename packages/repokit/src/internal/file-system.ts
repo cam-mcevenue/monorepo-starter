@@ -1,4 +1,4 @@
-import { Effect, type PlatformError } from "effect";
+import { Effect, PlatformError } from "effect";
 import * as RepoError from "../RepoError.ts";
 
 /**
@@ -17,3 +17,21 @@ export const fileSystemFailed =
     effect: Effect.Effect<A, PlatformError.PlatformError, R>,
   ): Effect.Effect<A, RepoError.FileSystemFailed, R> =>
     Effect.mapError(effect, (cause) => new RepoError.FileSystemFailed({ operation, path, cause }));
+
+/**
+ * Names a filesystem failure from the Draft as every other one is named, so
+ * Effect prints it. Any other failure passes through, as does one that names
+ * no path, such as a rejected argument.
+ *
+ * @internal
+ */
+export const draftFailed = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  Effect.mapError(effect, (error) => {
+    if (!PlatformError.isPlatformError(error) || error.reason._tag === "BadArgument") {
+      return error;
+    }
+    const { method, pathOrDescriptor } = error.reason;
+    return typeof pathOrDescriptor === "string"
+      ? new RepoError.FileSystemFailed({ operation: method, path: pathOrDescriptor, cause: error })
+      : error;
+  });

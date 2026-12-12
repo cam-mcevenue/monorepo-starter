@@ -5,6 +5,9 @@
  * would carry it out, decided in full before anything is written. Every refusal
  * happens here, so applying a plan only fails when the disk does.
  *
+ * `check` is the first planner on CliKit's Draft: it holds its writes there and
+ * reports to `Findings`, and returns no `Plan`.
+ *
  * Paths are absolute inside, under the snapshot's real root, and relative only
  * at the edges: in text written into config files (relative, with `/`), and in
  * messages shown to people (relative to the root). Planners take the platform's
@@ -13,6 +16,8 @@
  * @since 1.0.0
  */
 import { Data, Effect, Path, Schema } from "effect";
+import * as Draft from "@camocado/clikit/Draft";
+import * as Findings from "@camocado/clikit/Findings";
 import * as Manifest from "./Manifest.ts";
 import * as Rename from "./internal/rename.ts";
 import type * as Model from "./Model.ts";
@@ -28,20 +33,8 @@ import * as RepoDependencies from "./internal/repo-dependencies.ts";
 import * as SourceImports from "./internal/source-imports.ts";
 import * as SettingsBlock from "./internal/settings-block.ts";
 
-/**
- * Something `sync` found out of place that it doesn't change itself.
- *
- * @category models
- * @since 1.0.0
- */
-export interface Finding {
-  /** Absolute path of the file the finding is about. */
-  readonly path: string;
-  /** Plain text, saying what to do about it. */
-  readonly problem: string;
-  /** `pkg sync` repairs it; otherwise it needs a decision made by hand. */
-  readonly fixable: boolean;
-}
+/** Something that needs a decision, as a check reports it to `Findings`. */
+type Finding = Omit<Findings.Finding, "fixable">;
 
 /**
  * One step of a plan. Every path is absolute.
@@ -68,7 +61,7 @@ export type Step = Data.TaggedEnum<{
 export const Step = Data.taggedEnum<Step>();
 
 /**
- * The steps that carry out an operation, and what it found but didn't change.
+ * The steps that carry out an operation.
  *
  * **Details**
  *
@@ -80,8 +73,6 @@ export const Step = Data.taggedEnum<Step>();
 export interface Plan {
   /** In the order they run. Copies come first, so later steps can write inside them. */
   readonly steps: ReadonlyArray<Step>;
-  /** What the plan found out of place but doesn't change. */
-  readonly findings: ReadonlyArray<Finding>;
   /**
    * Whether the plan adds, renames or removes a package, so the Repo must be
    * relinked before its own config, which may import packages by name, loads.
@@ -173,7 +164,6 @@ export interface ToolRuns extends Schema.Schema.Type<typeof ToolRuns> {}
  *
  * const plan: Plan.Plan = {
  *   steps: [Plan.Step.Create({ path: "/repo/packages/widget/package.json", contents: "{}" })],
- *   findings: [],
  *   relinks: true
  * }
  * Plan.toolRuns(plan, { install: false })
@@ -246,7 +236,7 @@ export interface RemovePlan extends Plan, PackageTarget {
 }
 
 /**
- * The problem `sync` reports when the Repo has public packages and no public
+ * The problem `check` reports when the Repo has public packages and no public
  * scope set.
  *
  * @category constants
@@ -271,16 +261,14 @@ const privateLeftovers = (member: Snapshot.Member, path: Path.Path): ReadonlyArr
   const advice = "delete it or make the package public";
   if (member.buildConfig !== undefined) {
     leftovers.push({
-      path: path.join(member.dir, BuildConfig.BUILD_CONFIG),
+      location: path.join(member.dir, BuildConfig.BUILD_CONFIG),
       problem: `private package has a build config; ${advice}`,
-      fixable: false,
     });
   }
   if (member.manifest.publishConfig !== undefined) {
     leftovers.push({
-      path: Packages.manifestPath({ path, member }),
+      location: Packages.manifestPath({ path, member }),
       problem: `private package has publishConfig; ${advice}`,
-      fixable: false,
     });
   }
   return leftovers;
@@ -318,9 +306,8 @@ const unresolvedWorkspaceDependencies = (options: {
           ? "rename it or remove it"
           : `did you mean ${candidates.sort().join(" or ")}?`;
       return {
-        path: Packages.manifestPath({ path, member }),
+        location: Packages.manifestPath({ path, member }),
         problem: `${field} has ${name} (${specifier}), but no package in the Repo is named that; ${advice}`,
-        fixable: false,
       };
     });
 };
@@ -334,8 +321,12 @@ const outsideScope = (name: string, scope: string): string => {
     : `public package ${name} has no scope, but ${setting} sets one; rename it to ${renamed}`;
 };
 
-/** `sync` with the path service in hand, for the draft to run mid-plan. */
-const syncWith = (snapshot: Snapshot.Snapshot, path: Path.Path): Plan => {
+/**
+ * What brings every package in line with the Repo: the steps that write what can
+ * be derived, and what needs a decision. `check` holds it in the Draft, and the
+ * other planners fold its steps into theirs.
+ */
+const syncWith = (snapshot: Snapshot.Snapshot, path: Path.Path) => {
   const byName = new Map(
     snapshot.members.flatMap((member) =>
       member.manifest.name === undefined ? [] : [[member.manifest.name, member] as const],
@@ -358,7 +349,6 @@ const syncWith = (snapshot: Snapshot.Snapshot, path: Path.Path): Plan => {
       const withImports = SourceImports.withSourceImports(member.json);
       if (withImports !== member.json) {
         steps.push(Step.Update({ path: manifest, contents: Json.serialize(withImports) }));
-        findings.push({ path: manifest, problem: `package.json is out of sync`, fixable: true });
       }
       continue;
     }
@@ -368,16 +358,11 @@ const syncWith = (snapshot: Snapshot.Snapshot, path: Path.Path): Plan => {
     );
     if (JSON.stringify(json) !== JSON.stringify(member.json)) {
       steps.push(Step.Update({ path: manifest, contents: Json.serialize(json) }));
-      findings.push({
-        path: manifest,
-        problem: `package.json is out of sync`,
-        fixable: true,
-      });
     }
     // The scope is the single source of truth once set; moving a package into it is a rename, by hand.
     const name = member.manifest.name;
     if (scope !== undefined && name !== undefined && !name.startsWith(`${scope}/`)) {
-      findings.push({ path: manifest, problem: outsideScope(name, scope), fixable: false });
+      findings.push({ location: manifest, problem: outsideScope(name, scope) });
     }
 
     const inRepoDeps = Dependencies.dependencyNames(
@@ -390,9 +375,8 @@ const syncWith = (snapshot: Snapshot.Snapshot, path: Path.Path): Plan => {
     for (const { name, dependency } of inRepoDeps) {
       if (Packages.isPrivate(dependency)) {
         findings.push({
-          path: manifest,
+          location: manifest,
           problem: `depends on private package ${name}; make ${name} public, or drop the dependency`,
-          fixable: false,
         });
       }
     }
@@ -417,42 +401,33 @@ const syncWith = (snapshot: Snapshot.Snapshot, path: Path.Path): Plan => {
           ? Step.Create({ path: buildConfigPath, contents })
           : Step.Update({ path: buildConfigPath, contents }),
       );
-      findings.push({
-        path: buildConfigPath,
-        problem:
-          member.buildConfig === undefined
-            ? `${BuildConfig.BUILD_CONFIG} is missing`
-            : `references are out of sync`,
-        fixable: true,
-      });
     }
   }
   const anyPublic = snapshot.members.some((m) => m.kind !== "root" && !Packages.isPrivate(m));
   if (anyPublic && scope === undefined) {
     findings.push({
-      path: path.join(snapshot.root, "package.json"),
+      location: path.join(snapshot.root, "package.json"),
       problem: PUBLIC_SCOPE_UNSET,
-      fixable: false,
     });
   }
-  return { steps, findings, relinks: false };
+  return { steps, findings };
 };
 
 /**
- * Plans what every public package must carry, derived from its manifest and
- * the fragments.
- *
- * **When to use**
- *
- * Use to check the Repo, or to repair it. Every other planner runs it as its last
- * step, so their plans leave the Repo in sync.
+ * Checks every package's manifest and build config against the Repo: holds
+ * what can be derived in the Draft, and reports the rest to `Findings`.
  *
  * **Details**
  *
- * A public package carries the publish fields, and a build config referencing
- * each public package in the Repo it builds against. What `sync` won't change,
- * such as a private package that still carries publish fields, comes back as a
- * `Finding`, since sync never deletes.
+ * A package with `exports` has the `#src/*` import its tests use. A public
+ * package also carries the publish fields, and a build config referencing
+ * each public package in the Repo it builds against. What needs a decision,
+ * such as a private package that still carries publish fields, is reported,
+ * since a check never deletes. It returns the absolute paths it wrote to the
+ * Draft, in order.
+ *
+ * Every other planner ends by writing what this would, so their plans leave
+ * nothing for it to fix.
  *
  * **Example** (Checking the Repo)
  *
@@ -463,17 +438,24 @@ const syncWith = (snapshot: Snapshot.Snapshot, path: Path.Path): Plan => {
  *
  * declare const snapshot: Snapshot.Snapshot
  *
- * const check = Effect.map(
- *   Plan.sync(snapshot),
- *   (plan) => plan.steps.length === 0 && plan.findings.length === 0
- * )
+ * const nothingToFix = Effect.map(Plan.check(snapshot), (paths) => paths.length === 0)
  * ```
  *
- * @category constructors
+ * @category checks
  * @since 1.0.0
  */
-export const sync = Effect.fn("Plan.sync")(function* (snapshot: Snapshot.Snapshot) {
-  return syncWith(snapshot, yield* Path.Path);
+export const check = Effect.fn("Plan.check")(function* (snapshot: Snapshot.Snapshot) {
+  const draft = yield* Draft.Draft;
+  const { report } = yield* Findings.Findings;
+  const { steps, findings } = syncWith(snapshot, yield* Path.Path);
+  for (const step of steps) {
+    const write = fileWritten(step);
+    if (write !== undefined) {
+      yield* draft.writeFileString(write.path, write.contents);
+    }
+  }
+  yield* Effect.forEach(findings, report, { discard: true });
+  return written(steps);
 });
 
 /**
@@ -707,7 +689,7 @@ export const makePublic = Effect.fn("Plan.makePublic")(function* (input: MakePub
     }
   }
   yield* publish(draft, dir, path);
-  return { steps: draft.steps(), findings: [], relinks: true, from, to } satisfies MakePublicPlan;
+  return { steps: draft.steps(), relinks: true, from, to } satisfies MakePublicPlan;
 });
 
 /**
@@ -757,7 +739,7 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
   let namedInto: Settings.Scope;
   if (visibility === "public") {
     namedInto = yield* resolvePublicScope(draft, path, scope);
-    // Every public package is in the public scope: sync reports any other.
+    // Every public package is in the public scope: `check` reports any other.
     if (nameScope !== undefined && nameScope !== namedInto) {
       return yield* new RepoError.OutsidePublicScope({
         given: nameScope,
@@ -829,7 +811,6 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
   }
   return {
     steps: draft.steps(),
-    findings: [],
     relinks: true,
     packageName,
     packagePath,
@@ -876,7 +857,6 @@ export const remove = Effect.fn("Plan.remove")(function* (input: RemoveInput) {
   yield* draft.sync();
   return {
     steps: draft.steps(),
-    findings: [],
     relinks: true,
     packageName,
     packagePath,
@@ -1014,7 +994,7 @@ const partiesOf = (options: {
 });
 
 /** The plan fields of a dependency plan that changes nothing. */
-const changesNothing = { steps: [], findings: [], relinks: false } as const;
+const changesNothing = { steps: [], relinks: false } as const;
 
 /** Write the target's new manifest into a draft, and sync the Repo as it leaves it. */
 const planManifest = Effect.fnUntraced(function* (options: {
@@ -1129,7 +1109,6 @@ export const addDependency = Effect.fn("Plan.addDependency")(function* (input: A
   const [first, ...rest] = entries.map((entry) => entry.field).filter((other) => other !== field);
   return {
     steps,
-    findings: [],
     relinks: true,
     ...parties,
     change:
@@ -1161,7 +1140,7 @@ export interface RemoveDependencyInput {
  * **Details**
  *
  * Only the target is looked up: a dependency on a name no package in the Repo
- * has is removed like any other, which is how to act on the `sync` finding
+ * has is removed like any other, which is how to act on the `check` finding
  * for one. One the target doesn't list gives a plan that changes nothing. It
  * refuses a target that isn't a package in `apps/` or `packages/`, with
  * `UnknownPackage`, and a dependency the target installs from npm, with
@@ -1212,7 +1191,6 @@ export const removeDependency = Effect.fn("Plan.removeDependency")(function* (
   });
   return {
     steps,
-    findings: [],
     relinks: true,
     ...parties,
     change: RemoveChange.cases.Removed.make({ fields: [first, ...rest] }),

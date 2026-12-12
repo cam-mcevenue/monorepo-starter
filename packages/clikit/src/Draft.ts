@@ -148,7 +148,8 @@ const show = Effect.gen(function* () {
 /**
  * A Draft's Result as text, paths relative to `CliKit.Root`. A dry run lists
  * what it would change and the actions it would run; a real run has a
- * `[Created]`, `[Updated]` or `[Removed]` line per change.
+ * `[Created]`, `[Updated]` or `[Removed]` line per change. Either has no lines
+ * when there is nothing to list.
  *
  * **Example** (Printing a commit)
  *
@@ -169,8 +170,11 @@ const show = Effect.gen(function* () {
  * @since 1.0.0
  */
 export const outputText = (result: Committed) =>
-  Effect.map(show, (s): ReadonlyArray<string> =>
-    result.dryRun
+  Effect.map(show, (s): ReadonlyArray<string> => {
+    if (result.changes.length === 0 && result.runs.length === 0) {
+      return [];
+    }
+    return result.dryRun
       ? [
           `${s.tag("Dry run", s.style.caution)} nothing written. Would:`,
           ...result.changes.map(
@@ -193,8 +197,8 @@ export const outputText = (result: Committed) =>
             Update: ({ path }) => [`${s.tag("Updated", s.style.alteration)} ${s.path(path)}`],
             Remove: ({ path }) => [`${s.tag("Removed", s.style.danger)} ${s.path(path)}`],
           }),
-        ),
-  );
+        );
+  });
 
 /**
  * The advice after a Draft's Result: the after-commit actions left for the

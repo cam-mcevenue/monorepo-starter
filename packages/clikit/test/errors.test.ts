@@ -25,14 +25,21 @@ const processNotStarted = new CliKitError.ProcessNotStarted({
   cause: new Error("ENOENT"),
 });
 const processExited = new CliKitError.ProcessExited({ command: "vp install", exitCode: 1 });
-const errors = [missingInput, emptyChoices, processNotStarted, processExited];
+const checkFailed = new CliKitError.CheckFailed({
+  findings: [{ location: "a.txt", problem: "out of date", fixable: true }],
+  changes: [],
+  command: "tool check",
+  fixCommand: "npx tool check --fix",
+});
+const errors = [missingInput, emptyChoices, processNotStarted, processExited, checkFailed];
 
 describe("CliKit's own errors", () => {
-  it("are exactly the four ADR-0005 names", () => {
+  it("are exactly the five ADR-0005 names", () => {
     const errorClasses = Object.entries(CliKitError).flatMap(([name, value]) =>
       Predicate.isFunction(value) && value.prototype instanceof Error ? [name] : [],
     );
     expect(errorClasses.sort()).toEqual([
+      "CheckFailed",
       "EmptyChoices",
       "MissingInput",
       "ProcessExited",

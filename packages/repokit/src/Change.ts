@@ -1,5 +1,5 @@
 /**
- * A plan's steps and findings as Results and errors report them: paths absolute,
+ * A plan's steps as Results report them: paths absolute,
  * file contents left out.
  *
  * @since 1.0.0
@@ -59,30 +59,3 @@ export const Change = Schema.Union([
  * @since 1.0.0
  */
 export type Change = typeof Change.Type;
-
-/**
- * Something `pkg sync` found out of place in the Repo.
- *
- * **Details**
- *
- * A fixable finding is one `pkg sync` repairs. Any other needs a decision made
- * by hand, which `problem` describes.
- *
- * @category schemas
- * @since 1.0.0
- */
-export const Finding = Schema.Struct({
-  /** The file the finding is about, absolute. */
-  path: Schema.String,
-  /** Plain text, saying what to do about it. */
-  problem: Schema.String,
-  /** `pkg sync` repairs it; otherwise it needs a decision made by hand. */
-  fixable: Schema.Boolean,
-});
-/**
- * Something `pkg sync` found out of place in the Repo.
- *
- * @category models
- * @since 1.0.0
- */
-export interface Finding extends Schema.Schema.Type<typeof Finding> {}

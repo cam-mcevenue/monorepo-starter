@@ -10,7 +10,6 @@
  */
 import { Predicate, Schema } from "effect";
 import { CliError } from "effect/cli";
-import * as Change from "./Change.ts";
 import * as SettingsBlock from "./internal/settings-block.ts";
 
 /**
@@ -399,51 +398,6 @@ export class UnexpectedOutput extends Schema.TaggedError<
 }
 
 /**
- * `pkg sync` found problems it can't repair, or under `--check` any problem.
- * Its message is enough to fix the Repo: what sync wrote, then every problem
- * left with what to do about it.
- *
- * **Details**
- *
- * `pkg sync` fails with it, and `--check` fails with it on any problem, so CI
- * can run the check.
- *
- * @category errors
- * @since 1.0.0
- */
-export class OutOfSync extends Schema.TaggedError<OutOfSync, { readonly brand: unique symbol }>()(
-  "OutOfSync",
-  {
-    /** Every problem left, the ones sync can repair first. */
-    findings: Schema.Array(Change.Finding),
-    /** The files sync wrote before finding problems; empty under `--check`, which writes nothing. */
-    written: Schema.Array(Schema.String),
-    /** The command that repairs the fixable findings, starting with the invocation. */
-    repairCommand: Schema.String,
-  },
-) {
-  /** `Wrote <file>`, then `[file]: problem`, the ones sync can repair first, each pointing at the command that does. */
-  override get message() {
-    const line = (finding: Change.Finding) => `[${finding.path}]: ${finding.problem}`;
-    const fixable = this.findings
-      .filter((finding) => finding.fixable)
-      .map((finding) => `${line(finding)} (run ${this.repairCommand})`);
-    const byHand = this.findings.filter((finding) => !finding.fixable).map(line);
-    const count = this.findings.length;
-    return [
-      ...this.written.map((path) => `Wrote ${path}`),
-      ...fixable,
-      ...byHand,
-      `pkg sync: ${count} problem${count === 1 ? "" : "s"} found`,
-    ].join("\n  ");
-  }
-
-  override get [CliError.userMessage]() {
-    return this.message;
-  }
-}
-
-/**
  * An error the compiler found in an example in a doc comment, at the line and
  * column of the source it came from.
  *
@@ -699,7 +653,7 @@ export class ConflictingFlags extends Schema.TaggedError<
 
 /**
  * A new public package named in a scope other than the Repo's public scope,
- * which every public package is named in: `pkg sync` reports any other.
+ * which every public package is named in: `pkg check` reports any other.
  *
  * @category errors
  * @since 1.0.0
@@ -716,7 +670,7 @@ export class OutsidePublicScope extends Schema.TaggedError<
   unscoped: Schema.String,
 }) {
   override get message() {
-    return `${this.given}/${this.unscoped} is outside the public scope ${this.scope}, which every public package is named in, as pkg sync checks; name it ${this.scope}/${this.unscoped}, or change ${SettingsBlock.asWrittenInRoot("publicScope")}`;
+    return `${this.given}/${this.unscoped} is outside the public scope ${this.scope}, which every public package is named in, as pkg check checks; name it ${this.scope}/${this.unscoped}, or change ${SettingsBlock.asWrittenInRoot("publicScope")}`;
   }
   override get [CliError.userMessage]() {
     return this.message;

@@ -22,6 +22,14 @@ export * as Ask from "./Ask.ts";
 export * as Change from "./Change.ts";
 
 /**
+ * A command that checks: the `--fix` flag, a dry run without it, and the
+ * failure listing what was found.
+ *
+ * @since 1.0.0
+ */
+export * as Check from "./Check.ts";
+
+/**
  * The run mode flags, the services every CliKit CLI has, and the layer that
  * provides them.
  *
@@ -58,6 +66,13 @@ export * as Draft from "./Draft.ts";
  * @since 1.0.0
  */
 export * as DryRun from "./DryRun.ts";
+
+/**
+ * What a check finds out of place, and the service a command reports to.
+ *
+ * @since 1.0.0
+ */
+export * as Findings from "./Findings.ts";
 
 /**
  * A run's held changes, which every Draft layer shares: a layer supplies how

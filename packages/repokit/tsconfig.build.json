@@ -1,6 +1,6 @@
 {
   "$schema": "https://json.schemastore.org/tsconfig",
-  // Emits a publishable package. `pkg sync` owns the `references` array: one
+  // Emits a publishable package. `pkg check --fix` owns the `references` array: one
   // entry per public workspace package in dependencies or peerDependencies.
   "extends": "./tsconfig.json",
   "include": ["src"],
@@ -18,5 +18,8 @@
     // Inside dist, so deleting the build deletes its incremental cache too.
     "tsBuildInfoFile": "dist/tsconfig.build.tsbuildinfo"
   },
-  "references": [{ "path": "../clikit/tsconfig.build.json" }]
+  "references": [
+    { "path": "../clikit-fs/tsconfig.build.json" },
+    { "path": "../clikit/tsconfig.build.json" }
+  ]
 }

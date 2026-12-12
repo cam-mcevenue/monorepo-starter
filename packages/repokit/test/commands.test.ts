@@ -9,6 +9,7 @@ import {
   FileSystem,
   Layer,
   Path,
+  PlatformError,
   Queue,
   Ref,
   Runtime,
@@ -20,6 +21,9 @@ import { CliError, Command, TerminalCapabilities } from "effect/cli";
 import { TestConsole } from "effect/testing";
 import { rk } from "@camocado/repokit";
 import * as CliKit from "@camocado/clikit/CliKit";
+import * as Draft from "@camocado/clikit/Draft";
+import * as Findings from "@camocado/clikit/Findings";
+import { TestDraft } from "@camocado/clikit/testing";
 import { ProcessExited } from "@camocado/clikit/CliKitError";
 import type * as Model from "@camocado/repokit/Model";
 import * as Plan from "@camocado/repokit/Plan";
@@ -52,7 +56,6 @@ const removePlan: Plan.RemovePlan = {
     Plan.Step.Remove({ path: "/repo/packages/foo" }),
     Plan.Step.Update({ path: "/repo/tsconfig.json", contents: "{}" }),
   ],
-  findings: [],
   relinks: true,
   packageName: "@repo/foo",
   packagePath: "/repo/packages/foo",
@@ -68,7 +71,6 @@ const template: Snapshot.Template = {
 
 const createPlan: Plan.CreatePlan = {
   steps: [Plan.Step.Create({ path: "/repo/packages/widget/package.json", contents: "{}" })],
-  findings: [],
   relinks: true,
   packageName: "@acme/widget",
   packagePath: "/repo/packages/widget",
@@ -79,7 +81,6 @@ const addDependencyPlan = (
   input: Omit<Plan.AddDependencyInput, "snapshot">,
 ): Plan.AddDependencyPlan => ({
   steps: [Plan.Step.Update({ path: "/repo/packages/a/package.json", contents: "{}" })],
-  findings: [],
   relinks: true,
   target: { packageName: input.target, packagePath: "/repo/packages/a" },
   targetVisibility: "public",
@@ -93,7 +94,6 @@ const removeDependencyPlan = (
   input: Omit<Plan.RemoveDependencyInput, "snapshot">,
 ): Plan.RemoveDependencyPlan => ({
   steps: [Plan.Step.Update({ path: "/repo/packages/a/package.json", contents: "{}" })],
-  findings: [],
   relinks: true,
   target: { packageName: input.target, packagePath: "/repo/packages/a" },
   targetVisibility: "public",
@@ -143,7 +143,7 @@ const stub = Effect.fnUntraced(function* (
     ),
     privatePackages: Effect.succeed([]),
     removablePackages: Effect.succeed([listedAt("@repo/foo", "packages/foo")]),
-    planSync: unused,
+    check: unused,
     planCreate: ({ scope, name }) =>
       Ref.update(scopes, (all) => [...all, scope]).pipe(
         Effect.andThen(Ref.update(nameScopes, (all) => [...all, name.scope])),
@@ -191,6 +191,8 @@ interface Machine {
   readonly colors?: boolean;
   /** The directory the run starts in; the repo root unless a test says otherwise. */
   readonly cwd?: string;
+  /** The Draft the run works on; an empty one unless a test reads what is in it. */
+  readonly draft?: Draft.Service;
 }
 
 /** A terminal whose input has already ended: what a prompt sees on Ctrl-C. */
@@ -252,13 +254,18 @@ const exitCodeOf = <E>(exit: Exit.Exit<void, E>) => {
   return code;
 };
 
+const draftOf = ({ draft }: Machine) =>
+  draft === undefined ? TestDraft.layer({ files: {} }) : Layer.succeed(Draft.Draft, draft);
+
 /** Run the CLI on `args` over `layer`, started as `bin.ts` starts it. */
 const runIn = <E, RIn extends FileSystem.FileSystem | Path.Path | CliKit.Root = never>(
   layer: Layer.Layer<Repo.Repo, E, RIn>,
   args: ReadonlyArray<string>,
   machine: Machine = {},
 ) =>
-  Command.run(rk.pipe(Command.provide(layer), CliKit.withRunMode), { version: "0.0.0" }).pipe(
+  Command.run(rk.pipe(Command.provide(Layer.merge(layer, draftOf(machine))), CliKit.withRunMode), {
+    version: "0.0.0",
+  }).pipe(
     Effect.provide(
       Layer.provideMerge(
         CliKit.layer({ invocation: "vpr rk", rootMarker: Repo.ROOT_MARKER }),
@@ -687,7 +694,6 @@ describe("pkg add --visibility public", () => {
 describe("pkg make-public", () => {
   const madePublic: Plan.MakePublicPlan = {
     steps: [Plan.Step.Update({ path: "/repo/packages/foo/package.json", contents: "{}" })],
-    findings: [],
     relinks: true,
     from: "@repo/foo",
     to: "@acme/foo",
@@ -879,201 +885,129 @@ describe("pkg make-public", () => {
   );
 });
 
-describe("pkg sync", () => {
-  it.effect("--json reports vp fmt as run when it wrote files", () =>
-    Effect.gen(function* () {
-      const plan: Plan.Plan = {
-        steps: [Plan.Step.Update({ path: "/repo/packages/foo/package.json", contents: "{}" })],
-        findings: [],
-        relinks: false,
-      };
-      const { repo } = yield* stub({ overrides: { planSync: Effect.succeed(plan) } });
-      expect(yield* run(repo, ["pkg", "sync", "--json"])).toBe(0);
-      expect(yield* json).toMatchObject({ runs: ["vp fmt"], userRuns: [] });
-    }),
+describe("pkg check", () => {
+  const manifest = "/repo/packages/foo/package.json";
+  const buildConfig = "/repo/packages/foo/tsconfig.build.json";
+
+  /** A Repo whose check holds an update, a new file and the format after them. */
+  const fixes = Effect.gen(function* () {
+    const draft = yield* Draft.Draft;
+    yield* draft.writeFileString(manifest, "{}");
+    yield* draft.writeFileString(buildConfig, "{}");
+    yield* draft.afterCommitAction("vp fmt", Effect.void);
+  });
+  /** A Repo whose check finds something only a person can settle. */
+  const needsDecision = Effect.flatMap(Findings.Findings, (findings) =>
+    findings.report({ location: manifest, problem: "needs a decision; do this, or do that" }),
   );
 
-  it.effect("--json reports nothing run when there was nothing to write", () =>
+  const draft = TestDraft.layer({ files: { [manifest]: "stale" } });
+
+  /** Run `pkg check` with `flags` over the test's Draft. */
+  const check = (repo: Repo.Service, ...flags: ReadonlyArray<string>) =>
+    Effect.flatMap(Draft.Draft, (draft) => run(repo, ["pkg", "check", ...flags], { draft }));
+
+  it.effect("finding nothing exits 0, silent as text and one Result under --json", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub({ overrides: { check: Effect.void } });
+      expect(yield* check(repo)).toBe(0);
+      expect(yield* check(repo, "--fix")).toBe(0);
+      expect(yield* stdoutLines).toEqual([]);
+      expect(yield* check(repo, "--json")).toBe(0);
+      expect(yield* json).toEqual({ dryRun: true, changes: [], runs: [], userRuns: [] });
+    }).pipe(Effect.provide(draft)),
+  );
+
+  it.effect("fails listing every Finding and the command that fixes them, writing nothing", () =>
     Effect.gen(function* () {
       const { repo } = yield* stub({
-        overrides: { planSync: Effect.succeed({ steps: [], findings: [], relinks: false }) },
+        overrides: { check: Effect.andThen(needsDecision, fixes) },
       });
-      expect(yield* run(repo, ["pkg", "sync", "--json"])).toBe(0);
-      expect(yield* json).toMatchObject({ runs: [], userRuns: [] });
-    }),
+      expect(yield* check(repo)).toBe(1);
+      expect(yield* stdoutLines).toEqual([]);
+      expect(yield* stderr).toContain(
+        [
+          "ERROR",
+          "  [packages/foo/package.json]: out of date",
+          "  [packages/foo/tsconfig.build.json]: missing",
+          "  [packages/foo/package.json]: needs a decision; do this, or do that",
+          "  rk pkg check: 3 problems found, 2 fixable with vpr rk pkg check --fix",
+        ].join("\n"),
+      );
+      expect(yield* (yield* Draft.Draft).readFileString(manifest)).toBe("stale");
+    }).pipe(Effect.provide(draft)),
   );
 
-  const manifest = "/repo/packages/foo/package.json";
-  const outOfSync: Plan.Plan = {
-    steps: [Plan.Step.Update({ path: manifest, contents: "{}" })],
-    findings: [
-      {
-        path: manifest,
-        problem: "package.json is out of sync",
-        fixable: true,
-      },
-    ],
-    relinks: false,
-  };
-
-  it.effect("lists a file it creates as created, in text and in --json", () =>
+  it.effect("--fix writes what it can, and lists each file on stdout", () =>
     Effect.gen(function* () {
-      const buildConfig = "/repo/packages/foo/tsconfig.build.json";
-      const missing: Plan.Plan = {
-        steps: [Plan.Step.Create({ path: buildConfig, contents: "{}" })],
-        findings: [{ path: buildConfig, problem: "tsconfig.build.json is missing", fixable: true }],
-        relinks: false,
-      };
-      const { repo } = yield* stub({ overrides: { planSync: Effect.succeed(missing) } });
-      expect(yield* run(repo, ["pkg", "sync"])).toBe(0);
-      expect(yield* stdoutLines).toEqual(["[Created] packages/foo/tsconfig.build.json"]);
-    }),
-  );
-
-  it.effect("--dry-run lists what it would write and run, and commits nothing", () =>
-    Effect.gen(function* () {
-      const { commits, repo } = yield* stub({ overrides: { planSync: Effect.succeed(outOfSync) } });
-      expect(yield* run(repo, ["pkg", "sync", "--dry-run"])).toBe(0);
+      const { repo } = yield* stub({ overrides: { check: fixes } });
+      expect(yield* check(repo, "--fix")).toBe(0);
       expect(yield* stdoutLines).toEqual([
-        "[Dry run] nothing written. Would:",
-        "  update packages/foo/package.json",
-        "  run    vp fmt",
+        "[Updated] packages/foo/package.json",
+        "[Created] packages/foo/tsconfig.build.json",
       ]);
-      expect(yield* commits).toEqual([]);
-    }),
+      expect(yield* (yield* Draft.Draft).readFileString(manifest)).toBe("{}");
+    }).pipe(Effect.provide(draft)),
   );
 
-  it.effect("--dry-run --json reports the plan as a dry run", () =>
+  it.effect("--fix --json reports the files and vp fmt as run", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub({ overrides: { planSync: Effect.succeed(outOfSync) } });
-      expect(yield* run(repo, ["pkg", "sync", "--dry-run", "--json"])).toBe(0);
+      const { repo } = yield* stub({ overrides: { check: fixes } });
+      expect(yield* check(repo, "--fix", "--json")).toBe(0);
       expect(yield* json).toEqual({
-        dryRun: true,
-        changes: [{ _tag: "Update", path: manifest }],
+        dryRun: false,
+        changes: [
+          { _tag: "Update", path: manifest },
+          { _tag: "Create", path: buildConfig },
+        ],
         runs: ["vp fmt"],
         userRuns: [],
       });
-    }),
+    }).pipe(Effect.provide(draft)),
   );
 
-  it.effect("--dry-run on a Repo in sync prints nothing, as a real run does", () =>
+  it.effect("--fix fails on what is left, naming what it wrote", () =>
     Effect.gen(function* () {
       const { repo } = yield* stub({
-        overrides: { planSync: Effect.succeed({ steps: [], findings: [], relinks: false }) },
+        overrides: { check: Effect.andThen(needsDecision, fixes) },
       });
-      expect(yield* run(repo, ["pkg", "sync", "--dry-run"])).toBe(0);
+      expect(yield* check(repo, "--fix")).toBe(1);
       expect(yield* stdoutLines).toEqual([]);
-    }),
-  );
-
-  it.effect(
-    "--dry-run fails on a problem that needs a decision, as a real run would, writing nothing",
-    () =>
-      Effect.gen(function* () {
-        const byHand: Plan.Plan = {
-          ...outOfSync,
-          findings: [{ path: manifest, problem: "needs a decision", fixable: false }],
-        };
-        const { commits, repo } = yield* stub({ overrides: { planSync: Effect.succeed(byHand) } });
-        expect(yield* run(repo, ["pkg", "sync", "--dry-run"])).toBe(1);
-        expect(yield* stderr).toContain("needs a decision");
-        expect(yield* commits).toEqual([]);
-      }),
-  );
-
-  it.effect("--json reports a changed file as Update", () =>
-    Effect.gen(function* () {
-      const { repo } = yield* stub({ overrides: { planSync: Effect.succeed(outOfSync) } });
-      expect(yield* run(repo, ["pkg", "sync", "--json"])).toBe(0);
-      expect(yield* json).toMatchObject({ changes: [{ _tag: "Update", path: manifest }] });
-    }),
-  );
-
-  it.effect("--json reports a created file as Create", () =>
-    Effect.gen(function* () {
-      const buildConfig = "/repo/packages/foo/tsconfig.build.json";
-      const missing: Plan.Plan = {
-        steps: [Plan.Step.Create({ path: buildConfig, contents: "{}" })],
-        findings: [],
-        relinks: false,
-      };
-      const { repo } = yield* stub({ overrides: { planSync: Effect.succeed(missing) } });
-      expect(yield* run(repo, ["pkg", "sync", "--json"])).toBe(0);
-      expect(yield* json).toMatchObject({ changes: [{ _tag: "Create", path: buildConfig }] });
-    }),
-  );
-
-  it.effect("writes what is out of sync, and lists each file on stdout", () =>
-    Effect.gen(function* () {
-      const { commits, repo } = yield* stub({
-        overrides: { planSync: Effect.succeed(outOfSync) },
-      });
-      expect(yield* run(repo, ["pkg", "sync"])).toBe(0);
-      expect(yield* commits).toEqual([{ plan: outOfSync, install: false }]);
-      expect(yield* stdoutLines).toEqual(["[Updated] packages/foo/package.json"]);
-    }),
-  );
-
-  it.effect("--check fails with each finding, and writes nothing", () =>
-    Effect.gen(function* () {
-      const { commits, repo } = yield* stub({
-        overrides: { planSync: Effect.succeed(outOfSync) },
-      });
-      expect(yield* run(repo, ["pkg", "sync", "--check"])).toBe(1);
       expect(yield* stderr).toContain(
-        "[packages/foo/package.json]: package.json is out of sync (run vpr rk pkg sync)",
+        [
+          "ERROR",
+          "  Updated packages/foo/package.json",
+          "  Created packages/foo/tsconfig.build.json",
+          "  [packages/foo/package.json]: needs a decision; do this, or do that",
+          "  rk pkg check: 1 problem found",
+        ].join("\n"),
       );
-      expect(yield* commits).toEqual([]);
-    }),
+    }).pipe(Effect.provide(draft)),
   );
 
-  it.effect(
-    "a failure after writing names what it wrote and every problem left in its message",
-    () =>
-      Effect.gen(function* () {
-        const byHand: Plan.Plan = {
-          steps: outOfSync.steps,
-          findings: [
-            {
-              path: manifest,
-              problem: "needs a decision; do this, or do that",
-              fixable: false,
-            },
-          ],
-          relinks: false,
-        };
-        const { repo } = yield* stub({ overrides: { planSync: Effect.succeed(byHand) } });
-        expect(yield* run(repo, ["pkg", "sync"])).toBe(1);
-        expect(yield* stdoutLines).toEqual([]);
-        expect(yield* stderr).toContain(
-          [
-            "ERROR",
-            "  Wrote packages/foo/package.json",
-            "  [packages/foo/package.json]: needs a decision; do this, or do that",
-            "  pkg sync: 1 problem found",
-          ].join("\n"),
-        );
-      }),
-  );
-
-  it.effect("--check --json leaves stdout empty and lists the findings on stderr", () =>
+  it.effect("a file the Draft can't read or write fails naming it", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub({ overrides: { planSync: Effect.succeed(outOfSync) } });
-      expect(yield* run(repo, ["pkg", "sync", "--check", "--json"])).toBe(1);
-      expect(yield* stdoutLines).toEqual([]);
-      const errors = yield* stderr;
-      expect(errors).toContain("[packages/foo/package.json]: package.json is out of sync");
-      expect(errors).not.toContain("Wrote");
-    }),
-  );
-
-  it.effect("--check --json on a repo in sync prints the result", () =>
-    Effect.gen(function* () {
-      const { repo } = yield* stub({
-        overrides: { planSync: Effect.succeed({ steps: [], findings: [], relinks: false }) },
+      const denied = PlatformError.systemError({
+        _tag: "PermissionDenied",
+        module: "FileSystem",
+        method: "writeFile",
+        pathOrDescriptor: manifest,
       });
-      expect(yield* run(repo, ["pkg", "sync", "--check", "--json"])).toBe(0);
-      expect(yield* json).toEqual({ dryRun: true, changes: [], runs: [], userRuns: [] });
+      const { repo } = yield* stub({ overrides: { check: Effect.fail(denied) } });
+      expect(yield* check(repo, "--fix")).toBe(1);
+      expect(yield* stderr).toContain("ERROR\n  Failed to writeFile packages/foo/package.json");
+    }).pipe(Effect.provide(draft)),
+  );
+
+  it.effect.each([
+    { args: ["pkg", "sync"], refusal: "sync" },
+    { args: ["pkg", "check", "--check"], refusal: "Unrecognized flag: --check" },
+    { args: ["pkg", "check", "--dry-run"], refusal: "Unrecognized flag: --dry-run" },
+  ])("$args is gone", ({ args, refusal }) =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub({ overrides: { check: Effect.void } });
+      expect(yield* run(repo, args)).toBe(1);
+      expect(yield* stderr).toContain(refusal);
     }),
   );
 });
@@ -1520,7 +1454,7 @@ describe("a group with no command", () => {
   it.effect("repo is no longer a command", () =>
     Effect.gen(function* () {
       const { repo } = yield* stub();
-      expect(yield* run(repo, ["repo", "pkg", "sync", "--json"])).toBe(1);
+      expect(yield* run(repo, ["repo", "pkg", "check", "--json"])).toBe(1);
       expect(yield* stderr).toContain("repo");
     }),
   );
@@ -1645,7 +1579,7 @@ describe("a repo that can't be loaded", () => {
         Repo.Repo,
         Effect.fail(new RepoError.NoRepoRoot({ marker: Repo.ROOT_MARKER, start: "/nowhere" })),
       );
-      expect(yield* runIn(failing, ["pkg", "sync", "--json"])).toBe(1);
+      expect(yield* runIn(failing, ["pkg", "check", "--json"])).toBe(1);
       expect(yield* stdoutLines).toEqual([]);
       expect(yield* stderr).toContain(
         "ERROR\n  Could not find pnpm-workspace.yaml in /nowhere or any parent directory",
@@ -1669,7 +1603,7 @@ describe("an error from code that knows nothing of CliKit", () => {
       const offline = failingWith(
         new Offline({ registry: "npm", message: "the registry is offline" }),
       );
-      expect(yield* runIn(offline, ["pkg", "sync"])).toBe(1);
+      expect(yield* runIn(offline, ["pkg", "check"])).toBe(1);
       expect(yield* stdoutLines).toEqual([]);
     }),
   );
@@ -1689,7 +1623,7 @@ describe("an error from code that knows nothing of CliKit", () => {
     "with $extra, prints its userMessage on stderr, not its message",
     ({ extra }) =>
       Effect.gen(function* () {
-        expect(yield* runIn(queryFailed, ["pkg", "sync", ...extra])).toBe(1);
+        expect(yield* runIn(queryFailed, ["pkg", "check", ...extra])).toBe(1);
         expect(yield* stdoutLines).toEqual([]);
         const errors = yield* stderr;
         expect(errors).toContain("the package index could not be read");
@@ -1835,7 +1769,7 @@ describe("--help", () => {
     { args: ["dep", "add"], example: "vpr rk dep add @repo/app @repo/core" },
     { args: ["dep", "rm"], example: "vpr rk dep rm @repo/app @repo/core --auto-confirm" },
     { args: ["pkg", "make-public"], example: "vpr rk pkg make-public @repo/widget" },
-    { args: ["pkg", "sync"], example: "vpr rk pkg sync --check" },
+    { args: ["pkg", "check"], example: "vpr rk pkg check --fix" },
     { args: ["pkg", "rm"], example: "vpr rk pkg rm @repo/widget --auto-confirm" },
   ])("`$args --help` shows an example invocation", ({ args, example }) =>
     Effect.gen(function* () {

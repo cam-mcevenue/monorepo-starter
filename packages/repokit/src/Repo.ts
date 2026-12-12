@@ -1,16 +1,29 @@
 /**
  * The Repo the CLI is working in.
  *
- * Every operation is a plan first: the `plan*` methods read the Repo and return
- * what they would do, refusing before anything is written, and `commit` carries
- * a plan out. Commands decide in between whether to confirm, print the plan
- * instead, or allow the install.
+ * Every operation is decided before anything is written. `check` holds its
+ * changes in the Draft, for its command to commit. The `plan*` methods read the
+ * Repo and return what they would do, and `commit` carries a plan out; commands
+ * decide in between whether to confirm, print the plan instead, or allow the
+ * install.
  *
  * @since 1.0.0
  */
-import { Context, Duration, Effect, FileSystem, Layer, Path, PathFilter, Schema } from "effect";
+import {
+  Context,
+  Duration,
+  Effect,
+  FileSystem,
+  Layer,
+  Path,
+  PathFilter,
+  type PlatformError,
+  Schema,
+} from "effect";
 import * as CliKit from "@camocado/clikit/CliKit";
 import * as CliKitError from "@camocado/clikit/CliKitError";
+import * as Draft from "@camocado/clikit/Draft";
+import type * as Findings from "@camocado/clikit/Findings";
 import { decodeText } from "./Manifest.ts";
 import * as Rename from "./internal/rename.ts";
 import { BUILD_CONFIG } from "./internal/build-config.ts";
@@ -92,8 +105,15 @@ export interface Service {
     Plan.RemoveDependencyPlan,
     LoadError | Effect.Error<ReturnType<typeof Plan.removeDependency>>
   >;
-  /** `Plan.sync` over the Repo as it is now. */
-  readonly planSync: Effect.Effect<Plan.Plan, LoadError>;
+  /**
+   * `Plan.check` over the Repo as it is now, with `vp fmt` queued to run on
+   * what it wrote to the Draft once that is committed.
+   */
+  readonly check: Effect.Effect<
+    void,
+    LoadError | PlatformError.PlatformError,
+    Draft.Draft | Findings.Findings
+  >;
   /** `Plan.create` over the Repo as it is now, refusing a directory already on disk. */
   readonly planCreate: (
     input: Omit<Plan.CreateInput, "snapshot">,
@@ -374,6 +394,15 @@ export const make = Effect.fnUntraced(function* (given: string) {
     return { name, dir, files, pruned } satisfies Snapshot.Template;
   });
 
+  // Read afresh: the Draft's commit, unlike `commit`, doesn't forget what was loaded.
+  const check = Effect.gen(function* () {
+    const written = yield* Plan.check(yield* readSnapshot()).pipe(withPath);
+    if (written.length > 0) {
+      const draft = yield* Draft.Draft;
+      yield* draft.afterCommitAction("vp fmt", toolchain.format(root, written));
+    }
+  }).pipe(Effect.withSpan("Repo.check"));
+
   const planCreateIn = Effect.fn("Repo.planCreate")(function* (
     input: Omit<Plan.CreateInput, "snapshot">,
   ) {
@@ -583,7 +612,7 @@ export const make = Effect.fnUntraced(function* (given: string) {
     removableDependencies: removableDependenciesIn,
     planAddDependency: planAddDependencyIn,
     planRemoveDependency: planRemoveDependencyIn,
-    planSync: load.pipe(Effect.flatMap(Plan.sync), withPath),
+    check,
     planCreate: planCreateIn,
     planMakePublic: planMakePublicIn,
     planRemove: planRemoveIn,

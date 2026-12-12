@@ -13,6 +13,8 @@
  */
 import { Predicate, Schema } from "effect";
 import { CliError, Param } from "effect/cli";
+import * as Change from "./Change.ts";
+import * as Findings from "./Findings.ts";
 import { spell } from "./internal/command-to-run.ts";
 
 const TypeId = "~@camocado/clikit/CliKitError";
@@ -23,7 +25,7 @@ const TypeId = "~@camocado/clikit/CliKitError";
  * @category models
  * @since 1.0.0
  */
-export type CliKitError = MissingInput | EmptyChoices | ProcessFailed;
+export type CliKitError = MissingInput | EmptyChoices | ProcessFailed | CheckFailed;
 
 /**
  * The failures of running a tool that must exit successfully.
@@ -194,6 +196,71 @@ export class ProcessExited extends Schema.TaggedError<
   override get message() {
     return `${this.command} exited with ${this.exitCode}`;
   }
+  override get [CliError.userMessage]() {
+    return this.message;
+  }
+}
+
+const changed = Change.Change.match({
+  Copy: ({ to }) => `Copied ${to}`,
+  Create: ({ path }) => `Created ${path}`,
+  Update: ({ path }) => `Updated ${path}`,
+  Remove: ({ path }) => `Removed ${path}`,
+});
+
+/**
+ * A check found something out of place.
+ *
+ * **Details**
+ *
+ * `Check.failOnFindings` fails with it. Its message is enough to act on: what
+ * `--fix` changed before failing, every Finding left as `[location]: problem`,
+ * then how many there are and the command that fixes those it can.
+ *
+ * **Example** (The printed message)
+ *
+ * ```ts
+ * import * as CliKitError from "@camocado/clikit/CliKitError"
+ *
+ * const error = new CliKitError.CheckFailed({
+ *   findings: [{ location: "a.txt", problem: "out of date", fixable: true }],
+ *   changes: [],
+ *   command: "rk pkg check",
+ *   fixCommand: "vpr rk pkg check --fix"
+ * })
+ * error.message
+ * // => "[a.txt]: out of date\n  rk pkg check: 1 problem found, 1 fixable with vpr rk pkg check --fix"
+ * ```
+ *
+ * @category errors
+ * @since 1.0.0
+ */
+export class CheckFailed extends Schema.TaggedError<
+  CheckFailed,
+  { readonly brand: unique symbol }
+>()("CheckFailed", {
+  /** Every Finding left, the fixable ones first. */
+  findings: Schema.Array(Findings.Finding),
+  /** What `--fix` changed before it failed; empty without it. */
+  changes: Schema.Array(Change.Change),
+  /** The command that checked, by its path, such as `rk pkg check`. */
+  command: Schema.String,
+  /** The whole command that fixes the fixable Findings, when there are any. */
+  fixCommand: Schema.optional(Schema.String),
+}) {
+  readonly [TypeId] = TypeId;
+
+  override get message() {
+    const count = this.findings.length;
+    const fixable = this.findings.filter((finding) => finding.fixable).length;
+    const fix = this.fixCommand === undefined ? "" : `, ${fixable} fixable with ${this.fixCommand}`;
+    return [
+      ...this.changes.map((change) => changed(change)),
+      ...this.findings.map(({ location, problem }) => `[${location}]: ${problem}`),
+      `${this.command}: ${count} problem${count === 1 ? "" : "s"} found${fix}`,
+    ].join("\n  ");
+  }
+
   override get [CliError.userMessage]() {
     return this.message;
   }

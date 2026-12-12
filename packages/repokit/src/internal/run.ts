@@ -7,11 +7,12 @@ import { Effect, Layer } from "effect";
 import { Command } from "effect/cli";
 import packageJson from "../../package.json" with { type: "json" };
 import * as CliKit from "@camocado/clikit/CliKit";
+import * as DraftDisk from "@camocado/clikit-fs/DraftDisk";
 import { rk } from "../index.ts";
 import * as Toolchain from "../Toolchain.ts";
 import * as Repo from "../Repo.ts";
 
-const MainLive = Repo.layer.pipe(Layer.provide(Toolchain.layer));
+const MainLive = Layer.merge(Repo.layer.pipe(Layer.provide(Toolchain.layer)), DraftDisk.layer);
 
 Command.run(rk.pipe(Command.provide(MainLive), CliKit.withRunMode), {
   version: packageJson.version,

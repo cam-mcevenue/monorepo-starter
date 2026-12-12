@@ -57,7 +57,7 @@ import * as Style from "./Style.ts";
  * import { Effect } from "effect"
  * import * as CliKit from "@camocado/clikit/CliKit"
  *
- * const hint = Effect.map(CliKit.Invocation, (invocation) => `run ${invocation} pkg sync`)
+ * const hint = Effect.map(CliKit.Invocation, (invocation) => `run ${invocation} pkg check`)
  * ```
  *
  * @category services
