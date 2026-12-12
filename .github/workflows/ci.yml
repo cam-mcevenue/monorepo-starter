@@ -40,7 +40,7 @@ jobs:
       - name: Install
         run: vp install --frozen-lockfile
 
-      # Format, lint, type-check, then `rk pkg sync --check`.
+      # Format, lint, type-check, then `rk pkg check`.
       - name: Check
         run: vp run check
 
