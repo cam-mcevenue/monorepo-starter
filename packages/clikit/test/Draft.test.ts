@@ -7,7 +7,9 @@ import { Command, Flag, TerminalCapabilities } from "effect/cli";
 import { TestConsole } from "effect/testing";
 import * as CliKit from "@camocado/clikit/CliKit";
 import * as Draft from "@camocado/clikit/Draft";
+import * as DraftOutput from "@camocado/clikit/DraftOutput";
 import * as DryRun from "@camocado/clikit/DryRun";
+import * as HeldChanges from "@camocado/clikit/HeldChanges";
 import * as Output from "@camocado/clikit/Output";
 
 /**
@@ -57,7 +59,13 @@ const scaffold = (ran: Ref.Ref<ReadonlyArray<string>>) =>
         });
         yield* draft.afterCommitAction("vp fmt", record("vp fmt"));
         return yield* draft.commit;
-      }).pipe(Output.command({ result: Draft.Committed, text: Draft.text, advice: Draft.advice })),
+      }).pipe(
+        Output.command({
+          result: Draft.Committed,
+          text: DraftOutput.text,
+          advice: DraftOutput.advice,
+        }),
+      ),
   ).pipe(DryRun.provide);
 
 /** A terminal with no colour that nobody can answer. */
@@ -109,7 +117,7 @@ const json = Effect.map(stdoutLines, (lines): unknown => {
   return JSON.parse(lines[0] ?? "");
 });
 
-const inMemory = Draft.layerMemory({ files: disk });
+const inMemory = HeldChanges.layerMemory({ files: disk });
 
 describe("a command's Draft", () => {
   it.effect("reads back its own earlier writes before committing, and commits them", () =>

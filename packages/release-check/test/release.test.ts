@@ -27,11 +27,12 @@ const installedHas = Effect.fnUntraced(function* (options: {
 
 layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release check", (it) => {
   describe("the tarballs", () => {
-    it.effect("are the three Public packages under @camocado", () =>
+    it.effect("are the four Public packages under @camocado", () =>
       Effect.gen(function* () {
         const { packages } = yield* Consumer.Consumer;
         expect(packages.toSorted()).toEqual([
           "@camocado/clikit",
+          "@camocado/clikit-fs",
           "@camocado/oxlint",
           "@camocado/repokit",
         ]);
@@ -97,4 +98,52 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
       }),
     );
   });
+
+  describe("clikit-fs from node_modules", () => {
+    it.effect("edits a JSON file through the disk Draft, without repokit", () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const { root, node } = yield* Consumer.Consumer;
+        const config = path.join(root, "config/settings.json");
+        yield* fs.makeDirectory(path.dirname(config), { recursive: true });
+        yield* fs.writeFileString(config, '{\n\t"name": "acme",\n\t"debug": true\n}\n');
+        const script = path.join(root, "edit-config.mjs");
+        yield* fs.writeFileString(script, EDIT_CONFIG);
+        const result = yield* node([script, config]);
+        expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+        expect(JSON.parse(result.stdout)).toEqual({
+          dryRun: false,
+          changes: [{ _tag: "Update", path: config }],
+          runs: [],
+          userRuns: [],
+        });
+        expect(yield* fs.readFileString(config)).toBe(
+          '{\n\t"name": "acme",\n\t"debug": false\n}\n',
+        );
+      }),
+    );
+  });
 });
+
+/**
+ * A script of a CLI built on CliKit and clikit-fs: turns `debug` off in the
+ * JSON file it is given, commits, and prints the Result as JSON.
+ */
+const EDIT_CONFIG = `
+import { NodeServices } from "@effect/platform-node";
+import { Draft, DryRun } from "@camocado/clikit";
+import { DiskDraft, Json } from "@camocado/clikit-fs";
+import { Effect, Layer } from "effect";
+
+const [file] = process.argv.slice(2);
+const program = Effect.gen(function* () {
+  yield* Json.edit(file, (json) => ({ ...json, debug: false }));
+  const draft = yield* Draft.Draft;
+  return yield* draft.commit;
+}).pipe(
+  Effect.provideService(DryRun.DryRun, false),
+  Effect.provide(DiskDraft.layer.pipe(Layer.provide(NodeServices.layer))),
+);
+console.log(JSON.stringify(await Effect.runPromise(program)));
+`;
