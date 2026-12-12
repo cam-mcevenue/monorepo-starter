@@ -247,7 +247,7 @@ export interface RemovePlan extends PackageTarget {
 export const PUBLIC_SCOPE_UNSET = `public packages exist but ${SettingsBlock.asWritten("publicScope")} is not set; set it to your npm scope, as ${SettingsBlock.asWritten("publicScope", "@your-scope")}`;
 
 const dependentsOf = (
-  { members, path }: Packages.InRepo,
+  { members, path }: Packages.Current,
   name: string,
 ): ReadonlyArray<{ readonly path: string; readonly field: string }> =>
   members.flatMap((member) =>
@@ -333,7 +333,7 @@ interface Write {
  * What brings every package in line with the Repo: the files to write, which
  * can be derived, and what needs a decision.
  */
-const outOfPlace = (repo: Packages.InRepo, fragments: Members.Fragments) => {
+const outOfPlace = (repo: Packages.Current, fragments: Members.Fragments) => {
   const { root, members, path } = repo;
   const byName = new Map(
     members.flatMap((member) =>
@@ -494,7 +494,7 @@ interface ResolvedScope {
  * the Repo has none yet, to be recorded as its public scope.
  */
 const resolvePublicScope = Effect.fnUntraced(function* (
-  { members }: Packages.InRepo,
+  { members }: Packages.Current,
   given: Settings.Scope | undefined,
 ) {
   const configured = SettingsBlock.publicScope(Packages.settingsOf(members));
@@ -510,7 +510,7 @@ const resolvePublicScope = Effect.fnUntraced(function* (
 });
 
 /** The scope a private package is named into, to be recorded when the Repo's settings name none. */
-const resolvePrivateScope = ({ members }: Packages.InRepo): ResolvedScope => {
+const resolvePrivateScope = ({ members }: Packages.Current): ResolvedScope => {
   const settings = Packages.settingsOf(members);
   const scope = SettingsBlock.privateScope(settings);
   return settings.privateScope === undefined
@@ -519,7 +519,7 @@ const resolvePrivateScope = ({ members }: Packages.InRepo): ResolvedScope => {
 };
 
 /** The package in `packages/` a person named by its `package.json` name. */
-const findInPackages = (repo: Packages.InRepo, input: Model.PackageRef) =>
+const findInPackages = (repo: Packages.Current, input: Model.PackageRef) =>
   Packages.find({
     ...repo,
     input,
@@ -528,7 +528,7 @@ const findInPackages = (repo: Packages.InRepo, input: Model.PackageRef) =>
   });
 
 /** Refuse a member that would publish against a private package. */
-const ensurePublishable = ({ members }: Packages.InRepo, member: Members.Member) => {
+const ensurePublishable = ({ members }: Packages.Current, member: Members.Member) => {
   const byName = new Map(members.map((m) => [m.manifest.name, m]));
   const privateDeps = Dependencies.dependencyNames(
     member.manifest,
@@ -571,13 +571,8 @@ const publish = Effect.fnUntraced(function* (dir: string) {
 export interface MakePublicInput {
   /** The package's `package.json` name. */
   readonly name: Model.PackageRef;
-  /** Names a scope for a repo that has none yet; the plan then records it. */
+  /** Names a scope for a repo that has none yet, which is then recorded in its settings. */
   readonly scope?: Settings.Scope | undefined;
-  /**
-   * Every source file on the disk the rename may touch, absolute, read only
-   * once nothing is refused. Their text is read through the Draft.
-   */
-  readonly sources: Effect.Effect<ReadonlyArray<string>, RepoError.FileSystemFailed>;
 }
 
 /**
@@ -610,8 +605,8 @@ export const makePublic = Effect.fn("Plan.makePublic")(function* (input: MakePub
   if (toRecord !== undefined) {
     yield* recordSettings(toRecord);
   }
-  // Less what the run has removed, which is still on the disk until it commits.
-  for (const file of yield* Effect.filter(yield* input.sources, draft.exists)) {
+  const { sources } = yield* Members.Members;
+  for (const file of yield* sources) {
     const contents = yield* draft.readFileString(file);
     const renamed = Rename.inText(contents, from, to);
     if (renamed !== contents) {
@@ -635,7 +630,7 @@ export interface CreateInput {
   readonly name: Model.NewPackageName;
   /** Whether the new package is published to npm. */
   readonly visibility: Model.Visibility;
-  /** Names a scope for a repo that has none yet; the plan then records it. */
+  /** Names a scope for a repo that has none yet, which is then recorded in its settings. */
   readonly scope?: Settings.Scope | undefined;
 }
 
@@ -658,13 +653,14 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
   const { template, visibility } = input;
   const { name, scope: nameScope } = input.name;
   const draft = yield* Draft.Draft;
-  const repo = yield* Packages.current;
-  const { path } = repo;
-  const packagePath = path.join(repo.root, Packages.PACKAGES_DIR, name);
+  const members = yield* Members.Members;
+  const path = yield* Path.Path;
+  const packagePath = path.join(members.root, Packages.PACKAGES_DIR, name);
   // A directory that is not a package in the Repo still blocks the copy.
   if (yield* draft.exists(packagePath)) {
     return yield* new RepoError.AlreadyExists({ dir: packagePath });
   }
+  const repo = yield* Packages.current;
   const privateScope = SettingsBlock.privateScope(Packages.settingsOf(repo.members));
   let resolved: ResolvedScope;
   if (visibility === "public") {
@@ -726,9 +722,11 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
     });
   }
 
-  const members = yield* Members.Members;
   yield* draft.copy(template.dir, packagePath);
-  yield* members.add(packagePath);
+  yield* members.add({
+    dir: packagePath,
+    sources: [...template.files.keys()].map((file) => path.join(packagePath, file)),
+  });
   for (const pruned of template.pruned) {
     yield* draft.remove(path.join(packagePath, pruned));
   }

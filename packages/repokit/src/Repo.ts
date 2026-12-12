@@ -150,12 +150,11 @@ export interface Service {
     input: Plan.CreateInput & InstallOption,
   ) => Effect.Effect<Plan.CreatePlan, Effect.Error<ReturnType<typeof Plan.create>>, Draft.Draft>;
   /**
-   * `Plan.makePublic` over every source file on the disk, with `vp install` and
-   * `vp fmt` queued to run once the Draft is committed. A package the same run
-   * created and hasn't committed has its manifest renamed, but not its sources.
+   * `Plan.makePublic`, with `vp install` and `vp fmt` queued to run once the
+   * Draft is committed.
    */
   readonly planMakePublic: (
-    input: Omit<Plan.MakePublicInput, "sources"> & InstallOption,
+    input: Plan.MakePublicInput & InstallOption,
   ) => Effect.Effect<
     Plan.MakePublicPlan,
     Effect.Error<ReturnType<typeof Plan.makePublic>>,
@@ -293,25 +292,6 @@ export const make = Effect.fnUntraced(function* (given: string) {
     const file = path.join(fragmentsDir, name);
     return { file, text: yield* fs.readFileString(file).pipe(fileSystemFailed("read", file)) };
   });
-  const publicManifest = yield* readFragment("package.public.json");
-
-  const members = yield* Members.make({
-    root,
-    templatesDir: yield* fs.realPath(templatesDir).pipe(fileSystemFailed("resolve", templatesDir)),
-    fragments: {
-      buildConfig: (yield* readFragment(BUILD_CONFIG)).text,
-      manifest: (yield* decodeText(publicManifest.text, publicManifest.file)).json,
-    },
-    listed: toolchain.listMembers(root),
-  });
-
-  /** Planners read this Repo's members, with the same platform path service the disk work uses. */
-  const inRepo = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-    effect.pipe(
-      Effect.provideService(Members.Members, members),
-      Effect.provideService(Path.Path, path),
-    );
-
   /** `{a,b}`: one glob segment matching any of `names`; a single name as itself, which braces don't expand. */
   const anyOf = (names: Iterable<string>) => {
     const all = [...names];
@@ -354,6 +334,26 @@ export const make = Effect.fnUntraced(function* (given: string) {
   const sources = Effect.map(filesIn(root, Rename.REPO_PRUNE, Rename.REPO_EXTENSIONS), (files) =>
     files.map((file) => path.join(root, file)),
   ).pipe(Effect.withSpan("Repo.sources"));
+
+  const publicManifest = yield* readFragment("package.public.json");
+
+  const members = yield* Members.make({
+    root,
+    templatesDir: yield* fs.realPath(templatesDir).pipe(fileSystemFailed("resolve", templatesDir)),
+    fragments: {
+      buildConfig: (yield* readFragment(BUILD_CONFIG)).text,
+      manifest: (yield* decodeText(publicManifest.text, publicManifest.file)).json,
+    },
+    listed: toolchain.listMembers(root),
+    sources,
+  });
+
+  /** Planners read this Repo's members, with the same platform path service the disk work uses. */
+  const inRepo = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+    effect.pipe(
+      Effect.provideService(Members.Members, members),
+      Effect.provideService(Path.Path, path),
+    );
 
   /**
    * Every template directory that looks like a package. Read from disk so
@@ -419,12 +419,14 @@ export const make = Effect.fnUntraced(function* (given: string) {
     const plan = yield* planner.pipe(Effect.provideService(Draft.Draft, recording), inRepo);
     const relinks = options.relinks(plan);
     const leaveToUser = relinks && !options.install;
+    const queue = (tool: Plan.Tool, run: Effect.Effect<void, CliKitError.ProcessFailed>) =>
+      draft.afterCommitAction(tool, run, { leaveToUser });
     if (relinks) {
-      yield* draft.afterCommitAction("vp install", toolchain.install(root), { leaveToUser });
+      yield* queue("vp install", toolchain.install(root));
     }
     const files = [...(yield* Ref.get(written))];
     if (files.length > 0) {
-      yield* draft.afterCommitAction("vp fmt", toolchain.format(root, files), { leaveToUser });
+      yield* queue("vp fmt", toolchain.format(root, files));
     }
     return plan;
   });
@@ -591,7 +593,7 @@ export const make = Effect.fnUntraced(function* (given: string) {
     planCreate: ({ install, ...input }) =>
       withTools(Plan.create(input), { install, relinks: always }),
     planMakePublic: ({ install, ...input }) =>
-      withTools(Plan.makePublic({ ...input, sources }), { install, relinks: always }),
+      withTools(Plan.makePublic(input), { install, relinks: always }),
     planRemove: ({ install, ...input }) =>
       withTools(Plan.remove(input), { install, relinks: always }),
     planAddDependency: ({ install, ...input }) =>

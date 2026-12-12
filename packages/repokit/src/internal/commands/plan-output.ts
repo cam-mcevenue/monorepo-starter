@@ -2,9 +2,10 @@
  * How the commands that commit a plan show what they did: the Result's text,
  * and the advice `Output.command` prints after it.
  */
-import { Effect, Path } from "effect";
+import { Effect, Path, Schema } from "effect";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Style from "@camocado/clikit/Style";
+import * as Plan from "../../Plan.ts";
 import * as Repo from "../../Repo.ts";
 
 /**
@@ -54,10 +55,12 @@ export const planText = Effect.fnUntraced(function* (
 });
 
 /** Why the operator runs each tool. */
-const purposes: Readonly<Record<string, string>> = {
-  "vp install": " to relink the repo's packages",
-  "vp fmt": " to format what it wrote",
+const purpose: Record<Plan.Tool, string> = {
+  "vp install": "to relink the repo's packages",
+  "vp fmt": "to format what it wrote",
 };
+
+const isTool = Schema.is(Plan.Tool);
 
 /**
  * The advice after a plan's Result: the instruction to run what is the
@@ -71,6 +74,6 @@ export const advice = (result: Pick<Draft.Committed, "userRuns">) =>
     result.userRuns.length === 0
       ? []
       : [
-          `${s.tag("Next", "info")} run ${inOrder(result.userRuns.map((tool) => `${s.style.code(tool)}${purposes[tool] ?? ""}`))}`,
+          `${s.tag("Next", "info")} run ${inOrder(result.userRuns.map((tool) => (isTool(tool) ? `${s.style.code(tool)} ${purpose[tool]}` : s.style.code(tool))))}`,
         ],
   );

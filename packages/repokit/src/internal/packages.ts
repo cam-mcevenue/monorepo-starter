@@ -24,7 +24,7 @@ export const APPS_DIR = "apps";
  *
  * @internal
  */
-export interface InRepo {
+export interface Current {
   readonly root: string;
   readonly members: ReadonlyArray<Members.Member>;
   readonly path: Path.Path;
@@ -37,7 +37,7 @@ export interface InRepo {
  */
 export const current = Effect.gen(function* () {
   const { root, all } = yield* Members.Members;
-  return { root, members: yield* all, path: yield* Path.Path } satisfies InRepo;
+  return { root, members: yield* all, path: yield* Path.Path } satisfies Current;
 });
 
 /**
@@ -47,7 +47,7 @@ export const current = Effect.gen(function* () {
  * @internal
  */
 export const inDirs = (
-  options: InRepo & { readonly dirs: ReadonlyArray<string> },
+  options: Current & { readonly dirs: ReadonlyArray<string> },
 ): ReadonlyArray<Members.Member> => {
   const { root, members, path } = options;
   const parents = options.dirs.map((dir) => path.join(root, dir));
@@ -163,7 +163,7 @@ export const listed = (options: {
  * @internal
  */
 export const find = (
-  options: InRepo & {
+  options: Current & {
     /** Directories under the root, such as `packages`. */
     readonly dirs: ReadonlyArray<string>;
     /** How errors name `dirs`, such as `packages/`. */

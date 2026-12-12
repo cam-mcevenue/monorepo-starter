@@ -61,12 +61,13 @@ const FILES = {
   "/repo/templates/t/README.md": "old",
 };
 
-/**
- * A stub planner: it holds `changes` in the run's Draft and queues the tools
- * the real one would after them, then returns `plan`.
- */
+/** A stub planner: it holds `changes` in the run's Draft, queues `tools`, and returns `plan`. */
 const planning =
-  <A>(plan: A, changes: ReadonlyArray<Change.Change>) =>
+  <A>(
+    plan: A,
+    changes: ReadonlyArray<Change.Change>,
+    tools: ReadonlyArray<string> = ["vp install", "vp fmt"],
+  ) =>
   ({ install }: Repo.InstallOption) =>
     Effect.gen(function* () {
       const draft = yield* Draft.Draft;
@@ -77,11 +78,6 @@ const planning =
             ? draft.remove(change.path)
             : draft.writeFileString(change.path, "{}");
       }
-      const tools = changes.some(({ _tag }) => _tag === "Create" || _tag === "Update")
-        ? ["vp install", "vp fmt"]
-        : changes.length > 0
-          ? ["vp install"]
-          : [];
       for (const tool of tools) {
         yield* draft.afterCommitAction(tool, Effect.void, { leaveToUser: !install });
       }
@@ -458,7 +454,7 @@ describe("pkg rm", () => {
   it.effect("--no-install on a plan that writes nothing advises only the install", () =>
     Effect.gen(function* () {
       const { repo } = yield* stub({
-        overrides: { planRemove: planning(removePlan, removeChanges.slice(0, 1)) },
+        overrides: { planRemove: planning(removePlan, removeChanges.slice(0, 1), ["vp install"]) },
       });
       expect(yield* run(repo, ["pkg", "rm", "@repo/foo", "--auto-confirm", "--no-install"])).toBe(
         0,

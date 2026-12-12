@@ -93,15 +93,13 @@ const inRepo =
       Effect.provide(
         Layer.merge(
           TestDraft.layer({ files: repo.files }),
-          Layer.effect(
-            Members.Members,
-            Members.make({
-              root: repo.root,
-              templatesDir: at("packages/repokit/templates"),
-              fragments,
-              listed: Effect.succeed(repo.listed),
-            }),
-          ),
+          Members.layer({
+            root: repo.root,
+            templatesDir: at("packages/repokit/templates"),
+            fragments,
+            listed: Effect.succeed(repo.listed),
+            sources: Effect.succeed(Object.keys(repo.files)),
+          }),
         ),
       ),
     );
@@ -600,10 +598,7 @@ const writtenJson = (plan: Committed, file: string) => {
 };
 
 const makePublic = (repo: RepoFiles, name: string, scope?: Settings.Scope) =>
-  planned(
-    repo,
-    Plan.makePublic({ name: ref(name), scope, sources: Effect.succeed(Object.keys(repo.files)) }),
-  );
+  planned(repo, Plan.makePublic({ name: ref(name), scope }));
 
 layer(Path.layer)("Plan.makePublic", (it) => {
   it.effect("renames into the scope across sources and manifests, drops private, and syncs", () =>
@@ -1447,6 +1442,21 @@ layer(Path.layer)("the steps of one run", (it) => {
     }).pipe(inRepo(withTemplate(depsRepo(), template))),
   );
 
+  it.effect("make public a package an earlier one created, renaming it throughout", () =>
+    Effect.gen(function* () {
+      yield* createWidget;
+      expect(yield* Plan.makePublic({ name: ref("@repo/widget") })).toEqual({
+        from: "@repo/widget",
+        to: "@acme/widget",
+      });
+      const result = yield* commit;
+      const manifest = writtenJson(result, "packages/widget/package.json");
+      expect(manifest.name).toBe("@acme/widget");
+      expect(manifest).not.toHaveProperty("private");
+      expect(written(result, "packages/widget/src/index.ts")).toContain('"@acme/widget"');
+    }).pipe(inRepo(withTemplate(depsRepo(), template))),
+  );
+
   it.effect("rename nothing in a package an earlier one removed", () => {
     const repo = repoOf({
       "packages/foo/package.json": { name: "@repo/foo", private: true },
@@ -1457,7 +1467,6 @@ layer(Path.layer)("the steps of one run", (it) => {
       yield* Plan.remove({ name: ref("@repo/old") });
       yield* Plan.makePublic({
         name: ref("@repo/foo"),
-        sources: Effect.succeed(Object.keys(repo.files)),
       });
       const { contents } = yield* commit;
       expect([...contents.keys()].filter((file) => file.includes("packages/old"))).toEqual([]);
@@ -1469,14 +1478,13 @@ layer(Path.layer)("the steps of one run", (it) => {
       { "packages/foo/package.json": { name: "@repo/foo", private: true } },
       { name: "monorepo", private: true },
     );
-    const sources = Effect.succeed(Object.keys(repo.files));
     return Effect.gen(function* () {
-      const refused = yield* Effect.flip(Plan.makePublic({ name: ref("@repo/foo"), sources }));
+      const refused = yield* Effect.flip(Plan.makePublic({ name: ref("@repo/foo") }));
       expect(refused).toMatchObject({ _tag: "ScopeUnset" });
       expect((yield* commit).changes).toEqual([]);
 
       const scope = Settings.Scope.make("@given");
-      const plan = yield* Plan.makePublic({ name: ref("@repo/foo"), scope, sources });
+      const plan = yield* Plan.makePublic({ name: ref("@repo/foo"), scope });
       expect(plan).toEqual({ from: "@repo/foo", to: "@given/foo" });
     }).pipe(inRepo(repo));
   });

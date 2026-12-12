@@ -10,7 +10,7 @@
  *
  * @since 1.0.0
  */
-import { Context, Effect, Path, Ref } from "effect";
+import { Context, Effect, Layer, Path, Ref } from "effect";
 import type * as CliKitError from "@camocado/clikit/CliKitError";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Manifest from "./Manifest.ts";
@@ -75,8 +75,45 @@ export interface Service {
   readonly fragments: Fragments;
   /** Every member as this run has left it, the root included, read through the Draft. */
   readonly all: Effect.Effect<ReadonlyArray<Member>, LoadError, Draft.Draft>;
-  /** Counts the package a planner is creating in `dir` as a member from here on. */
-  readonly add: (dir: string) => Effect.Effect<void>;
+  /**
+   * Every source file a Repo-wide rename may touch, absolute, as this run has
+   * left them: those on the disk and in the packages it created, less those it removed.
+   */
+  readonly sources: Effect.Effect<ReadonlyArray<string>, RepoError.FileSystemFailed, Draft.Draft>;
+  /** Counts the package a planner is creating as a member from here on. */
+  readonly add: (created: Created) => Effect.Effect<void>;
+}
+
+/**
+ * A package a planner is creating.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface Created {
+  /** Its directory, absolute. */
+  readonly dir: string;
+  /** Its source files, absolute. */
+  readonly sources: ReadonlyArray<string>;
+}
+
+/**
+ * What `Members` is built over: the Repo as it is on the disk.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface Options {
+  /** Absolute, with symlinks resolved. */
+  readonly root: string;
+  /** Where the templates are: a member in it is a template. Absolute, with symlinks resolved. */
+  readonly templatesDir: string;
+  /** The files every public package's own are merged with. */
+  readonly fragments: Fragments;
+  /** The directory of every member, as pnpm lists them. */
+  readonly listed: Effect.Effect<ReadonlyArray<string>, LoadError>;
+  /** Every source file on the disk a Repo-wide rename may touch, absolute. */
+  readonly sources: Effect.Effect<ReadonlyArray<string>, RepoError.FileSystemFailed>;
 }
 
 /**
@@ -110,20 +147,11 @@ export class Members extends Context.Service<Members, Service>()("@camocado/repo
  * @category constructors
  * @since 1.0.0
  */
-export const make = Effect.fnUntraced(function* (options: {
-  /** Absolute, with symlinks resolved. */
-  readonly root: string;
-  /** Where the templates are: a member in it is a template. Absolute, with symlinks resolved. */
-  readonly templatesDir: string;
-  /** The files every public package's own are merged with. */
-  readonly fragments: Fragments;
-  /** The directory of every member, as pnpm lists them. */
-  readonly listed: Effect.Effect<ReadonlyArray<string>, LoadError>;
-}) {
+export const make = Effect.fnUntraced(function* (options: Options) {
   const { root, templatesDir, fragments } = options;
   const path = yield* Path.Path;
   const listed = yield* Effect.cached(options.listed);
-  const created = yield* Ref.make<ReadonlyArray<string>>([]);
+  const created = yield* Ref.make<ReadonlyArray<Created>>([]);
 
   const kindOf = (dir: string): Member["kind"] =>
     dir === root
@@ -140,7 +168,8 @@ export const make = Effect.fnUntraced(function* (options: {
         : undefined;
     });
     const members: Array<Member> = [];
-    for (const dir of new Set([...(yield* listed), ...(yield* Ref.get(created))])) {
+    const createdDirs = (yield* Ref.get(created)).map(({ dir }) => dir);
+    for (const dir of new Set([...(yield* listed), ...createdDirs])) {
       const file = path.join(dir, "package.json");
       const text = yield* readIfExists(file);
       if (text !== undefined) {
@@ -155,10 +184,27 @@ export const make = Effect.fnUntraced(function* (options: {
     return members;
   }).pipe(Effect.withSpan("Members.all"));
 
+  const sources = Effect.gen(function* () {
+    const draft = yield* Draft.Draft;
+    const inCreated = (yield* Ref.get(created)).flatMap((one) => one.sources);
+    return yield* Effect.filter(new Set([...(yield* options.sources), ...inCreated]), (file) =>
+      draft.exists(file).pipe(fileSystemFailed("stat", file)),
+    );
+  }).pipe(Effect.withSpan("Members.sources"));
+
   return Members.of({
     root,
     fragments,
     all,
-    add: (dir) => Ref.update(created, (dirs) => [...dirs, dir]),
+    sources,
+    add: (one) => Ref.update(created, (all) => [...all, one]),
   });
 });
+
+/**
+ * `Members` over the Repo as it is on the disk.
+ *
+ * @category layers
+ * @since 1.0.0
+ */
+export const layer = (options: Options) => Layer.effect(Members, make(options));

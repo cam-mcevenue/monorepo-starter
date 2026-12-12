@@ -63,7 +63,7 @@ type Side = keyof typeof SIDES;
  * @internal
  */
 export const candidates = (
-  options: Packages.InRepo & { readonly side: Side },
+  options: Packages.Current & { readonly side: Side },
 ): ReadonlyArray<Candidate> =>
   Packages.inDirs({ ...options, dirs: SIDES[options.side].dirs })
     .flatMap((member) => {
@@ -80,7 +80,7 @@ export const candidates = (
  * @internal
  */
 export const find = Effect.fnUntraced(function* (
-  options: Packages.InRepo & { readonly side: Side; readonly name: string },
+  options: Packages.Current & { readonly side: Side; readonly name: string },
 ) {
   const { side, name } = options;
   const lookIn = (on: Side) =>

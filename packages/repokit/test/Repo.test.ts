@@ -345,6 +345,26 @@ layer(NodeServices.layer)("Repo", (it) => {
       }),
     );
 
+    it.effect("refuses a taken directory without listing the Repo's members", () =>
+      Effect.gen(function* () {
+        const observed = yield* makeObserved;
+        const error = yield* inRepo(
+          { "packages/widget/notes.txt": "" },
+          (repo) =>
+            Effect.gen(function* () {
+              const template = yield* repo.template("pkg-effect");
+              const name = newName("@repo/widget");
+              return yield* Effect.flip(
+                repo.planCreate({ template, name, visibility: "private", install: false }),
+              );
+            }),
+          { observed },
+        );
+        expect(error).toMatchObject({ _tag: "AlreadyExists" });
+        expect(yield* Ref.get(observed.listed)).toBe(0);
+      }),
+    );
+
     it.effect("refuses an unknown template, listing the ones there are", () =>
       Effect.gen(function* () {
         const error = yield* inRepo({}, (repo) => Effect.flip(repo.template("nope")));

@@ -66,26 +66,21 @@ export const makePublic = Command.make(
         ? yield* Model.decodeScope(options.publicScope.value)
         : undefined;
       const { install } = options;
-      return yield* repo.planMakePublic({ name, scope: given, install }).pipe(
+      const planned = yield* repo.planMakePublic({ name, scope: given, install }).pipe(
         Effect.catchTag("ScopeUnset", () =>
           Questions.resolvePublicScope({ provided: options.publicScope }).pipe(
             Effect.flatMap((scope) => repo.planMakePublic({ name, scope, install })),
           ),
         ),
         Choices.listingAvailable(repo.privatePackages),
-        Effect.matchEffect({
-          onSuccess: (plan) =>
-            Effect.map(draft.commit, (outcome): MakePublicResult =>
-              MakePublicResult.cases.MadePublic.make({ ...outcome, ...plan }),
-            ),
-          onFailure: (error) =>
-            error._tag === "RefusedAlreadyPublic"
-              ? Effect.succeed<MakePublicResult>(
-                  MakePublicResult.cases.AlreadyPublic.make({ path: error.dir }),
-                )
-              : Effect.fail(error),
-        }),
+        Effect.catchTag("RefusedAlreadyPublic", ({ dir }) =>
+          Effect.succeed(MakePublicResult.cases.AlreadyPublic.make({ path: dir })),
+        ),
       );
+      if ("_tag" in planned) {
+        return planned;
+      }
+      return MakePublicResult.cases.MadePublic.make({ ...(yield* draft.commit), ...planned });
     }).pipe(draftFailed, Output.command({ result: MakePublicResult, text, advice })),
 ).pipe(
   DryRun.provide,
