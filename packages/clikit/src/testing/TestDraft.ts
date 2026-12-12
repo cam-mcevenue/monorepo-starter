@@ -1,14 +1,13 @@
 /**
- * Test support for code that changes files through the Draft: a Draft whose
- * files are held in memory. A package that tests with it lists
- * `@camocado/clikit` in its `devDependencies` or peers.
+ * A Draft whose files are held in memory, for testing code that changes files
+ * through the Draft without a disk.
  *
  * @since 1.0.0
  */
 import { Effect, Layer, Ref } from "effect";
-import * as Draft from "./Draft.ts";
-import * as HeldChanges from "./HeldChanges.ts";
-import { isChild, isWithin, nameIn, notFound, parentsOf } from "./internal/paths.ts";
+import * as Draft from "../Draft.ts";
+import * as HeldChanges from "../HeldChanges.ts";
+import { isChild, isWithin, nameIn, notFound, parentsOf } from "../internal/paths.ts";
 
 interface Memory {
   readonly files: ReadonlyMap<string, string>;
@@ -87,15 +86,15 @@ const makeMemory = Effect.fnUntraced(function* (initial: Readonly<Record<string,
  * **Example** (A test's Draft)
  *
  * ```ts
- * import * as DraftTesting from "@camocado/clikit/DraftTesting"
+ * import { TestDraft } from "@camocado/clikit/testing"
  *
- * const layer = DraftTesting.layerMemory({ files: { "/repo/README.md": "# Repo" } })
+ * const layer = TestDraft.layer({ files: { "/repo/README.md": "# Repo" } })
  * ```
  *
  * @category layers
  * @since 1.0.0
  */
-export const layerMemory = (options: {
+export const layer = (options: {
   /** Each absolute path, mapped to the file's text. */
   readonly files: Readonly<Record<string, string>>;
 }) => Layer.effect(Draft.Draft, makeMemory(options.files));

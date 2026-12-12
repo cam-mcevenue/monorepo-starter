@@ -99,6 +99,28 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
     );
   });
 
+  describe("clikit's test support from node_modules", () => {
+    it.effect("imports from @camocado/clikit/testing, and not from the root", () =>
+      Effect.gen(function* () {
+        const { node } = yield* Consumer.Consumer;
+        const result = yield* node([
+          "--input-type=module",
+          "-e",
+          [
+            'const testing = await import("@camocado/clikit/testing");',
+            'const root = await import("@camocado/clikit");',
+            "console.log(JSON.stringify({",
+            "  testDraft: typeof testing.TestDraft.layer,",
+            '  inRoot: "TestDraft" in root,',
+            "}));",
+          ].join("\n"),
+        ]);
+        expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+        expect(JSON.parse(result.stdout)).toEqual({ testDraft: "function", inRoot: false });
+      }),
+    );
+  });
+
   describe("clikit-fs from node_modules", () => {
     it.effect("edits a JSON file through the disk Draft, without repokit", () =>
       Effect.gen(function* () {

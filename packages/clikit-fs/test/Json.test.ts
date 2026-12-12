@@ -1,6 +1,6 @@
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
-import * as DraftTesting from "@camocado/clikit/DraftTesting";
+import { TestDraft } from "@camocado/clikit/testing";
 import * as Json from "@camocado/clikit-fs/Json";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Schema } from "effect";
@@ -30,7 +30,7 @@ const edited = (text: string, f: (json: Schema.Json) => Schema.Json) =>
   Effect.gen(function* () {
     yield* Json.edit(MANIFEST, f);
     return yield* Effect.flatMap(Draft.Draft, (draft) => draft.readFileString(MANIFEST));
-  }).pipe(Effect.provide(DraftTesting.layerMemory({ files: { [MANIFEST]: text } })));
+  }).pipe(Effect.provide(TestDraft.layer({ files: { [MANIFEST]: text } })));
 
 const isObject = (json: Schema.Json): json is Schema.JsonObject =>
   typeof json === "object" && json !== null && !Array.isArray(json);
@@ -116,7 +116,7 @@ describe("a JSON edit", () => {
         return yield* Effect.flatMap(Draft.Draft, (draft) => draft.commit);
       }).pipe(
         Effect.provideService(DryRun.DryRun, true),
-        Effect.provide(DraftTesting.layerMemory({ files: { [MANIFEST]: compact } })),
+        Effect.provide(TestDraft.layer({ files: { [MANIFEST]: compact } })),
       );
       expect(committed.changes).toEqual([]);
     }),

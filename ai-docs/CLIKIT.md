@@ -6,9 +6,9 @@ Designed in issue #12; built by its sub-issues #13–#20. Made a package of its 
 
 ## Where it lives
 
-`packages/clikit`, the Public package `@camocado/clikit`: `Ask`, `Change`, `CliKit`, `CliKitError`, `Confirmation`, `Draft`, `DraftOutput`, `DraftTesting`, `DryRun`, `HeldChanges`, `Output`, `Spacing`, `Style` and `Subprocess`, with its internals under `src/internal/`. It runs from `src/` in this Repo and ships `dist/` beside `src/` from npm (ADR-0002).
+`packages/clikit`, the Public package `@camocado/clikit`: `Ask`, `Change`, `CliKit`, `CliKitError`, `Confirmation`, `Draft`, `DryRun`, `HeldChanges`, `Output`, `Spacing`, `Style` and `Subprocess`, with its internals under `src/internal/`, and test support under `src/testing/`. It runs from `src/` in this Repo and ships `dist/` beside `src/` from npm (ADR-0002).
 
-- **Imports** follow Effect: the root re-exports each module as a namespace (`import { CliKit, Style } from "@camocado/clikit"`), and each is also its own path (`@camocado/clikit/Style`). `"sideEffects": false` lets a bundler drop what a CLI doesn't use. `@camocado/clikit/internal/*` is blocked.
+- **Imports** follow Effect: the root re-exports each module as a namespace (`import { CliKit, Style } from "@camocado/clikit"`), and each is also its own path (`@camocado/clikit/Style`). `"sideEffects": false` lets a bundler drop what a CLI doesn't use. `@camocado/clikit/internal/*` is blocked. **Test support** follows `effect/testing`: `@camocado/clikit/testing` re-exports each testing module (`TestDraft`), which the root leaves out.
 - **Dependencies**: `effect` is a peer at `~` the catalog's version (`~4.2.1` now), so a CLI and CliKit share one Effect. The range is one minor version, the one the tests run against: `effect/cli` is marked unstable, even its public API, so a later minor may break CliKit before any test of ours ran on it. A catalog bump raises the peer in the same change, once the tests and the release check pass on the new version, and the Release notes it. A wider range needs CI to run the tests at both ends of it. It is not `catalog:`, which pins an exact version and would publish an exact peer. `effect`, `@effect/platform-node` and `@effect/vitest` are devDependencies at `catalog:` for CliKit's own tests.
 - **Compatibility**: nothing has been released to npm yet, so nothing outside this Repo depends on the Public packages. Until a first Release goes out, change their APIs freely: no compatibility shims, no deprecations, and no weighing a design by what it would break. A breaking change still takes a `minor` changeset (ADR-0003).
 - **Boundary**: CliKit has no Repo dependency, and two rules in `@camocado/oxlint` (`packages/oxlint-plugin`) hold every package to that: a relative import never leaves its package, and a file imports only packages its `package.json` lists, with a published package's `src/` importing a devDependency for its types alone (`no-extraneous-dependencies`, ours until oxlint has its own).
@@ -86,12 +86,11 @@ Commands that can preview changes declare `dryRun: DryRun.flag` in their config 
 
 A command changes files through the `Draft` service (ADR-0006), never by writing them itself. CliKit defines it and does no I/O of its own; the disk layer is `clikit-fs`'s (see [clikit-fs](#clikit-fs)). `Draft` has no default, so a program that requires it without providing a layer doesn't compile.
 
-Four modules, split along what the layers share (#90):
+Three modules, split along what the layers share (#90):
 
-- **`Draft`**, the contract: the `Draft` service, its `Service` shape and its Result, `Committed`.
+- **`Draft`**, the contract: the `Draft` service, its `Service` shape and its Result, `Committed`, with `text` and `advice` to print it.
 - **`HeldChanges`**, what every layer shares. A layer supplies only its `Files`: how it reads the files as they are (`readFileString`, `exists`, `readDirectory`, failing as `FileSystem` does) and how it `apply`s one `HeldChange` (`Write`, `Copy` or `Remove`). `HeldChanges.make(files)` builds the rest, the same for every layer: the ordered list of held changes, reads that see them, merged rewrites, the after-commit actions and `commit`.
-- **`DraftTesting`**, test support: `DraftTesting.layerMemory({ files })`, the in-memory layer.
-- **`DraftOutput`**, printing: `text` and `advice`.
+- **`TestDraft`**, test support: `TestDraft.layer({ files })`, the in-memory layer.
 
 What every layer does, because `HeldChanges` does it:
 
@@ -99,7 +98,7 @@ What every layer does, because `HeldChanges` does it:
 - **Changes** (`writeFileString`, `copy`, `remove`) are held, in order. Each reads the files to decide what to hold, so each fails as a read does. A write is reported as `Update` when the file was there before the command and `Create` otherwise, inside a copy too. A second write to a file nothing has touched since takes the first's place, so it is one change. A copy onto a directory merges into it, its files replacing those of the same name.
 - **After-commit actions**: `afterCommitAction(label, effect)` queues one, taking its requirements from where it is queued. With `{ leaveToUser: true }`, such as for an install `--no-install` turned off, it doesn't run, and the Result names it for the user to run.
 - **`commit`** applies the changes in order through the layer's `apply`, then runs the actions in order, and empties the Draft. When a change fails, it removes the directories its copies made, the highest missing one above each copy target included, and runs no action. It requires `DryRun`: under a dry run it applies and runs nothing, and reports the same. A command that needs no action when nothing changed queues none. A removal of what isn't there, and a write that leaves a file as it is, hold nothing.
-- **Its Result** is `Draft.Committed`, `{ dryRun, changes, runs, userRuns }`, each change a `Change.Change` (its own module, since other Results report changes too), the shape repokit's commands report. Pass `DraftOutput.text` and `DraftOutput.advice` to `Output.command`: a dry run lists what it would `copy`, `create`, `update` and `remove` and each action it would `run`; a real run prints `[Created]`, `[Updated]` and `[Removed]` lines, paths relative to `CliKit.Root`; and the actions left for the user are one `[Next] run …` line on stderr, under a dry run too.
+- **Its Result** is `Draft.Committed`, `{ dryRun, changes, runs, userRuns }`, each change a `Change.Change` (its own module, since other Results report changes too), the shape repokit's commands report. Pass `Draft.text` and `Draft.advice` to `Output.command`: a dry run lists what it would `copy`, `create`, `update` and `remove` and each action it would `run`; a real run prints `[Created]`, `[Updated]` and `[Removed]` lines, paths relative to `CliKit.Root`; and the actions left for the user are one `[Next] run …` line on stderr, under a dry run too.
 
 ## clikit-fs
 

@@ -45,26 +45,12 @@ export * as Confirmation from "./Confirmation.ts";
 
 /**
  * The Draft: the changes a command has made to files but not yet written,
- * committed or shown by a dry run. The contract every Draft layer meets.
+ * committed or shown by a dry run, and printed as a Result. The contract
+ * every Draft layer meets.
  *
  * @since 1.0.0
  */
 export * as Draft from "./Draft.ts";
-
-/**
- * Printing a Draft's Result as text, and the advice after it.
- *
- * @since 1.0.0
- */
-export * as DraftOutput from "./DraftOutput.ts";
-
-/**
- * Test support for code that changes files through the Draft: a Draft whose
- * files are held in memory.
- *
- * @since 1.0.0
- */
-export * as DraftTesting from "./DraftTesting.ts";
 
 /**
  * The `--dry-run` flag and the dry-run mode available to a command's handler.

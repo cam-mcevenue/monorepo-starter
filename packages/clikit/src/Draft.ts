@@ -6,10 +6,10 @@
  * changes themselves are held until `commit`, which applies them in order and
  * then runs the after-commit actions, or under a dry run applies nothing and
  * reports what it would have done. Either way it returns the same Result,
- * `Committed`, which `DraftOutput` prints.
+ * `Committed`, which `text` and `advice` print.
  *
- * This module is the contract. `HeldChanges` builds a Draft from how a layer
- * reads and changes its files, and `DraftTesting` has the in-memory layer for
+ * This module is the contract and its printing. `HeldChanges` builds a Draft from how a layer
+ * reads and changes its files, and `TestDraft`, in `@camocado/clikit/testing`, is the in-memory layer for
  * tests; CliKit
  * does no I/O of its own, and a CLI provides a layer that works on the disk
  * (ADR-0006). The service has no default, so a program that requires it
@@ -17,9 +17,11 @@
  *
  * @since 1.0.0
  */
-import { type Cause, Context, type Effect, type PlatformError, Schema } from "effect";
+import { type Cause, Context, Effect, Function, Path, type PlatformError, Schema } from "effect";
 import * as Change from "./Change.ts";
+import * as CliKit from "./CliKit.ts";
 import type { DryRun } from "./DryRun.ts";
+import * as Style from "./Style.ts";
 
 /**
  * What committing a Draft did, or under a dry run what it would have done:
@@ -82,7 +84,7 @@ export interface Service {
    * applied, after those queued before it, and a dry run lists it by `label`.
    * Its requirements are taken from where it is queued. With `leaveToUser`,
    * such as for an install `--no-install` turned off, it doesn't run: the
-   * Result names it, and `DraftOutput.advice` tells the user to run it.
+   * Result names it, and `advice` tells the user to run it.
    */
   readonly afterCommitAction: <E extends Cause.YieldableError, R>(
     label: string,
@@ -127,3 +129,87 @@ export interface Service {
  * @since 1.0.0
  */
 export class Draft extends Context.Service<Draft, Service>()("@camocado/clikit/Draft") {}
+
+const LABEL_WIDTH = "remove".length;
+
+const show = Effect.gen(function* () {
+  const style = yield* Style.Style;
+  const root = yield* CliKit.Root;
+  const path = yield* Path.Path;
+  return {
+    style,
+    path: (absolute: string) => style.code(path.relative(root, absolute)),
+    tag: (word: string, paint: (text: string) => string) => `[${style.tag(paint(word))}]`,
+    label: (word: string, paint: (text: string) => string) =>
+      `${paint(word)}${" ".repeat(LABEL_WIDTH - word.length)}`,
+  };
+});
+
+/**
+ * A Draft's Result as text, paths relative to `CliKit.Root`. A dry run lists
+ * what it would change and the actions it would run; a real run has a
+ * `[Created]`, `[Updated]` or `[Removed]` line per change.
+ *
+ * **Example** (Printing a commit)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Draft, Output } from "@camocado/clikit"
+ *
+ * const handler = Effect.flatMap(Draft.Draft, (draft) => draft.commit).pipe(
+ *   Output.command({
+ *     result: Draft.Committed,
+ *     text: Draft.text,
+ *     advice: Draft.advice
+ *   })
+ * )
+ * ```
+ *
+ * @category formatting
+ * @since 1.0.0
+ */
+export const text = (result: Committed) =>
+  Effect.map(show, (s): ReadonlyArray<string> =>
+    result.dryRun
+      ? [
+          `${s.tag("Dry run", s.style.caution)} nothing written. Would:`,
+          ...result.changes.map(
+            Change.Change.match({
+              Copy: ({ from, to }) =>
+                `  ${s.label("copy", s.style.addition)} ${s.path(from)} -> ${s.path(to)}`,
+              Create: ({ path }) => `  ${s.label("create", s.style.addition)} ${s.path(path)}`,
+              Update: ({ path }) => `  ${s.label("update", s.style.alteration)} ${s.path(path)}`,
+              Remove: ({ path }) => `  ${s.label("remove", s.style.danger)} ${s.path(path)}`,
+            }),
+          ),
+          ...result.runs.map(
+            (label) => `  ${s.label("run", Function.identity)} ${s.style.code(label)}`,
+          ),
+        ]
+      : result.changes.flatMap(
+          Change.Change.match({
+            Copy: () => [],
+            Create: ({ path }) => [`${s.tag("Created", s.style.addition)} ${s.path(path)}`],
+            Update: ({ path }) => [`${s.tag("Updated", s.style.alteration)} ${s.path(path)}`],
+            Remove: ({ path }) => [`${s.tag("Removed", s.style.danger)} ${s.path(path)}`],
+          }),
+        ),
+  );
+
+/**
+ * The advice after a Draft's Result: the after-commit actions left for the
+ * user, in order, as one instruction, the same under a dry run.
+ *
+ * @category formatting
+ * @since 1.0.0
+ */
+export const advice = (result: Pick<Committed, "userRuns">) =>
+  Effect.map(show, (s): ReadonlyArray<string> =>
+    result.userRuns.length === 0
+      ? []
+      : [
+          `${s.tag("Next", s.style.info)} run ${result.userRuns
+            .map((label) => s.style.code(label))
+            .join(", then ")}`,
+        ],
+  );

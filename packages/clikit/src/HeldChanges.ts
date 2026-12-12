@@ -8,7 +8,8 @@
  * between touches it, the after-commit actions, and `commit`, which applies
  * the changes in order and removes the directories it copied when one fails.
  *
- * `DraftTesting.layerMemory` is the layer whose files are held in memory.
+ * `TestDraft.layer`, in `@camocado/clikit/testing`, is the layer whose files
+ * are held in memory.
  *
  * @since 1.0.0
  */

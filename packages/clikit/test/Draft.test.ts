@@ -7,10 +7,9 @@ import { Command, Flag, TerminalCapabilities } from "effect/cli";
 import { TestConsole } from "effect/testing";
 import * as CliKit from "@camocado/clikit/CliKit";
 import * as Draft from "@camocado/clikit/Draft";
-import * as DraftOutput from "@camocado/clikit/DraftOutput";
 import * as DryRun from "@camocado/clikit/DryRun";
 import * as HeldChanges from "@camocado/clikit/HeldChanges";
-import * as DraftTesting from "@camocado/clikit/DraftTesting";
+import { TestDraft } from "@camocado/clikit/testing";
 import * as Output from "@camocado/clikit/Output";
 
 /**
@@ -63,8 +62,8 @@ const scaffold = (ran: Ref.Ref<ReadonlyArray<string>>) =>
       }).pipe(
         Output.command({
           result: Draft.Committed,
-          text: DraftOutput.text,
-          advice: DraftOutput.advice,
+          text: Draft.text,
+          advice: Draft.advice,
         }),
       ),
   ).pipe(DryRun.provide);
@@ -118,7 +117,7 @@ const json = Effect.map(stdoutLines, (lines): unknown => {
   return JSON.parse(lines[0] ?? "");
 });
 
-const inMemory = DraftTesting.layerMemory({ files: disk });
+const inMemory = TestDraft.layer({ files: disk });
 
 describe("a command's Draft", () => {
   it.effect("reads back its own earlier writes before committing, and commits them", () =>
@@ -357,9 +356,7 @@ describe("the in-memory Draft", () => {
       yield* draft.writeFileString("C:\\repo\\docs\\notes.md", "- notes");
       expect(yield* draft.exists("C:\\repo\\docs")).toBe(true);
       expect(yield* draft.readDirectory("C:\\repo")).toEqual(["README.md", "docs"]);
-    }).pipe(
-      Effect.provide(DraftTesting.layerMemory({ files: { "C:\\repo\\README.md": "# Repo" } })),
-    ),
+    }).pipe(Effect.provide(TestDraft.layer({ files: { "C:\\repo\\README.md": "# Repo" } }))),
   );
 });
 
